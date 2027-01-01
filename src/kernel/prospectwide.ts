@@ -42,8 +42,8 @@ const own = (name: string) => `${name}\u200b`;
 const CHARGE = own('Charge'), AMOUNT = own('Amount'), TOTAL = own('Invoice total'), GROSS = own('Gross amount'), CURRENCY = own('Currency'), GAP = 'Difference from the total', GAP_COLUMN = 'Column that explains it', CELL = 'Column it came from';
 export const CELL_KEY = CELL;
 /** Marks on a row for the audit: a credit note that was entered as a plus, and the tax rate a row names where it charges another. */
-const PLUS = own('Credit as a plus'), SAID = own('Tax rate named');
-export const ROW_KEYS = { plus: PLUS, said: SAID };
+const PLUS = own('Credit as a plus'), SAID = own('Tax rate named'), DOUBT = own('What argues against it');
+export const ROW_KEYS = { plus: PLUS, said: SAID, doubt: DOUBT };
 export const GAP_KEYS = { gap: GAP, column: GAP_COLUMN };
 
 const words = (h: string) => ` ${h.toLowerCase().replace(/[^a-z0-9%₹]+/g, ' ').trim()} `;
@@ -155,7 +155,7 @@ const pureCharge = (s: string) => !words(s).replace(/ /g, '  ').replace(PURE, ''
  * Particulars and its own number beside the supplier's; SAP's vendor items have the supplier's number under Reference, what is
  * owed as a negative, and payments among the bills.
  */
-export function accountsList(t: Table, fields: Field[]): Table {
+export function accountsList(t: Table, fields: Field[], currencyColumn?: string): Table {
   let { headers, records } = t;
   if (!records.length) return t;
   const f = (key: string) => fields.find((x) => x.key === key);
@@ -217,8 +217,38 @@ export function accountsList(t: Table, fields: Field[]): Table {
   if (!named(f('currency'), headers) || inOurs) {
     const had = named(f('currency'), headers);
     const c = headers.find((h) => !!h && most(h, (x) => CODES.test(x)) && (!inOurs || / local /.test(long(h))));
-    if (c && c !== had) { rename(c, CURRENCY); first(CURRENCY); }
+    if (currencyColumn && headers.includes(currencyColumn)) { rename(currencyColumn, CURRENCY); first(CURRENCY); }
+    else if (c && c !== had) { rename(c, CURRENCY); first(CURRENCY); }
     else if (inOurs && had && !/ local /.test(long(had))) rename(had, own(`${had} (the document’s)`));
+  }
+  // a file with the foreign amount and the rupee one: the currency is the foreign one's, and the rupees are rupees
+  const inCol = named(f('currency'), headers);
+  const abroad = inCol ? records.filter((x) => { const c = (x.r[inCol] ?? '').trim(); return !!c && !/^(?:inr|rs\.?|₹|rupees?)$/i.test(c); }) : [];
+  let doubtful = '';
+  if (inCol && abroad.length) {
+    const cols = headers.filter((h) => !!h && h !== inCol && isNumeric(abroad, h) && (!isPercent(records, h) || / (amount|value|total) /.test(long(h))) && !most(h, (c) => DATE_LIKE.test(c)) && !named(f('invoice'), [h]) && !named(f('ref'), [h])).slice(0, 12);
+    const rates = headers.filter((h) => !!h && h !== inCol && isNumeric(abroad, h)).slice(0, 14);
+    const sample = abroad.slice(0, 40);
+    const worth = (r: string, a: string, x: string) => sample.filter((y) => n(y.r[x]) > 1.5 && n(y.r[a]) && Math.abs(n(y.r[a]) * n(y.r[x]) - n(y.r[r])) <= Math.max(1, Math.abs(n(y.r[r])) * 0.01)).length * 2 > sample.length;
+    let three: { rupees: string; foreign: string; rate: string } | undefined;
+    for (const r of cols) for (const a of cols) for (const x of rates) if (!three && r !== a && r !== x && a !== x && !TAX_WORD.test(words(r)) && worth(r, a, x)) three = { rupees: r, foreign: a, rate: x };
+    const says = (h: string) => / (inr|rs|rupees?|₹|home|base|functional|company code) /.test(words(h).replace(/₹/g, ' ₹ ')) || / local /.test(long(h));
+    const bySay = three ? undefined : cols.find((h) => says(h) && !TAX_WORD.test(words(h)) && !/ rate /.test(words(h)));
+    const rupees = three?.rupees ?? bySay;
+    if (rupees) {
+      const foreign = three?.foreign ?? cols.find((h) => h !== rupees && !TAX_WORD.test(words(h)) && / (amount|value|total|currency) /.test(long(h)));
+      if (foreign) {
+        // a row in rupees may have its amount under the foreign heading only
+        records = records.map((x) => ((x.r[rupees] ?? '').trim() ? x : { ...x, r: { ...x.r, [rupees]: x.r[foreign] ?? '' } }));
+        notes.push(`Amounts are in rupees, from “${was.get(rupees) ?? rupees}”. “${was.get(foreign) ?? foreign}” is in another currency.`);
+        rename(foreign, own('In another currency'));
+      }
+      if (three) rename(three.rate, own(`${three.rate} (exchange rate)`));
+      rename(inCol, own(`${inCol} (foreign)`));
+      if (named(f('amount'), headers) !== rupees && !/ (total|bill|invoice|grand|gross) /.test(words(rupees))) rename(rupees, headers.some((h) => !!h && TAX_WORD.test(words(h)) && isNumeric(records, h)) ? AMOUNT : GROSS);
+    } else if (cols.some((a) => cols.some((r) => { const v = sample.map((x) => n(x.r[r]) / (n(x.r[a]) || NaN)).filter(Number.isFinite).sort((x, y) => x - y); const mid = v[v.length >> 1]; return v.length > 1 && mid > 15 && v.every((x) => Math.abs(x / mid - 1) < 0.15); })))
+      // one column is always about the same many times another, as rupees are of dollars
+      doubtful = 'the file has amounts in more than one currency, and it is not clear which column is in which';
   }
   // payments, receipts and transfers are not bills
   const type = at(/^ (document type|document ty|type|voucher type|transaction type|txn type|entry type) $/);
@@ -244,12 +274,23 @@ export function accountsList(t: Table, fields: Field[]): Table {
     notes.push('Bills are negative in this list, as what is owed, so the signs were turned round.');
     records = records.map((x) => ({ ...x, r: { ...x.r, ...Object.fromEntries(turn.filter((h) => (x.r[h] ?? '').trim() && Number.isFinite(cellNum(x.r[h]))).map((h) => [h, money(-n(x.r[h]))])) } }));
   }
+  // a balance runs on from row to row: each is the one before with another column added or taken off
+  if (main) {
+    const at = records.map((x) => n(x.r[main]));
+    const step = at.length > 3 && headers.some((h) => !!h && h !== main && isNumeric(records, h) && records.slice(1).filter((x, i) => n(x.r[h]) && near(Math.abs(at[i + 1] - at[i]), Math.abs(n(x.r[h])))).length >= (at.length - 1) * 0.8);
+    if (step || / (balance|outstanding|closing|running|cumulative) /.test(words(was.get(main) ?? main))) doubtful ||= `“${was.get(main) ?? main}” behaves like a running balance`;
+  }
+  if (doubtful) records = records.map((x) => ({ ...x, r: { ...x.r, [DOUBT]: doubtful } }));
   // a credit note entered as a plus is a credit all the same
   const about = at(/^ (?:description|narration|remarks?|text|particulars|item text) $/);
   const isCredit = (x: TableRow) => /^(?:kg|rg|cn|crn)$|credit (?:note|memo)|debit note \(?supplier/i.test(type ? (x.r[type] ?? '').trim() : '') || /^credit (?:note|memo)\b/i.test(about ? (x.r[about] ?? '').trim() : '');
   if (main) {
     const cols = headers.filter((h) => !!h && isNumeric(records, h) && (h === main || TAX_WORD.test(words(h)) || TOTAL_WORD.test(words(h)) || CHARGE_WORD.test(words(h))) && !isPercent(records, h));
     records = records.map((x) => (isCredit(x) && n(x.r[main]) > 0 ? { ...x, r: { ...x.r, ...Object.fromEntries(cols.filter((h) => n(x.r[h])).map((h) => [h, money(-Math.abs(n(x.r[h])))])), [PLUS]: 'yes' } } : x));
+  }
+  if (main) {
+    const taxed = headers.filter((h) => !!h && h !== main && TAX_WORD.test(words(h)) && isNumeric(records, h) && !isPercent(records, h));
+    records = records.map((x) => (n(x.r[main]) < 0 && taxed.some((h) => n(x.r[h]) > 0) ? { ...x, r: { ...x.r, ...Object.fromEntries(taxed.filter((h) => n(x.r[h]) > 0).map((h) => [h, money(-n(x.r[h]))])) } } : x));
   }
   if (local) {
     rename(local, GROSS);
@@ -321,7 +362,7 @@ export function unfoldInvoices(t: Table, fields: Field[]): Table {
   };
   const taxCell = (x: TableRow, h: string) => (once && groups.get(billOf(x))![0] !== x ? 0 : n(x.r[h]));
   const taxOf = (x: TableRow) => taxes.reduce((a, h) => a + taxCell(x, h), 0);
-  const marks = (x: TableRow): Record<string, string> => (x.r[PLUS] ? { [PLUS]: x.r[PLUS] } : {});
+  const marks = (x: TableRow): Record<string, string> => ({ ...(x.r[PLUS] ? { [PLUS]: x.r[PLUS] } : {}), ...(x.r[DOUBT] ? { [DOUBT]: x.r[DOUBT] } : {}) });
   if (listed || !charges.length) {
     const amountCol = named(f('amount'), headers.filter((h) => !/total/i.test(h)));
     // an amount for each charge named, and no tax beside it: the file is already as it is read, but for a tax the amount may hold
