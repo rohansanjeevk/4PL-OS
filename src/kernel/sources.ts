@@ -6,7 +6,7 @@ import type { ShipmentState } from './types';
 import { buildPanel, resetPanel } from './panel';
 import { LIVE_WORLD, type World } from './world';
 import { sampleDutyTable, type DutyTable } from './landed';
-import { sampleDeniedList, type DeniedList } from './compliance';
+import { sampleDeniedList, type DeniedList } from './deniedlist';
 import type { MarketProvider } from './market';
 import { laneBook, type LaneBook } from './lanes';
 import { manualCostInputs, type CostInputFeed } from './shouldcost';

@@ -19,7 +19,7 @@ import type { TariffSchedule } from './tariff';
 import { DOC_LABEL, readDocByRules, sameParty } from './docs';
 import { hasUnresolvedHs } from './docEvidence';
 import { billChecks, type BillCheck, type BillState } from './etrade';
-import { countryCode } from './compliance';
+import { countryCode } from './deniedlist';
 import { prepareDeclaration } from './customsfiling';
 import { suggestHs, type HsSuggestion } from './exporter';
 import { conv } from './audit';

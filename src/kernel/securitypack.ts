@@ -49,7 +49,7 @@ import { NOTICE_EVENT_FAMILY } from './client';
 import { CLIENT_CONTRACT_EVENT_FAMILY } from './clientcontract';
 import { CLIENT_LIFE_EVENT_FAMILY } from './clientlife';
 import { CLIENT_REPORT_EVENT_FAMILY } from './clientreport';
-import { COMPLIANCE_EVENT_FAMILY } from './compliance';
+import { COMPLIANCE_EVENT_FAMILY } from './deniedlist';
 import { CONNECTOR_EVENT_FAMILY } from './connectors';
 import { CONTRACT_LIFE_EVENT_FAMILY } from './contractlife';
 import { COST_SERVE_EVENT_FAMILY } from './costserve';

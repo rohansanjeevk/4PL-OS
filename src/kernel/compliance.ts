@@ -19,32 +19,8 @@ import type { Doc } from './docs';
 import type { DutyTable, Landed } from './landed';
 import { dutyOn } from './landed';
 import { CLIENT, LOC, PARTY } from './ref';
-import type { FamilyId } from './eventfamily';
-
-export interface DeniedEntry {
-  id: string;
-  name: string;
-  list: string; // which list it is on
-  country?: string;
-}
-export interface DeniedList {
-  id: string;
-  label: string;
-  simulated: boolean;
-  entries: DeniedEntry[];
-}
-/** Made-up names for the sandbox. Not a sanctions list. */
-export const sampleDeniedList: DeniedList = {
-  id: 'sample-denied',
-  label: 'Sample denied-party list (made-up names, not a real list)',
-  simulated: true,
-  entries: [
-    { id: 'sd1', name: 'Meridian Crest Trading FZE', list: 'Sample list A', country: 'AE' },
-    { id: 'sd2', name: 'Volkhov Industrial Supply', list: 'Sample list A' },
-    { id: 'sd3', name: 'Harbour Lantern Shipping Co', list: 'Sample list B', country: 'SG' },
-    { id: 'sd4', name: 'Tavish & Rowe Components', list: 'Sample list B' },
-  ],
-};
+import { countryCode, type DeniedEntry, type DeniedList, type ComplianceEvent } from './deniedlist';
+export { countryCode, sampleDeniedList, COMPLIANCE_EVENT_FAMILY, type DeniedEntry, type DeniedList, type ComplianceEvent } from './deniedlist';
 
 const SUFFIX = new Set(['ltd', 'limited', 'llc', 'inc', 'co', 'company', 'corp', 'corporation', 'gmbh', 'bv', 'fze', 'fzco', 'pvt', 'private', 'plc', 'sa', 'ag', 'the', 'and']);
 export const nameWords = (name: string) =>
@@ -72,14 +48,6 @@ export interface Hit {
   score: number;
   cleared?: { by: string; at: number; reason: string };
 }
-export type ComplianceEvent = { type: 'COMPLIANCE_CLEARED'; sid: string; key: string; reason: string };
-
-/** Security-pack family of each ComplianceEvent event (#487): a new type above does not type-check until it is mapped
- *  here. Feature pull requests edit this map, not `docs/security/pack.md` (refreshed in docs/publish commits). */
-export const COMPLIANCE_EVENT_FAMILY: Record<ComplianceEvent['type'], FamilyId> = {
-  COMPLIANCE_CLEARED: 'reference',
-};
-
 type Ev<T extends ComplianceEvent['type']> = Extract<KernelEvent, { type: T }>;
 export type Clearances = Map<string, { by: string; at: number; reason: string }>;
 export function projectClearances(events: KernelEvent[]): Clearances {
@@ -125,12 +93,6 @@ export function screen(s: ShipmentState, docs: Doc[], list: DeniedList, cleared:
   return { state: !hits.length ? 'clear' : hits.every((h) => h.cleared) ? 'cleared' : 'hold', screened, hits };
 }
 
-const COUNTRY: Record<string, string> = { india: 'IN', 'united arab emirates': 'AE', uae: 'AE', singapore: 'SG', china: 'CN', 'peoples republic of china': 'CN', germany: 'DE', netherlands: 'NL', 'united states': 'US', usa: 'US', 'united states of america': 'US' };
-export const countryCode = (text: string): string | null => {
-  const t = text.trim();
-  if (/^[A-Z]{2}$/.test(t)) return t;
-  return COUNTRY[t.toLowerCase().replace(/[^a-z ]/g, '').replace(/\s+/g, ' ').trim()] ?? null;
-};
 export interface OriginCheck {
   certificate: string | null; // the document's name
   origin: string | null; // country code on the certificate

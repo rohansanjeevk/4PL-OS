@@ -102,3 +102,8 @@ ok('the workload projection arrives with its screen', reaches('src/kernel/worklo
 // registered in kernel/marketproviders.ts, so market.ts, raterequest.ts and spend.ts must not be
 // reached by a static import from the entry.
 ok('the market sources arrive with their screens', ['src/kernel/market.ts', 'src/kernel/raterequest.ts', 'src/kernel/spend.ts'].every((f) => reaches(f) === ''), ['src/kernel/market.ts', 'src/kernel/raterequest.ts', 'src/kernel/spend.ts'].map(reaches).join('; '));
+
+// Trade compliance (#2123) is only shown on the Compliance screens: sources, customs readiness and the
+// security pack read the light seam in kernel/deniedlist.ts, so compliance.ts itself must not be
+// reached by a static import from the entry.
+ok('trade compliance arrives with its screens', reaches('src/kernel/compliance.ts') === '', reaches('src/kernel/compliance.ts'));
