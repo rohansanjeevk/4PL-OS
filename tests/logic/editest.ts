@@ -7,6 +7,7 @@ import { makePlan, creationEvent } from '../../src/kernel/sim';
 import { project } from '../../src/kernel/projector';
 import { LOC } from '../../src/kernel/ref';
 import { sources } from '../../src/kernel/sources';
+const edi = await sources.practiceEdi.load(); // on demand, so the first screen does not carry it (#2123)
 import { inWorkspace } from '../../src/kernel/work';
 import { readEdifact, readX12 } from '../../server/edi/envelope';
 import { ingest } from '../../server/edi/ingest';
@@ -53,23 +54,23 @@ const loadLocal = local(loadAt, LOC[loaded.locationId].tz);
 const elsewhere = ['SGSIN', 'AEJEA', 'NLRTM', 'DEHAM', 'CNSHA', 'INMUN'].find((x) => !oLeg.milestones.some((m) => m.locationId === x))!;
 
 // The browser-facing practice seam reuses the same parser, without writing or sending anything.
-const sampleRoad = sources.practiceEdi.sample('sandbox', 'x12-214');
-const sampleOcean = sources.practiceEdi.sample('sandbox', 'iftsta');
-const practiceRoad = sources.practiceEdi.read('sandbox', sampleRoad.name, sampleRoad.text.replace('INNSA', picked.locationId), ships, now);
-const practiceOcean = sources.practiceEdi.read('sandbox', sampleOcean.name, sampleOcean.text.replace('INNSA', loaded.locationId), ships, now);
+const sampleRoad = edi.practiceEdiSample('sandbox', 'x12-214');
+const sampleOcean = edi.practiceEdiSample('sandbox', 'iftsta');
+const practiceRoad = edi.readPracticeEdi('sandbox', sampleRoad.name, sampleRoad.text.replace('INNSA', picked.locationId), ships, now);
+const practiceOcean = edi.readPracticeEdi('sandbox', sampleOcean.name, sampleOcean.text.replace('INNSA', loaded.locationId), ships, now);
 ok('practice 214 becomes a simulated sandbox milestone on the matching road shipment', practiceRoad.status === 'ok' && practiceRoad.events.length === 1 && practiceRoad.events[0].shipmentId === road.id && practiceRoad.events[0].source === 'sim' && inWorkspace(practiceRoad.events[0], 'sandbox') && !inWorkspace(practiceRoad.events[0], 'live'));
 ok('practice IFTSTA becomes a simulated sandbox milestone on the matching ocean shipment', practiceOcean.status === 'ok' && practiceOcean.events.length === 1 && practiceOcean.events[0].shipmentId === ocean.id && practiceOcean.events[0].source === 'sim' && inWorkspace(practiceOcean.events[0], 'sandbox') && !inWorkspace(practiceOcean.events[0], 'live'));
 const roadProjection = project([...road.events.map(({ ws: _ws, ...e }) => e as KernelEvent), ...practiceRoad.events], now).get(road.id);
 const oceanProjection = project([...ocean.events.map(({ ws: _ws, ...e }) => e as KernelEvent), ...practiceOcean.events], now).get(ocean.id);
 ok('both practice events project onto their matching shipment milestones', !!roadProjection?.legs.find((l) => l.seq === rLeg.seq)?.milestones.some((m) => m.code === 'PICKED_UP' && m.act != null) && !!oceanProjection?.legs.find((l) => l.seq === oLeg.seq)?.milestones.some((m) => m.code === 'LOADED' && m.act != null));
-ok('replayed practice status keeps its deterministic event id', sources.practiceEdi.read('sandbox', sampleRoad.name, sampleRoad.text.replace('INNSA', picked.locationId), ships, now).events[0]?.id === practiceRoad.events[0]?.id);
+ok('replayed practice status keeps its deterministic event id', edi.readPracticeEdi('sandbox', sampleRoad.name, sampleRoad.text.replace('INNSA', picked.locationId), ships, now).events[0]?.id === practiceRoad.events[0]?.id);
 let rejectedLive = 0;
-try { sources.practiceEdi.sample('live', 'x12-214'); } catch { rejectedLive++; }
-try { sources.practiceEdi.read('live', sampleRoad.name, sampleRoad.text, ships, now); } catch { rejectedLive++; }
+try { edi.practiceEdiSample('live', 'x12-214'); } catch { rejectedLive++; }
+try { edi.readPracticeEdi('live', sampleRoad.name, sampleRoad.text, ships, now); } catch { rejectedLive++; }
 ok('practice EDI samples and reader refuse the live workspace', rejectedLive === 2);
-const truncatedPractice = sources.practiceEdi.read('sandbox', 'broken.edi', sampleRoad.text.slice(0, -12), ships, now);
+const truncatedPractice = edi.readPracticeEdi('sandbox', 'broken.edi', sampleRoad.text.slice(0, -12), ships, now);
 ok('a rejected practice message has a reason and no events', truncatedPractice.status === 'rejected' && !!truncatedPractice.reason && truncatedPractice.events.length === 0);
-const unmatchedPractice = sources.practiceEdi.read('sandbox', sampleRoad.name, sampleRoad.text.replace('LBD778899', 'UNKNOWN123'), ships, now);
+const unmatchedPractice = edi.readPracticeEdi('sandbox', sampleRoad.name, sampleRoad.text.replace('LBD778899', 'UNKNOWN123'), ships, now);
 ok('an unmatched practice status is simulated and left for review', unmatchedPractice.events.length === 0 && unmatchedPractice.staging?.source === 'sim' && unmatchedPractice.staging.candidates.length === 1 && !('ws' in unmatchedPractice.staging));
 
 // ---------- EDIFACT ----------

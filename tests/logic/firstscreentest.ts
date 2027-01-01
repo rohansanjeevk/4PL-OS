@@ -47,4 +47,8 @@ for (const f of ['metrics', 'aitasks', 'contract', 'docread', 'trips', 'process'
 const entry = readFileSync(join(root, 'src/main.tsx'), 'utf8');
 ok('the fonts are asked for only after the first screen is drawn', entry.indexOf('fonts.googleapis.com') > entry.indexOf('const draw') && entry.includes('requestIdleCallback'), 'main.tsx asks for fonts before draw or without waiting for idle');
 
+// The practice EDI readers and samples (#2123) were the largest part of the first screen it never shows:
+// sources.practiceEdi loads them on demand, so no static import may reach them from the entry.
+ok('the practice EDI readers arrive on demand', reaches('src/kernel/edi/practice.ts') === '', reaches('src/kernel/edi/practice.ts'));
+
 done();
