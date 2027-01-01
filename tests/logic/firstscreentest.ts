@@ -35,6 +35,10 @@ ok('the Supabase client is not', reaches('@supabase/') === '', reaches('@supabas
 ok('nor is its provider', reaches('providers/supabase.ts') === '', reaches('providers/supabase.ts'));
 ok('nor is the sign-in page', reaches('ui/SignIn.tsx') === '', reaches('ui/SignIn.tsx'));
 
+// The Academy glossary (#2123): only the Academy and lesson screens show it, and the lesson checks that read
+// it live in academycheck.ts, so no static import may reach the glossary from the entry.
+ok('the Academy glossary arrives on demand', reaches('src/kernel/glossary.ts') === '', reaches('src/kernel/glossary.ts'));
+
 // Each of these was once downloaded at the start because something the kernel loads imported it for one small helper.
 // If one fails, import the helper from its own file (docs/ARCHITECTURE.md) instead of taking the file off this list.
 for (const f of ['metrics', 'aitasks', 'contract', 'docread', 'trips', 'process', 'loading'].map((n) => `src/kernel/${n}.ts`)) {

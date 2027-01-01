@@ -19,7 +19,7 @@ import { SCAN_MEASURES } from '../../src/kernel/changes';
 import { COMPARE_MEASURES } from '../../src/kernel/providercompare';
 import { TRACKS } from '../../src/kernel/lessons';
 import { SHIPPER_TRACK } from '../../src/kernel/lessons/shipper';
-import { lessonErrors } from '../../src/kernel/academy';
+import { lessonErrors } from '../../src/kernel/academycheck';
 
 const NOW = Date.UTC(2026, 11, 22, 6);
 

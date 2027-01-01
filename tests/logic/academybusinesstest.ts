@@ -2,7 +2,8 @@
 // sound; every practice case is deterministic and sandbox-only and sets up what its lesson asks about; each checked
 // step passes only after the learner's own real action; and published playbooks become the "From your team" track.
 import { ok, done } from './_ok';
-import { lessonErrors, planLessonStart, stepPasses, SITUATIONS, txt, type Lesson, type LessonCtx, type Track } from '../../src/kernel/academy';
+import { planLessonStart, stepPasses, SITUATIONS, txt, type Lesson, type LessonCtx, type Track } from '../../src/kernel/academy';
+import { lessonErrors } from '../../src/kernel/academycheck';
 import { TRACKS } from '../../src/kernel/lessons';
 import { MONEY } from '../../src/kernel/lessons/money';
 import { CLIENTS_CARRIERS } from '../../src/kernel/lessons/clients';

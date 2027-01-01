@@ -1,7 +1,8 @@
 // The Academy (#542): the track definitions are sound, the practice case is the same for every learner and only
 // written in the sandbox, step checks pass only after the real action, and progress is projected from the events.
 import { ok, done } from './_ok';
-import { currentStep, eventsSince, findLesson, lessonCompleted, lessonErrors, nextAttempt, openAttempt, planLessonStart, projectLessons, stepDone, stepPasses, teamProgress, trackStanding, txt, type LessonCtx } from '../../src/kernel/academy';
+import { currentStep, eventsSince, findLesson, lessonCompleted, nextAttempt, openAttempt, planLessonStart, projectLessons, stepDone, stepPasses, teamProgress, trackStanding, txt, type LessonCtx } from '../../src/kernel/academy';
+import { lessonErrors } from '../../src/kernel/academycheck';
 import { TRACKS } from '../../src/kernel/lessons';
 import { FIRST_DAY } from '../../src/kernel/lessons/firstday';
 import { glossaryErrors, splitTerms, termFor } from '../../src/kernel/glossary';
