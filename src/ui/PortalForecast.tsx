@@ -1,9 +1,9 @@
 // The client's demand forecast in the portal (#1043): its own consensus lines with their ranges, as a planner shared
 // them, and a comment or proposed figure per period. A proposal changes nothing until a planner accepts it.
 import { useState } from 'react';
-import { PERIOD_LABEL, proposalErrors, type PortalForecast } from '@/kernel/demand';
+import { PERIOD_LABEL, filterPortalLines, proposalErrors, type PortalForecast, type PortalLineQueue } from '@/kernel/demand';
 import { LOC } from '@/kernel/ref';
-import { Btn } from './bits';
+import { Btn, cx } from './bits';
 
 export type OnPropose = (p: { proposalId: string; cycle: string; grain: string; key: string; period: string; qty: number; comment: string }) => Promise<void>;
 const num = (v: number) => Math.round(v).toLocaleString('en-IN');
@@ -15,6 +15,7 @@ export function PortalForecastPanel({ forecast: f, onPropose }: { forecast: Port
   const [comment, setComment] = useState('');
   const [err, setErr] = useState('');
   const [busy, setBusy] = useState(false);
+  const [queue, setQueue] = useState<PortalLineQueue>('all');
   const send = async (key: string, period: string) => {
     const p = { proposalId: `cp_${Date.now().toString(36)}${Math.random().toString(36).slice(2, 8)}`, cycle: f.cycle, grain: f.grain, key, period, qty: qty.trim() === '' ? NaN : Number(qty), comment: comment.trim() };
     const e = proposalErrors({ ...p, client: f.client });
@@ -33,6 +34,7 @@ export function PortalForecastPanel({ forecast: f, onPropose }: { forecast: Port
     }
   };
   const byLine = (key: string, period: string) => f.proposals.filter((p) => p.key === key && p.period === period);
+  const shown = filterPortalLines(f.lines, f.proposals, queue);
   return (
     <section className="px-4 py-3" aria-label="Demand forecast" data-testid="portal-forecast">
       <p className="max-w-[900px] text-[12.5px] text-muted">
@@ -40,6 +42,26 @@ export function PortalForecastPanel({ forecast: f, onPropose }: { forecast: Port
         forecast is. {f.status === 'draft' ? 'Comment on a period or propose a figure: your planner accepts or declines it, and an accepted figure enters the plan with you named as its source.' : 'The plan is final; comments open again with the next draft.'}
       </p>
       {err && <p className="mt-1 text-[12.5px] text-red">{err}</p>}
+      <div className="mt-2 flex flex-wrap items-center gap-1" role="group" aria-label="Forecast lines queue">
+        {(
+          [
+            ['waiting', 'Waiting', 'Queue: forecast lines with a proposal waiting for your planner'],
+            ['decided', 'Decided', 'Queue: forecast lines whose proposals are all decided'],
+            ['noProposal', 'No proposal yet', 'Queue: forecast lines with no proposal yet'],
+            ['all', 'All lines', 'Queue: every forecast line'],
+          ] as [PortalLineQueue, string, string][]
+        ).map(([val, label, aria]) => (
+          <button key={val} aria-label={aria} aria-pressed={queue === val} onClick={() => setQueue(val)} className={cx('min-h-[36px] rounded-[4px] px-2.5 text-[12px] sm:min-h-[26px]', queue === val ? 'bg-ink text-bg' : 'hover:bg-hover')}>
+            {label}
+          </button>
+        ))}
+        <span className="ml-auto text-[12px] text-muted" data-testid="portal-forecast-queue-count">
+          {shown.length} of {f.lines.length} shown
+        </span>
+      </div>
+      {shown.length === 0 && <p className="mt-2 text-[12.5px] text-muted">No forecast lines in this queue.</p>}
+      {shown.length > 0 && (
+      <div className="overflow-x-auto">
       <table className="tnum mt-2 w-full text-left text-[12.5px]">
         <thead>
           <tr className="border-b border-line text-muted">
@@ -51,7 +73,7 @@ export function PortalForecastPanel({ forecast: f, onPropose }: { forecast: Port
           </tr>
         </thead>
         <tbody>
-          {f.lines.map((l) => {
+          {shown.map((l) => {
             const id = `${l.key}|${l.period}`;
             const mine = byLine(l.key, l.period);
             return (
@@ -91,6 +113,8 @@ export function PortalForecastPanel({ forecast: f, onPropose }: { forecast: Port
           })}
         </tbody>
       </table>
+      </div>
+      )}
     </section>
   );
 }
