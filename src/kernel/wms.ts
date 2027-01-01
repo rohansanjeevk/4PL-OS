@@ -885,6 +885,15 @@ export interface WmsBill {
   cutoffDay?: number;
   monthlyMinimumInr?: number;
 }
+export type BillLineQueue = 'storage' | 'handling' | 'task' | 'minimum' | 'all';
+/** The warehouse bill line list by queue (#2036): handling is receiving and putaway plus picking and
+ *  dispatch, by the same `what` kind each line states; the four kind queues partition the lines, so
+ *  filter and rows never disagree. The bill total is the whole bill, whatever queue is shown. */
+export function filterBillLines<T extends { what: WmsBillLine['what'] }>(list: readonly T[], queue: BillLineQueue): T[] {
+  if (queue === 'all') return [...list];
+  if (queue === 'handling') return list.filter((l) => l.what === 'inbound' || l.what === 'outbound');
+  return list.filter((l) => l.what === queue);
+}
 /** Pallet-days a customer had in storage over [from, to), by item: each day’s pallets in locations at the end of
  *  the day, and picked pallets waiting to leave (storage stops on dispatch, not on picking). */
 export function palletDaysBySku(events: readonly KernelEvent[], customerId: string, from: number, to: number): Map<string, number> {
