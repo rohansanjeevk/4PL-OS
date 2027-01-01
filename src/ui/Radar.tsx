@@ -7,6 +7,7 @@ import { CLIENT, LOC } from '@/kernel/ref';
 import { incidentBrief } from '@/kernel/aitasks';
 import { ruleIncidentBrief } from '@/kernel/incidentbrief';
 import { Btn, cx, PageHead, rowOpen, Sev, Stat, Waiting } from './bits';
+import { QueueFilter, queueShown, type QueueOption } from './QueueFilter';
 import { day, rel } from './format';
 import { FirstData } from './FirstData';
 import { incidentFacts, SimTrigger, Spark, sevDot } from './RadarBits';
@@ -27,7 +28,15 @@ export function Radar() {
   }, [ui.radarSel]);
   const incidents = r?.incidents ?? [];
   const [queue, setQueue] = useState<IncidentQueue>('all');
-  const shownIncidents = filterIncidents(incidents, queue);
+  const queueOptions: readonly QueueOption<IncidentQueue>[] = [
+    ['attention', 'Needs attention', 'Queue: disruptions needing attention', filterIncidents(incidents, 'attention').length],
+    ['critical', 'Critical', 'Queue: critical disruptions', filterIncidents(incidents, 'critical').length],
+    ['unadvised', 'No carrier word yet', 'Queue: disruptions with no carrier word yet', filterIncidents(incidents, 'unadvised').length],
+    ['late', 'Would go late', 'Queue: disruptions that would go late', filterIncidents(incidents, 'late').length],
+    ['none', 'None of ours', 'Queue: disruptions touching none of ours', filterIncidents(incidents, 'none').length],
+    ['all', 'All disruptions', 'Queue: every disruption', incidents.length],
+  ];
+  const shownIncidents = queueShown(incidents, filterIncidents(incidents, queue), queueOptions.map((o) => o[3]));
   const inc = shownIncidents.find((i) => i.id === sel) ?? shownIncidents[0] ?? null;
   const exposed = new Set(incidents.flatMap((i) => i.affected.map((a) => a.sid)));
   const unadvised = new Set(incidents.flatMap((i) => i.affected.filter((a) => !a.advised).map((a) => a.sid)));
@@ -82,25 +91,7 @@ export function Radar() {
             </div>
           )}
           {!!incidents.length && (
-            <div className="flex flex-wrap items-center gap-1 border-b border-line2 px-4 py-2">
-              {(
-                [
-                  ['attention', 'Needs attention'],
-                  ['critical', 'Critical'],
-                  ['unadvised', 'No carrier word yet'],
-                  ['late', 'Would go late'],
-                  ['none', 'None of ours'],
-                  ['all', 'All disruptions'],
-                ] as const
-              ).map(([val, label]) => (
-                <button key={val} aria-pressed={queue === val} onClick={() => setQueue(val)} className={cx('min-h-[36px] rounded-[4px] px-2.5 text-[12px] sm:min-h-[26px]', queue === val ? 'bg-ink text-bg' : 'hover:bg-hover')}>
-                  {label}
-                </button>
-              ))}
-              <span className="ml-auto text-[12px] text-muted" data-testid="radar-queue-count">
-                {shownIncidents.length} of {incidents.length} shown
-              </span>
-            </div>
+            <QueueFilter options={queueOptions} value={queue} onChange={setQueue} total={incidents.length} shown={shownIncidents.length} groupLabel="Disruption queue" countTestId="radar-queue-count" className="border-b border-line2 px-4 py-2" />
           )}
           {!!incidents.length && !shownIncidents.length && <p className="px-4 py-3 text-[12.5px] text-muted">No disruptions in this queue.</p>}
           {shownIncidents.map((i) => (
