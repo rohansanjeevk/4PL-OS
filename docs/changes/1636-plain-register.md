@@ -8,7 +8,7 @@
 - **A whole bill sent again is one finding, for the bill with its tax, here and in the app's own freight audit:** the same number, or another number with every line the same. When only some lines repeat, it is those lines, before tax, and the evidence says so.
 - Evidence says "agreed rate", gives a rate in the unit it came in, and names no unit where the file has none.
 - **Bills that are right are not accused:** a total is compared with its lines and the tax, wherever the file keeps the tax, and is not checked where the file never shows it. An entry, its reversal and its re-entry are one bill. Payments are left out. A column is judged by what it holds, so amounts under "Invoice" are not bill numbers, and the page is told which column gave the number.
-- When one kind of finding comes up on more than three bills and more than a quarter of them, no amount is given for it: the report asks whether the columns were read rightly.
+- When repeats, wrong sums, unusual tax or charges with no basis come up on more than three bills and more than a quarter of them, no amount is given: the report asks whether the columns were read rightly. A price above the agreed one is claimed however common it is, since that is what an old rate looks like, with how many bills it is on, a word to check the dates, and the percentage where most are the same.
 - The notes give exchange rates only when a line is in another currency, and count agreed rates.
 - A file that is not a list of invoices is refused in plain words.
 - **The drop-downs hold the file's own headings, unchanged.** Headings on two rows are joined, short forms and the field names of SAP and Tally are known, and a currency column is known by what it holds.
