@@ -15,6 +15,7 @@ import type { Ccy } from '@/kernel/orders';
 import type { ExceptionState, ShipmentState } from '@/kernel/types';
 import { useUi } from './Shell';
 import { Btn, cx, Empty, PageHead, Stat, useDialog } from './bits';
+import { QueueFilter, queueShown, type QueueOption } from './QueueFilter';
 import { abs, day } from './format';
 
 const money = (v: number, c: Ccy) => new Intl.NumberFormat(c === 'INR' ? 'en-IN' : 'en-GB', { style: 'currency', currency: c, maximumFractionDigits: 0 }).format(v);
@@ -33,7 +34,13 @@ export function Claims() {
   const [show, setShow] = useState<ClaimQueue>(focus ? 'all' : 'open');
   const open = useMemo(() => k.claims.filter((x) => x.status === 'Open' || x.status === 'Notice given' || x.status === 'Filed'), [k.claims]);
   const dueSoon = useMemo(() => urgentClaims(k.claims, k.now), [k.claims, k.now]);
-  const list = filterClaims(k.claims, show, k.now);
+  const queueOptions: readonly QueueOption<ClaimQueue>[] = ([
+    ['open', 'Open', 'Queue: open claims'],
+    ['urgent', `Urgent (${dueSoon.length})`, 'Queue: urgent claims'],
+    ['finished', 'Finished', 'Queue: finished claims'],
+    ['all', 'All', 'Queue: every claim'],
+  ] as const).map(([v, label, aria]) => [v, label, aria, filterClaims(k.claims, v, k.now).length]);
+  const list = queueShown(k.claims, filterClaims(k.claims, show, k.now), queueOptions.map((o) => o[3]));
   const listed = list.find((x) => x.id === sel);
   // a claim someone is writing about stays, whatever happens to the list; and the one shown is the one selected, so a
   // new claim at the top does not take its place (#1164)
@@ -77,13 +84,8 @@ export function Claims() {
       {k.workspace === 'sandbox' && <p className="border-b border-line bg-amberbg px-5 py-1.5 text-[12px] text-amber">Sandbox: the shipments behind these claims are simulated.</p>}
       <div className="grid min-h-0 flex-1 grid-cols-1 md:grid-cols-[minmax(0,1fr)_minmax(0,1.3fr)]">
         <div className="scroll-y border-r border-line">
-          <div className="flex flex-wrap gap-1 border-b border-line px-3 py-2">
-            {(['open', 'urgent', 'finished', 'all'] as const).map((v) => (
-              <button key={v} aria-pressed={show === v} onClick={() => setShow(v)} className={cx('h-[26px] rounded-[4px] px-2.5 text-[12px]', show === v ? 'bg-ink text-bg' : 'hover:bg-hover')}>
-                {v === 'open' ? 'Open' : v === 'urgent' ? `Urgent (${dueSoon.length})` : v === 'finished' ? 'Finished' : 'All'}
-              </button>
-            ))}
-            <span className="ml-auto self-center text-[12px] text-muted" data-testid="claims-queue-count">{list.length} of {k.claims.length} shown</span>
+          <div className="border-b border-line px-3 py-2">
+            <QueueFilter options={queueOptions} value={show} onChange={setShow} total={k.claims.length} shown={list.length} groupLabel="Show claims" countTestId="claims-queue-count" className="" />
           </div>
           <ul>
             {list.map((x) => {
