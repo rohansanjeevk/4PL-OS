@@ -5,7 +5,7 @@ import type { Workspace } from './work';
 import type { ShipmentState } from './types';
 import { buildPanel, resetPanel } from './panel';
 import { LIVE_WORLD, type World } from './world';
-import { sampleDutyTable, type DutyTable } from './landed';
+import { sampleDutyTable, type DutyTable } from './dutytable';
 import { sampleDeniedList, type DeniedList } from './deniedlist';
 import type { MarketProvider } from './market';
 import { laneBook, type LaneBook } from './lanes';
