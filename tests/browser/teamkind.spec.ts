@@ -1,5 +1,5 @@
 // The kind of team (#494): in the sandbox, practising as a shipper hides the 4PL-only screens and tabs (client
-// updates, client billing, prospect audit, cost to serve, value delivered, client report pack, quotes, shared loads)
+// updates, client billing, cost to serve, value delivered, client report pack, quotes, shared loads)
 // and the revenue and margin measures, says the data is simulated, and switching back brings them all back.
 import { test, expect, loadDemo } from './fixtures';
 
@@ -25,7 +25,7 @@ test('practising as a shipper hides the 4PL layer and says it is simulated', asy
   // tabs
   await page.evaluate(() => (location.hash = 'audit'));
   await expect(main.getByRole('button', { name: /^Invoices/ })).toBeVisible();
-  for (const t of [/^Client billing/, /^Prospect audit/]) await expect(main.getByRole('button', { name: t })).toHaveCount(0);
+  for (const t of [/^Client billing/]) await expect(main.getByRole('button', { name: t })).toHaveCount(0);
   await page.evaluate(() => (location.hash = 'orders'));
   await expect(main.getByRole('button', { name: /^Loads & tenders/ })).toBeVisible();
   for (const t of ['Quotes', 'Shared loads']) await expect(main.getByRole('button', { name: t, exact: true })).toHaveCount(0);

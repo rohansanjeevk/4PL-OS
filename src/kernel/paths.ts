@@ -62,7 +62,7 @@ export const APP_LABEL: Record<AppId, string> = {
 
 /** The tabs of the apps that have many, by the id each app uses. The test checks each id is in its app's code. */
 export const APP_TABS: Partial<Record<AppId, readonly string[]>> = {
-  audit: ['invoices', 'before', 'desk', 'accruals', 'cards', 'diesel', 'shouldcost', 'fx', 'dnd', 'papers', 'bills', 'claims', 'recoveries', 'eucarbon', 'billing', 'pay', 'acct', 'comply', 'prospect'],
+  audit: ['invoices', 'prospect', 'before', 'desk', 'accruals', 'cards', 'diesel', 'shouldcost', 'fx', 'dnd', 'papers', 'bills', 'claims', 'recoveries', 'eucarbon', 'billing', 'pay', 'acct', 'comply'],
   orders: ['orders', 'loads', 'oneplan', 'booking', 'shared', 'trips', 'replan', 'parcels', 'carriers', 'quotes', 'market', 'space', 'loading', 'stock', 'lanecost', 'landed', 'returns', 'brandreturns', 'instructions'],
   analytics: ['dash', 'tree', 'digest', 'changes', 'dq', 'fc', 'targets', 'peers', 'providers', 'explore', 'sql', 'explain', 'factors', 'month', 'demand', 'supply', 'desk', 'ibp', 'money', 'horizon', 'stockpolicy', 'quality', 'capa', 'opps', 'carriers', 'tenders', 'serve', 'spend', 'budget', 'ownindex', 'board', 'process', 'value', 'co2', 'cbam', 'contracts', 'soe', 'lifecycle', 'report', 'gen', 'apps', 'ml'],
   network: ['map', 'lanes', 'master', 'docks', 'warehouse', 'storage', 'partners', 'suppliers', 'risk'],
@@ -160,7 +160,7 @@ export const PATHS: PathDef[] = [
     blurb: 'Check carrier invoices and recover what is owed, pay carriers, bill clients, export to accounts and watch cost.',
     apps: ['home', 'audit', 'analytics', 'orders'],
     tabs: {
-      audit: ['invoices', 'before', 'desk', 'accruals', 'cards', 'diesel', 'shouldcost', 'fx', 'dnd', 'claims', 'recoveries', 'eucarbon', 'billing', 'pay', 'acct', 'prospect'],
+      audit: ['invoices', 'prospect', 'before', 'desk', 'accruals', 'cards', 'diesel', 'shouldcost', 'fx', 'dnd', 'claims', 'recoveries', 'eucarbon', 'billing', 'pay', 'acct'],
       analytics: ['dash', 'spend', 'budget', 'money', 'serve', 'opps', 'contracts', 'month', 'ownindex', 'value', 'explain'],
       orders: ['quotes', 'lanecost', 'landed'],
     },
@@ -273,7 +273,7 @@ export type TeamKind = '4pl' | 'shipper';
  *  tabs, and the Commercial path, which is about clients. Mirrors the hide table of the shipper edition. */
 export const SHIPPER_HIDDEN: { apps: AppId[]; tabs: Partial<Record<AppId, string[]>>; paths: PathId[] } = {
   apps: ['clients'],
-  tabs: { audit: ['billing', 'prospect'], analytics: ['serve', 'value', 'report'], orders: ['quotes', 'shared'], ops: ['year'] },
+  tabs: { audit: ['billing'], analytics: ['serve', 'value', 'report'], orders: ['quotes', 'shared'], ops: ['year'] },
   paths: ['commercial'],
 };
 const SHIPPER_NEEDS_HIDDEN: NeedId[] = ['clientInvoices', 'renewals'];

@@ -18,6 +18,7 @@ import {
   useKernelData,
 } from "@/kernel/kernel";
 import { COPY_BADGE, COPY_NOTE } from "@/kernel/keptwhere";
+import { useDoor } from "./useDoor";
 import { inPractice, signInUrl } from "@/kernel/practice";
 import { knowsTeam } from "@/kernel/store";
 import { getSample } from "@/kernel/ai";
@@ -58,6 +59,7 @@ import {
   Palette,
   PathHome,
   ControlRoom,
+  Doors,
   Welcome,
   StaleNote,
   TimeControl,
@@ -370,6 +372,7 @@ export function Shell() {
   }, []);
   // the welcome (#1073): what an empty sandbox opens on; the command palette brings it back
   const [welcome, setWelcome] = useState(false);
+  const door = useDoor();
   const closeControlRoom = useCallback(() => setControlRoom(false), []);
   const [asking, setAsking] = useState<string | null>(null);
   const [askedPageId, setAskedPageId] = useState<string | null>(null);
@@ -756,6 +759,11 @@ export function Shell() {
           </div>
         </div>
       </div>
+      {door && (
+        <Later>
+          <Doors id={door} />
+        </Later>
+      )}
       {palette && (
         <Later>
           <Palette onClose={closePalette} onAsk={onAsk} onOpenPage={onOpenPage} onMeaning={onMeaning} onWelcome={onWelcome} />

@@ -30,6 +30,7 @@ import { useKernel } from '@/kernel/kernel';
 import type { ShipmentState } from '@/kernel/types';
 import type { Lead } from './HabitLines';
 import { useUi } from './Shell';
+import { openDoor, useDoor } from './useDoor';
 import { Btn, cx, Empty, Intro, ModeIcon, PageHead, SectionHead, Stat, useDialog } from './bits';
 import { NumberBox } from './NumberBox';
 import { openTab, TabNav, usePathTabs } from './paths';
@@ -70,6 +71,7 @@ const INV_TONE: Record<string, string> = { Clean: 'text-ok', Review: 'text-amber
 
 export function Audit() {
   const k = useKernel();
+  const door = useDoor();
   const [tab, setTab] = useState<Tab>(() => (peekFocus('claim') ? 'claims' : 'invoices'));
   const [openId, setOpenId] = useState<string | null>(null);
   const [completing, setCompleting] = useState<StagingItem | null>(null);
@@ -79,6 +81,7 @@ export function Audit() {
   const claimsOpen = k.claims.filter((c) => c.status === 'Open' || c.status === 'Notice given' || c.status === 'Filed').length;
   const tabs: [Tab, string][] = [
     ['invoices', `Invoices${review ? ` (${review} to review)` : ''}`],
+    ['prospect', 'Check your invoices'],
     ['before', 'Before paying'],
     ['desk', 'Finance desk'],
     ['accruals', 'Accruals'],
@@ -96,7 +99,6 @@ export function Audit() {
     ['comply', 'Compliance'],
     ['papers', 'Customs papers'],
     ['bills', 'Bills at arrival'],
-    ['prospect', 'Prospect audit'],
   ].filter(([t]) => shown(k.teamKind, 'audit', t)) as [Tab, string][];
   // a tab this kind of team does not have (#494) falls back to the first one
   useEffect(() => {
@@ -109,7 +111,7 @@ export function Audit() {
       <TabNav app="audit" name="Audit views" front={split.front} more={split.more} open={tab} label={(t) => tabs.find((x) => x[0] === t)?.[1] ?? t} onTab={setTab} note="Every invoice line is checked against the contract (tender or rate card) and against our own milestone events." />
       <div className="scroll-y min-h-0 min-w-0 flex-1">
         {/* in Live an invoice can always be entered: one for a tendered load has its contract already (#1547) */}
-        {tab === 'invoices' && (k.rateCards.size || k.workspace === 'live' ? <Invoices openId={openId} onRates={() => setTab('cards')} /> : <Setup />)}
+        {tab === 'invoices' && (k.rateCards.size || k.workspace === 'live' ? <Invoices openId={openId} onRates={() => setTab('cards')} /> : <NothingYet onCheck={() => setTab('prospect')} />)}
         {tab === 'before' && (
           <Loading>
             <BeforePaying onOpen={(id) => (setOpenId(id), setTab('invoices'))} onComplete={setCompleting} />
@@ -158,7 +160,7 @@ export function Audit() {
         )}
         {tab === 'prospect' && (
           <Loading>
-            <ProspectAudit />
+            <ProspectAudit runSample={door === 'invoices' ? 1 : 0} />
           </Loading>
         )}
       </div>
@@ -195,6 +197,24 @@ function RateSheetButton() {
     <Btn kind="line" disabled={!k.canWrite} onClick={() => (requestConnectChoice('rates'), openTab('intake', 'connect'), ui.go('intake'))}>
       Bring in a rate sheet
     </Btn>
+  );
+}
+
+/** An empty practice audit (#1624): one press makes the shipments, rates and bills, or somebody checks their own. */
+function NothingYet({ onCheck }: { onCheck: () => void }) {
+  const k = useKernel();
+  return (
+    <Empty title="Nothing to check yet">
+      <p className="mb-3">Load made-up shipments, agreed rates and carrier bills, and see which bills do not match.</p>
+      <Btn kind="solid" disabled={!k.canWrite || !k.canSimulate} onClick={() => openDoor('bills')}>
+        Load practice invoices
+      </Btn>
+      <p className="mt-3">
+        <button className="font-medium text-ai hover:underline" onClick={onCheck}>
+          Or check your own invoices
+        </button>
+      </p>
+    </Empty>
   );
 }
 

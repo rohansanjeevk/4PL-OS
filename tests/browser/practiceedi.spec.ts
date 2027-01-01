@@ -213,6 +213,7 @@ test('a synthetic IFTMIN preview records no booking', async ({ app }) => {
 
 test('synthetic 210 and INVOIC previews record no invoice', async ({ app }) => {
   const { page } = app;
+  await page.addInitScript(() => localStorage.setItem('fourpl.autoSim', '0'));
   await app.open();
   await page.getByRole('button', { name: 'Generate 100 simulated shipments' }).click();
   await expect(page.getByRole('button', { name: 'Generate 100 simulated shipments' })).toBeHidden({ timeout: 60_000 });
@@ -225,6 +226,8 @@ test('synthetic 210 and INVOIC previews record no invoice', async ({ app }) => {
   const ref = await panel.getByLabel('Practice EDI shipment').locator('option').nth(1).textContent();
   await panel.getByLabel('Practice EDI shipment').selectOption({ index: 1 });
   const storedEvents = () => page.evaluate(() => Object.values(JSON.parse(localStorage.getItem('fourpl-os-local-v1') ?? '{}') as Record<string, { event?: unknown; events?: unknown[] }>).reduce((n, d) => n + (d.event ? 1 : (d.events?.length ?? 0)), 0));
+  // a few seconds after the first shipments the sandbox adds its sample rate cards; count once they are saved
+  await expect.poll(() => page.evaluate(() => localStorage.getItem('fourpl-os-local-v1')?.includes('RATECARD_PUBLISHED')), { timeout: 30_000 }).toBe(true);
   const before = await storedEvents();
   await invoices.getByRole('button', { name: 'Preview 210 sample' }).click();
   await expect(invoices.getByRole('status')).toContainText(`Simulated X12 210 freight invoice SIMINV210 for ${ref}`);
