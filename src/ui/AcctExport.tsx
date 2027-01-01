@@ -41,6 +41,7 @@ import {
 } from '@/kernel/acctexport';
 import { projectTaxMarkets } from '@/kernel/taxmarkets';
 import { Btn, cx, Intro, PageHead } from './bits';
+import { QueueFilter, queueShown, type QueueOption } from './QueueFilter';
 import { day } from './format';
 import { saveFile } from './savefile';
 
@@ -74,7 +75,15 @@ export function AcctExport() {
   );
   const totals = exportTotals(vouchers);
   const [queue, setQueue] = useState<VoucherQueue>('all');
-  const shownVouchers = filterVouchers(vouchers, queue);
+  const queueOptions: readonly QueueOption<VoucherQueue>[] = [
+    ['attention', 'Needs attention', 'Queue: vouchers that do not balance', filterVouchers(vouchers, 'attention').length],
+    ['sales', 'Sales', 'Queue: sales vouchers', filterVouchers(vouchers, 'sales').length],
+    ['credit', 'Credit notes', 'Queue: credit-note vouchers', filterVouchers(vouchers, 'credit').length],
+    ['purchase', 'Purchase', 'Queue: purchase vouchers', filterVouchers(vouchers, 'purchase').length],
+    ['payment', 'Payment', 'Queue: payment vouchers', filterVouchers(vouchers, 'payment').length],
+    ['all', 'All vouchers', 'Queue: every voucher in the period', filterVouchers(vouchers, 'all').length],
+  ];
+  const shownVouchers = queueShown(vouchers, filterVouchers(vouchers, queue), queueOptions.map(([, , , count]) => count));
   const [msg, setMsg] = useState<string | null>(null);
 
   const log = async (kind: AcctFileKind, content: string, x: Parameters<typeof exportRecord>[2], type: string) => {
@@ -149,25 +158,7 @@ export function AcctExport() {
       </div>
       {vouchers.length > 0 && (
         <>
-          <div className="mt-2 flex flex-wrap items-center gap-1" role="group" aria-label="Vouchers queue">
-            {(
-              [
-                ['attention', 'Needs attention', 'Queue: vouchers that do not balance'],
-                ['sales', 'Sales', 'Queue: sales vouchers'],
-                ['credit', 'Credit notes', 'Queue: credit-note vouchers'],
-                ['purchase', 'Purchase', 'Queue: purchase vouchers'],
-                ['payment', 'Payment', 'Queue: payment vouchers'],
-                ['all', 'All vouchers', 'Queue: every voucher in the period'],
-              ] as [VoucherQueue, string, string][]
-            ).map(([val, label, aria]) => (
-              <button key={val} aria-label={aria} aria-pressed={queue === val} onClick={() => setQueue(val)} className={cx('min-h-[36px] rounded-[4px] px-2.5 text-[12px] sm:min-h-[26px]', queue === val ? 'bg-ink text-bg' : 'hover:bg-hover')}>
-                {label}
-              </button>
-            ))}
-            <span className="ml-2 text-[12px] text-muted" data-testid="acct-queue-count">
-              {shownVouchers.length} of {vouchers.length} shown
-            </span>
-          </div>
+          <QueueFilter options={queueOptions} value={queue} onChange={setQueue} total={vouchers.length} shown={shownVouchers.length} groupLabel="Vouchers queue" countTestId="acct-queue-count" className="mt-2" />
           {shownVouchers.length === 0 ? (
             <p className="mt-1 text-muted">No voucher in this queue.</p>
           ) : (

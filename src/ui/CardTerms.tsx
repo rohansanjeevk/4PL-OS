@@ -7,6 +7,7 @@ import { CHARGE_LABEL, type ChargeCode, type RateCard } from '@/kernel/audit';
 import { EXTRA_CODES, EXTRA_UNIT_LABEL, filterDieselWeeks, fuelErrors, weekLabel, weekStart, type DieselQueue, type ExtraCharge, type ExtraUnit } from '@/kernel/surcharges';
 import { recoveryTermsErrors } from '@/kernel/recoveryterms';
 import { Btn, cx, Intro, PageHead } from './bits';
+import { QueueFilter, queueShown, type QueueOption } from './QueueFilter';
 import { NumberBox } from './NumberBox';
 import { abs } from './format';
 import { Later, SheetImport } from './screens';
@@ -201,7 +202,13 @@ export function DieselPrices() {
   const admin = k.can('DIESEL_PRICE_SET') && k.canWrite;
   const rows = useMemo(() => [...k.diesel.values()].sort((a, b) => b.weekStart - a.weekStart), [k.diesel]);
   const [queue, setQueue] = useState<DieselQueue>('all');
-  const shownRows = filterDieselWeeks(rows, queue);
+  const queueOptions: readonly QueueOption<DieselQueue>[] = [
+    ['rose', 'Rose', 'Queue: diesel weeks dearer than the previous recorded week', filterDieselWeeks(rows, 'rose').length],
+    ['fell', 'Fell', 'Queue: diesel weeks cheaper than the previous recorded week', filterDieselWeeks(rows, 'fell').length],
+    ['steady', 'Steady or first', 'Queue: diesel weeks level with the previous recorded week, or the first recorded', filterDieselWeeks(rows, 'steady').length],
+    ['all', 'All weeks', 'Queue: every recorded diesel week', filterDieselWeeks(rows, 'all').length],
+  ];
+  const shownRows = queueShown(rows, filterDieselWeeks(rows, queue), queueOptions.map(([, , , count]) => count));
   const clauses = [...k.rateCards.values()].filter((c) => c.fuel).length;
   const thisWeek = k.diesel.get(weekStart(Date.now()));
   return (
@@ -261,23 +268,7 @@ export function DieselPrices() {
         )}
         {rows.length > 0 ? (
           <>
-            <div className="flex flex-wrap items-center gap-1" role="group" aria-label="Diesel prices queue">
-              {(
-                [
-                  ['rose', 'Rose', 'Queue: diesel weeks dearer than the previous recorded week'],
-                  ['fell', 'Fell', 'Queue: diesel weeks cheaper than the previous recorded week'],
-                  ['steady', 'Steady or first', 'Queue: diesel weeks level with the previous recorded week, or the first recorded'],
-                  ['all', 'All weeks', 'Queue: every recorded diesel week'],
-                ] as [DieselQueue, string, string][]
-              ).map(([val, label, aria]) => (
-                <button key={val} aria-label={aria} aria-pressed={queue === val} onClick={() => setQueue(val)} className={cx('min-h-[36px] rounded-[4px] px-2.5 text-[12px] sm:min-h-[26px]', queue === val ? 'bg-ink text-bg' : 'hover:bg-hover')}>
-                  {label}
-                </button>
-              ))}
-              <span className="ml-2 text-[12px] text-muted" data-testid="diesel-queue-count">
-                {shownRows.length} of {rows.length} shown
-              </span>
-            </div>
+            <QueueFilter options={queueOptions} value={queue} onChange={setQueue} total={rows.length} shown={shownRows.length} groupLabel="Diesel prices queue" countTestId="diesel-queue-count" className="" />
             {shownRows.length === 0 ? (
               <p className="text-[12.5px] text-muted">No week in this queue.</p>
             ) : (
