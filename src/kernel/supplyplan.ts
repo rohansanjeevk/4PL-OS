@@ -675,7 +675,17 @@ export interface SupplyCommitLinkRow {
 export const commitLinkState = (r: SupplyCommitLinkRow, now: number) => (r.revokedAt ? 'revoked' : now > r.expiresAt ? 'expired' : r.answers ? 'answered' : 'open');
 export { commitLinkUrl } from './supplylink';
 
-export const openAfterChoice = (g: Gap) => Math.max(0, g.size - (g.chosen?.covers ?? 0));
+export const openAfterChoice = (g: { size: number; chosen?: { covers: number } }) => Math.max(0, g.size - (g.chosen?.covers ?? 0));
+
+/** The queues the gaps table filters by (#2119): the same size and chosen-option facts each gap row states. */
+export type SupplyGapQueue = 'attention' | 'unchosen' | 'chosen' | 'high' | 'all';
+export function filterSupplyGaps<T extends { size: number; chosen?: { covers: number } }>(gaps: readonly T[], queue: SupplyGapQueue): T[] {
+  if (queue === 'all') return [...gaps];
+  if (queue === 'attention') return gaps.filter((g) => g.size > 0 && openAfterChoice(g) > 0);
+  if (queue === 'unchosen') return gaps.filter((g) => g.size > 0 && !g.chosen);
+  if (queue === 'chosen') return gaps.filter((g) => g.size > 0 && !!g.chosen);
+  return gaps.filter((g) => g.size === 0);
+}
 
 // ---------- practice sources (sandbox only) ----------
 const PRACTICE_SUPPLIERS: Record<string, { supplier: string; lead: number; spread: number }> = {
