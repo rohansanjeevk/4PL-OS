@@ -104,6 +104,21 @@ export interface FactorResult {
   /** every value other than the reference cannot be told apart from this factor */
   apartFrom?: string;
 }
+export type RankedFactorQueue = 'attention' | 'clear' | 'unclear' | 'apart' | 'nocomparison' | 'all';
+
+/**
+ * The ranked factors in one queue (#2070), by the same facts each row states, in the row’s own order:
+ * cannot be told apart first, then the clearest effect clear or not clear, then no comparison possible.
+ * Needs attention is every factor without a clear effect; the other four queues partition the list.
+ */
+export function filterRankedFactors<T extends Pick<FactorResult, 'apartFrom' | 'strongest'>>(factors: readonly T[], queue: RankedFactorQueue): T[] {
+  if (queue === 'all') return [...factors];
+  return factors.filter((f) => {
+    const kind = f.apartFrom ? 'apart' : f.strongest ? (f.strongest.clear ? 'clear' : 'unclear') : 'nocomparison';
+    return queue === 'attention' ? kind !== 'clear' : kind === queue;
+  });
+}
+
 export interface LeftOut {
   name: string;
   reason: string;
