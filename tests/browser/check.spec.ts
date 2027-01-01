@@ -2,7 +2,7 @@
 // is one press from its report; a visitor's own files are checked here, and no request carries them, nothing keeps them.
 import { readFileSync, writeFileSync } from 'node:fs';
 import { test, expect, type Locator, type Page } from '@playwright/test';
-import { checkSite, csv, csvRows } from './_checksite';
+import { book, checkSite, csv, csvRows, NO_READER } from './_checksite';
 import { ORDINARY } from '../logic/_ordinaryfiles';
 
 const shots = process.env.SHOTS;
@@ -415,6 +415,18 @@ test('the made-up company does not replace files of one’s own without asking',
   await expect(report(page)).toContainText('Sample data', { timeout: 30_000 });
   await expect(ask).toHaveCount(0);
   expect(seen.errors).toEqual([]);
+});
+
+test('with the connection gone, the Excel reader is named and not the file, and the same file is read once it is back', async ({ page, context }) => {
+  await open(page);
+  const mine = await book('mine.xlsx', INVOICES.replaceAll('"24,800"', '24800').replaceAll('"20,000"', '20000').split('\n').map((x) => x.split(',')));
+  await context.setOffline(true);
+  await page.getByLabel('Carrier invoices file').setInputFiles(mine);
+  await expect(page.getByText(NO_READER)).toBeVisible();
+  await context.setOffline(false);
+  await page.getByLabel('Carrier invoices file').setInputFiles(mine);
+  await expect(page.getByTestId('understood-1')).toContainText('3 invoices from 1 carrier');
+  await expect(page.getByText(NO_READER)).toHaveCount(0);
 });
 
 test('our own entry number, weight times rate, a list of bills, and money chosen as the bill number are each said', async ({ page }) => {

@@ -8,3 +8,7 @@ person's own files. The page says
 nothing about warnings: a list does not show what was known on each day.
 
 In the app, “Late deliveries” asks before the page is left by the same rule: no longer for its made-up list, nor once saved.
+
+Both places also hold the figure, and ask, when the column chosen for the delivery date is named for another day, such as the day a
+shipment was sent, booked or billed, or is the promised date too: "none was late" must not come from the day of dispatch. When the
+page's Excel reader can't be loaded, as with the connection gone, it says so and no longer blames the file; the invoice check does too.

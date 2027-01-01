@@ -1,7 +1,7 @@
 // A company's own shipment list (#1405): late is after the promised day and nothing else, each shipment is counted once, and where the
 // file argues against a reading the shipment is left out or the person is asked. Every file here is made up.
 import { ok, done } from './_ok';
-import { dateOrder, dayOf, held, LEFT_OUT, LIST_MIN, listColumns, listGuess, listHeadline, notList, listSheet, listTable, overdueByDay, overdueOn, readList, readText, scoreList, type ListAnswers } from '../../src/kernel/pastlist';
+import { dateOrder, dayOf, held, LEFT_OUT, LIST_MIN, listColumns, listGuess, listHeadline, notList, listSheet, listTable, LIST_FIELDS, otherDay, overdueByDay, overdueOn, readList, readText, scoreList, type ListAnswers } from '../../src/kernel/pastlist';
 import { sampleList } from '../../src/kernel/pastlistsample';
 
 const t = (s: string) => s.trim().split('\n').map((l) => l.split('|').map((c) => c.trim()));
@@ -210,4 +210,25 @@ ok('a list with odd headings is not turned away', !notList(t('LR|Alpha|Beta\nA|2
 const late_ = (...d: number[]) => scoreList(d.map((n, i) => ({ ref: `M${i}`, rows: [i], carrier: '', origin: '', destination: '', promised: 100, delivered: 100 + n, after: n })));
 ok('the middle of an even count is halfway', late_(1, 1, 2, 9).middle === 1.5 && /half of them by 2 days or more/.test(listHeadline(late_(1, 1, 2, 9))));
 ok('where the middle is the least, it is said another way', /most by 1 day\.$/.test(listHeadline(late_(1, 1, 1, 9))) && /half of them by 3 days or more/.test(listHeadline(late_(1, 3, 9))));
+// ---- the delivery column that is no delivery (#2160): "None was late" must not come from the day it was sent
+const arrives = ['Delivered', 'Delivered on', 'Delivery date', 'Delivery Dt', 'Date of delivery', 'Dispatched / delivered on', 'Dispatch/Delivery Date', 'Booked & delivered', 'Picked up or delivered', 'Shipped - Delivered', 'Delivery date (order)', 'Order delivery date', 'Order delivered on', 'Invoice delivered date', 'Shipment delivery date', 'Shipment delivered', 'LR delivery date', 'Load delivered at', 'POD date', 'Booking POD date', 'Actual arrival', 'Planned / actual delivery', 'Actual delivery date (scheduled slot)', 'Arrived on', 'Reached', 'Unloaded', 'Received on', 'Goods received date', 'ATA', 'Order Delivery', 'Actual date', 'Date', 'Column 7', 'dispatchDeliveredOn', 'Handed over to customer'];
+const caught = arrives.filter((h) => otherDay(h));
+ok('a heading that means arrival passes, also beside another day', !caught.length, caught.join(' | '));
+const sent = ['Dispatch Date', 'Dispatched on', 'Despatch dt', 'Disp Dt', 'Sent on', 'Date sent', 'Booked', 'Booking date', 'Shipped', 'Ship date', 'Shipping date', 'Shipment date', 'LR Date', 'Picked up', 'Pickup date', 'Pick-up date', 'Loaded on', 'Loading date', 'Invoice date', 'Invoiced on', 'Bill date', 'Created on', 'Created at', 'Order date', 'Ordered on', 'PO date', 'Order received on', 'Dispatch / loading date', 'Delivery order date', 'Delivery booked on', 'Delivery dispatch date', 'Out for delivery', 'Promised delivery date', 'Expected delivery', 'ETA', 'Planned delivery date', 'Delivery due date', 'RTO date', 'dispatchDate', 'pickup_date'];
+const missed = sent.filter((h) => !otherDay(h));
+ok('a heading that means sent, booked, billed or planned is held', !missed.length, missed.join(' | '));
+ok('every name we take for the delivery date ourselves passes', LIST_FIELDS.find((f) => f.key === 'delivered')!.aliases!.every((h) => !otherDay(h)), LIST_FIELDS.find((f) => f.key === 'delivered')!.aliases!.filter((h) => otherDay(h)).join());
+const noDate = `Shipment|Carrier|Dispatch Date|Promised date\n${Array.from({ length: 50 }, (_, i) => `S${i}|X|2026-11-${String(1 + (i % 20)).padStart(2, '0')}|2026-11-${String(5 + (i % 20)).padStart(2, '0')}`).join('\n')}`;
+const as = { pickup: '', delivered: 'Dispatch Date' };
+const q = (a: ListAnswers) => read(noDate, a, as).questions.find((x) => x.id === 'arrived');
+ok('the day it was sent is not compared before the person says it is the delivery', held(read(noDate, {}, as)) && /“Dispatch Date” sounds like the day a shipment was booked, picked up or sent/.test(q({})!.why), JSON.stringify(q({})));
+ok('no, or not sure, shows no figure and says why', (['no', 'unsure'] as const).every((a) => held(read(noDate, { arrived: a }, as)) && /If your list has no delivery date, it can’t show what came late\./.test(q({ arrived: a })!.stuck!)));
+ok('the person has the last word', !held(read(noDate, { arrived: 'yes' }, as)) && read(noDate, { arrived: 'yes' }, as).judged.length === 50);
+const both = read(noDate, { arrived: 'yes' }, { pickup: '', delivered: 'Promised date' });
+ok('one column for both days is held, whatever is answered', held(both) && /both the promised and the delivery date/.test(both.trouble!), both.trouble);
+
+// ---- "marked delivered" only where something marks it
+const mention = (head: string, cell: string) => read(`Shipment|Promised date|Delivered on${head}|Notes\nA|2026-11-03|2026-11-09${cell}|Returned to sender\nB|2026-11-03|2026-11-03${cell}|Returned to sender\n${'CDEF'.split('').map((x) => `${x}|2026-11-03|2026-11-03${cell}|Left with the guard`).join('\n')}`).questions.find((x) => x.id === 'returns')!.why;
+ok('with no status column they have a delivery date, and no mark', mention('', '').startsWith('2 shipments with a delivery date also mention a return'), mention('', ''));
+ok('with one that says so they are marked delivered', mention('|Status', '|Delivered').startsWith('2 shipments marked delivered also mention a return'), mention('|Status', '|Delivered'));
 done();

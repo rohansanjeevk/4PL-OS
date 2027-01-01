@@ -17,7 +17,7 @@ import type { PdfFile } from '@/kernel/prospectpdf';
 import type { PdfAgreement } from '@/kernel/prospectratespdf';
 import { Btn, cx, Stat, Waiting } from './bits';
 import { OwnOpen } from './OwnOpen';
-import { loadXlsx, readFileRows, saveFile } from './xlsx';
+import { loadXlsx, NoReader, readFileRows, saveFile } from './xlsx';
 import { day } from './format';
 import { prospectErrorText } from './prospectErrorText';
 import { askHeadline, asking, looked, nothingFound, tested, testedOn, testedShort, withoutRates, askKinds, askLines, askSheets, askTitle } from './asking';
@@ -251,8 +251,8 @@ export function InvoiceCheck({ now, samples, ratesOptional = false, words, runSa
       const examples = all.filter((x) => EXAMPLE.test(x[0] ?? '')).length;
       own();
       set({ ...kept, files: { ...kept.files, [f]: { name: file.name, ...(examples ? { examples } : {}), rows, map: prospectColumns(rows, f).map } }, simulated: false, report: null, ...(f === 'invoices' ? { review: undefined } : f === 'rates' ? { rateReview: undefined, listsAll: undefined } : {}) });
-    } catch {
-      setErr('This file could not be read. Save it as an Excel (.xlsx) or CSV file, then choose it again.');
+    } catch (e) {
+      setErr(e instanceof NoReader ? e.message : 'This file could not be read. Save it as an Excel (.xlsx) or CSV file, then choose it again.');
     }
   };
   const sample = () => {

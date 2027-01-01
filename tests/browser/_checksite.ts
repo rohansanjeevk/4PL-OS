@@ -33,3 +33,11 @@ export async function checkSite(name: 'check' | 'late' = 'check'): Promise<{ url
 
 export const csv = (name: string, text: string) => ({ name, mimeType: 'text/csv', buffer: Buffer.from(text) });
 export const csvRows = (name: string, rows: string[][]) => csv(name, rows.map((r) => r.map((c) => (/[",\n]/.test(c) ? `"${c.replaceAll('"', '""')}"` : c)).join(',')).join('\n'));
+/** A small real workbook. */
+export async function book(name: string, rows: string[][]) {
+  const { utils, write } = await import('xlsx');
+  const wb = utils.book_new();
+  utils.book_append_sheet(wb, utils.aoa_to_sheet(rows), 'Sheet1');
+  return { name, mimeType: 'application/octet-stream', buffer: write(wb, { type: 'buffer', bookType: 'xlsx' }) as Buffer };
+}
+export const NO_READER = 'The page could not load its Excel reader. Check your connection and choose the file again.';

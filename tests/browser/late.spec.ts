@@ -2,7 +2,7 @@
 // the invoice check. One press opens the report on made-up shipments; a visitor's own list is read here, sent nowhere and kept nowhere.
 import { readFileSync } from 'node:fs';
 import { test, expect, type Page } from '@playwright/test';
-import { checkSite, csv } from './_checksite';
+import { book, checkSite, csv, NO_READER } from './_checksite';
 
 const shots = process.env.SHOTS;
 let url = '';
@@ -162,6 +162,82 @@ test('the made-up report does not replace a list of one’s own without asking',
   await sample(page).click();
   await expect(report(page)).toBeVisible();
   await expect(ask).toHaveCount(0);
+  expect(seen.errors).toEqual([]);
+});
+
+test('with no delivery date in the list, the day it was sent gives no figure', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  const seen = await open(page);
+  const NO_DATE = 'If your list has no delivery date, it can’t show what came late.';
+  const rows = Array.from({ length: 50 }, (_, i) => `S${i},Zqxcarrier,2026-11-${String(1 + (i % 20)).padStart(2, '0')},2026-11-${String(5 + (i % 20)).padStart(2, '0')}`);
+  await file(page).setInputFiles(csv('sent.csv', ['Shipment,Carrier,Dispatch Date,Promised date', ...rows].join('\n')));
+  await expect(page.getByTestId('list-columns')).toContainText(NO_DATE);
+  if (shots) await page.screenshot({ path: `${shots}/nodate-390.png` });
+  await page.getByLabel('Column for Actual delivery date').selectOption('Dispatch Date');
+  const ask = page.getByTestId('ask-arrived');
+  await expect(ask).toContainText('“Dispatch Date” sounds like the day a shipment was booked, picked up or sent, not the day it arrived.');
+  await expect(report(page)).toHaveCount(0);
+  if (shots) await page.screenshot({ path: `${shots}/sent-390.png` });
+  await ask.getByRole('button', { name: 'No', exact: true }).click();
+  await expect(ask).toContainText(`no late figure is shown. Choose the column with the delivery date, if the file has one. ${NO_DATE}`);
+  await expect(report(page)).toHaveCount(0);
+  await expect(page.locator('body')).not.toContainText('arrived after the promised day.');
+  await page.getByText('Change a column').click();
+  await expect(page.getByTestId('late-page').getByText(NO_DATE, { exact: true })).toBeVisible();
+  await ask.getByRole('button', { name: 'Yes, the day it was delivered' }).click();
+  await expect(headline(page)).toHaveText('None of the 50 shipments arrived after the promised day.');
+  // one column for both days
+  await page.getByLabel('Column for Promised delivery date').selectOption('Dispatch Date');
+  await expect(page.getByTestId('list-questions')).toContainText('“Dispatch Date” is chosen for both the promised and the delivery date, so nothing could look late.');
+  await expect(report(page)).toHaveCount(0);
+  // a heading that holds both is the delivery date, with no question
+  await file(page).setInputFiles(csv('both.csv', 'Shipment,Promised date,Dispatched / delivered on\nA,2026-11-03,2026-11-09\nB,2026-11-04,2026-11-04'));
+  const col = page.getByLabel('Column for Actual delivery date');
+  if (!(await col.inputValue())) await col.selectOption('Dispatched / delivered on');
+  await expect(headline(page)).toHaveText('1 of 2 shipments arrived after the promised day.');
+  await expect(ask).toHaveCount(0);
+  expect(seen.errors).toEqual([]);
+});
+
+test('with the connection gone, the Excel reader is named and not the file, and the same file is read once it is back', async ({ page, context }) => {
+  await open(page);
+  const mine = await book('mine.xlsx', OWN.split('\n').map((x) => x.split(',')));
+  await context.setOffline(true);
+  await file(page).setInputFiles(mine);
+  await expect(page.getByRole('alert')).toHaveText(NO_READER);
+  await context.setOffline(false);
+  await file(page).setInputFiles(mine);
+  await expect(headline(page)).toHaveText('1 of 2 shipments arrived after the promised day.');
+  await expect(page.getByText(NO_READER)).toHaveCount(0);
+  // a file that is no workbook is still the file's fault
+  await file(page).setInputFiles({ name: 'broken.xlsx', mimeType: 'application/octet-stream', buffer: Buffer.from('PK\u0003\u0004 not a workbook') });
+  await expect(page.getByRole('alert')).toContainText('This file could not be read.');
+});
+
+test('on a phone, the way to the computer is offered before the check and again after the report', async ({ page, context }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await context.grantPermissions(['clipboard-read', 'clipboard-write']);
+  const seen = await open(page);
+  const ways = page.getByTestId('to-computer');
+  await expect(ways).toHaveCount(1);
+  await sample(page).click();
+  await expect(ways).toHaveCount(2);
+  for (const i of [0, 1]) {
+    await expect(ways.nth(i).getByRole('link', { name: 'Email this link to myself' })).toHaveAttribute('href', /^mailto:\?subject=.*4pl-os\.pages\.dev%2Flate/);
+    await page.evaluate(() => navigator.clipboard.writeText(''));
+    await ways.nth(i).getByRole('button', { name: 'Copy the link' }).click();
+    await expect(ways.nth(i).getByRole('status')).toHaveText('Link copied.');
+    expect(await page.evaluate(() => navigator.clipboard.readText())).toBe('https://4pl-os.pages.dev/late');
+  }
+  const [end, last] = [(await ways.nth(1).boundingBox())!, (await report(page).boundingBox())!];
+  expect(end.y, 'under the report').toBeGreaterThanOrEqual(last.y + last.height);
+  if (shots) await ways.nth(1).scrollIntoViewIfNeeded().then(() => page.screenshot({ path: `${shots}/after-390.png` }));
+  await page.evaluate(() => { navigator.clipboard.writeText = () => Promise.reject(new Error('no')); });
+  await ways.nth(1).getByRole('button', { name: 'Copy the link' }).click();
+  await expect(ways.nth(1).getByRole('status')).toHaveText('The link could not be copied. It is 4pl-os.pages.dev/late');
+  // on a computer there is nothing to take anywhere
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await expect(ways.filter({ visible: true })).toHaveCount(0);
   expect(seen.errors).toEqual([]);
 });
 

@@ -7,10 +7,18 @@ import { Btn } from './bits';
 
 export const loadXlsx = () => import('xlsx');
 
+/** The reader itself did not load, as when the connection is gone: nothing is known of the file, so it is not to blame (#2160). */
+export class NoReader extends Error {
+  constructor() {
+    super('The page could not load its Excel reader. Check your connection and choose the file again.');
+  }
+}
+const reader = <T,>(load: Promise<T>): Promise<T> => load.catch(() => Promise.reject(new NoReader()));
+
 /** A file's first sheet as rows of text cells (CSV is read without SheetJS). */
 export async function readFileRows(f: File, exact = false, preserveCsvRows = false): Promise<string[][]> {
   if (/\.(xlsx|xlsm|xls|ods)$/i.test(f.name)) {
-    const X = await loadXlsx();
+    const X = await reader(loadXlsx());
     const wb = X.read(await f.arrayBuffer(), { type: 'array', cellDates: exact });
     const ws = wb.Sheets[wb.SheetNames[0]];
     // the spreadsheet importer reads cell values (sheetRows); the status-file intake keeps the shown text
@@ -23,7 +31,7 @@ export async function readFileRows(f: File, exact = false, preserveCsvRows = fal
 /** Every sheet of a workbook as rows of cell values (#371); a CSV file is one sheet named after the file. */
 export async function readFileSheets(f: File): Promise<{ name: string; rows: string[][] }[]> {
   if (/\.(xlsx|xlsm|xls|ods)$/i.test(f.name)) {
-    const X = await loadXlsx();
+    const X = await reader(loadXlsx());
     const wb = X.read(await f.arrayBuffer(), { type: 'array', cellDates: true });
     return wb.SheetNames.map((name) => ({ name, rows: sheetRows(X, wb.Sheets[name]) }));
   }
@@ -33,9 +41,8 @@ export async function readFileSheets(f: File): Promise<{ name: string; rows: str
 /** Every sheet of a file for the "Connect your data" reader (#1204): merged cells filled in, date cells as yyyy-mm-dd. */
 export async function readTables(f: File, preserveCsvRows = false): Promise<{ name: string; rows: string[][] }[]> {
   if (!/\.(xlsx|xlsm|xls|ods)$/i.test(f.name)) return [{ name: f.name.replace(/\.[^.]+$/, ''), rows: parseCsv(await f.text(), preserveCsvRows) }];
-  const X = await loadXlsx();
+  const [X, { sheetTable }] = await reader(Promise.all([loadXlsx(), import('@/kernel/sheetclean')]));
   const wb = X.read(await f.arrayBuffer(), { type: 'array', cellDates: true });
-  const { sheetTable } = await import('@/kernel/sheetclean');
   return wb.SheetNames.map((name) => ({ name, rows: sheetTable(X, wb.Sheets[name]) }));
 }
 

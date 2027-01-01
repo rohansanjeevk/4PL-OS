@@ -7,7 +7,7 @@
 //
 // What a list can't show is said, not hinted at: it doesn't say what anybody knew on a day, so nothing here speaks of a warning.
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { dayText, held, LEFT_OUT, LIST_FIELDS, LIST_MIN, listGuess, listHeadline, listSheet, listTable, notList, overdueByDay, overdueOn, readList, readText, scoreList, type Group, type LeftOut, type ListAnswers, type Listed, type ListRead, type ListScore, type Question } from '@/kernel/pastlist';
+import { dayText, held, LEFT_OUT, LIST_FIELDS, LIST_MIN, listGuess, listHeadline, listSheet, listTable, NO_DATE, notList, overdueByDay, overdueOn, readList, readText, scoreList, type Group, type LeftOut, type ListAnswers, type Listed, type ListRead, type ListScore, type Question } from '@/kernel/pastlist';
 import { LIST_SAMPLE_NAME, sampleList } from '@/kernel/pastlistsample';
 import { PAST_PROMISED } from '@/kernel/metrics';
 import { missingFields, type SheetMapping, type SheetSpec } from '@/kernel/sheets';
@@ -16,7 +16,7 @@ import { ColumnSelect } from './checkreads';
 import { chooseColumn, type GaveWay } from './columnchoice';
 import { printEl } from './InvoiceCheck';
 import { OwnOpen } from './OwnOpen';
-import { ExportXlsx, readTables } from './xlsx';
+import { ExportXlsx, NoReader, readTables } from './xlsx';
 
 const MAX_MB = 30;
 interface Kept {
@@ -42,7 +42,7 @@ const td = 'py-1.5 pr-3 align-top';
 /** An answer stands while what it was about is the same; choosing a column also says it is a list of shipments. */
 const keep = (a: ListAnswers, was: SheetMapping, now: SheetMapping): ListAnswers => {
   const same = (k: string) => was[k] === now[k];
-  return { order: a.order, returns: a.returns, list: 'yes', ...(same('promised') ? { promise: a.promise } : {}), ...(same('promised') && same('ref') ? { rows: a.rows } : {}) };
+  return { order: a.order, returns: a.returns, list: 'yes', ...(same('promised') ? { promise: a.promise } : {}), ...(same('delivered') ? { arrived: a.arrived } : {}), ...(same('promised') && same('ref') ? { rows: a.rows } : {}) };
 };
 export interface LateWords {
   /** the head of the page */
@@ -55,6 +55,8 @@ export interface LateWords {
   cannot?: string;
   /** who the Excel file is for; the team's own use when not given */
   audience?: SheetSpec['audience'];
+  /** what stands under the answer */
+  after?: ReactNode;
 }
 
 export function LateCheck({ now, samples, words, runSample = 0, onUpdates }: { now: number; samples: boolean; words: LateWords; /** counted up to open the made-up list from outside */ runSample?: number; onUpdates?: () => void }) {
@@ -108,8 +110,8 @@ export function LateCheck({ now, samples, words, runSample = 0, onUpdates }: { n
       if (!sheet) return setErr(`${f.name} has no rows under its headings. Choose the file with the list of shipments.`);
       // a person's own file never stands under the made-up company's name
       set({ ...NOTHING, who: kept.simulated ? '' : kept.who, name: f.name, rows: sheet.rows, map: listGuess(sheet.rows) });
-    } catch {
-      if (mine === turn.current) setErr('This file could not be read. Save it as an Excel (.xlsx) or CSV file, then choose it again.');
+    } catch (e) {
+      if (mine === turn.current) setErr(e instanceof NoReader ? e.message : 'This file could not be read. Save it as an Excel (.xlsx) or CSV file, then choose it again.');
     } finally {
       if (mine === turn.current) setBusy(false);
     }
@@ -161,7 +163,13 @@ export function LateCheck({ now, samples, words, runSample = 0, onUpdates }: { n
   };
   const select = (key: string) => {
     const f = LIST_FIELDS.find((x) => x.key === key)!;
-    return <ColumnSelect key={key} field={f} headers={headers} map={st.map} wrong={f.required && !st.map[key]} onMap={onMap} />;
+    const choice = <ColumnSelect key={key} field={f} headers={headers} map={st.map} wrong={f.required && !st.map[key]} onMap={onMap} />;
+    return key !== 'delivered' ? choice : (
+      <div key={key}>
+        {choice}
+        <p className="mt-0.5 text-small text-muted">{NO_DATE}</p>
+      </div>
+    );
   };
   const label = (key: string) => LIST_FIELDS.find((f) => f.key === key)!.label.toLowerCase();
   const need_ = LIST_FIELDS.filter((f) => f.required && !st.map[f.key]).map((f) => f.key);
@@ -269,6 +277,7 @@ export function LateCheck({ now, samples, words, runSample = 0, onUpdates }: { n
       {read && !waits && !broken && (
         <div ref={answer} tabIndex={-1} className="outline-none">
           <Answer key={`${st.name}|${read.judged.length}|${read.judged[0]?.promised}`} read={read} asks={asks(read.questions)} st={st} words={words} onWho={(who) => set({ ...st, who })} onSaved={() => setSaved(st)} onUpdates={onUpdates} />
+          {words.after}
         </div>
       )}
     </div>

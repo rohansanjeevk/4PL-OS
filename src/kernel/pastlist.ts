@@ -28,7 +28,7 @@ export const LIST_FIELDS: Field[] = [
   { key: 'ref', label: 'Shipment reference', required: true, aliases: ['shipment', 'shipment no', 'shipment number', 'shipment id', 'shipment reference', 'reference', 'reference no', 'ref', 'ref no', 'consignment', 'consignment no', 'consignment number', 'lr', 'lr no', 'lr number', 'docket', 'docket no', 'awb', 'awb no', 'bl', 'bl no', 'container', 'container no', 'job no', 'order no', 'order number', 'delivery no', 'tracking no', 'tracking number', 'trip no', 'trip id', 'trip'] },
   { key: 'promised', label: 'Promised delivery date', required: true, aliases: ['promised', 'promised date', 'promised delivery', 'promised delivery date', 'committed date', 'committed delivery', 'committed delivery date', 'commit date', 'due date', 'due', 'delivery due', 'delivery due date', 'required date', 'required delivery date', 'required by', 'rdd', 'requested delivery date', 'planned delivery', 'planned delivery date', 'scheduled delivery', 'scheduled delivery date', 'target date', 'target delivery date', 'expected delivery', 'expected delivery date', 'expected date', 'estimated delivery', 'estimated delivery date', 'edd', 'eta', 'revised eta', 'latest eta', 'planned arrival'], hint: 'the day first agreed' },
   { key: 'delivered', label: 'Actual delivery date', required: true, aliases: ['delivered', 'delivered on', 'delivered date', 'delivered at', 'actual delivery', 'actual delivery date', 'actual delivered date', 'date delivered', 'date of delivery', 'pod date', 'actual arrival', 'actual arrival date', 'ata', 'actual date', 'received date', 'received on'] },
-  { key: 'pickup', label: 'Picked up or sent', aliases: ['pickup', 'pickup date', 'pick up date', 'picked up', 'dispatch date', 'dispatched', 'dispatched on', 'despatch date', 'ship date', 'shipped date', 'shipped on', 'departure date', 'departed', 'atd', 'lr date', 'booking date', 'invoice date'] },
+  { key: 'pickup', label: 'Day picked up or sent', aliases: ['pickup', 'pickup date', 'pick up date', 'picked up', 'dispatch date', 'dispatched', 'dispatched on', 'despatch date', 'ship date', 'shipped date', 'shipped on', 'departure date', 'departed', 'atd', 'lr date', 'booking date', 'invoice date'] },
   { key: 'carrier', label: 'Carrier', aliases: ['carrier', 'carrier name', 'transporter', 'transporter name', 'vendor', 'courier', 'shipping line', 'airline', 'line', 'haulier', 'forwarder', 'service provider', 'lsp'] },
   { key: 'origin', label: 'From', aliases: ['from', 'origin', 'origin city', 'pol', 'pickup city', 'source', 'from city', 'ship from', 'dispatch from'] },
   { key: 'destination', label: 'To', aliases: ['to', 'destination', 'destination city', 'pod', 'dest', 'delivery city', 'to city', 'ship to', 'ship to city'] },
@@ -176,10 +176,14 @@ export function dateOrder(cells: Iterable<string>): { order?: Order; mixed?: tru
 // reading
 
 /** What the person has said about the file, where the file does not settle it. */
+/** Said beside the choice of the delivery column, always: with no such date in the file there is no answer, whatever is chosen. */
+export const NO_DATE = 'If your list has no delivery date, it can’t show what came late.';
 export interface ListAnswers {
   order?: Order;
   /** is the promised column the day first promised? */
   promise?: 'first' | 'latest' | 'unsure';
+  /** is the delivered column the day each shipment arrived, when its heading says otherwise? */
+  arrived?: 'yes' | 'no' | 'unsure';
   /** rows with one reference and different promised days */
   rows?: 'separate' | 'one' | 'unsure';
   /** were the delivered ones that mention a return sent back? */
@@ -293,6 +297,31 @@ const KNOWN = /\b(?:deliver\w*|dlvd?|del|dld|pod|complet\w*|closed?|ok|done|rece
 const ON_THE_WAY = /\b(?:in[ -]?transit|on the way|out for delivery|not (?:yet )?delivered|undelivered|pending|booked|planned|awaiting|yet to|dispatched|en route|departed|picked up|lost|ofd|attempt(?:ed)?)\b/i;
 const ESTIMATE = (h: string) => /\b(?:eta|edd|est|estimated?|expected|revised|latest|updated|current)\b/.test(wordsOf(h)) && !/\b(?:original|first|initial|agreed|promis\w*|commit\w*)\b/.test(wordsOf(h));
 
+// what a heading chosen for the delivery date says the date is of, when it is not the day a shipment arrived (#2160)
+const OTHER_DAY: [RegExp, string][] = [
+  [/\b(?:eta|etd|edd|est|estimated?|expected|planned|plan|scheduled?|sched|promis\w*|commit\w*|due|sla|tat|target|required|rdd|requested|deadline|revised)\b/, 'a day that was planned'],
+  [/\b(?:sent|send|book(?:ed|ing)?|dispatch\w*|despatch\w*|disp|desp|ship(?:ped|ping)?|pick ?up|pick|picked|load(?:ed|ing)?|depart\w*|atd|collected|collection|out for delivery)\b|\b(?:shipment|consignment|lr|gr|docket|bilty|awb|bl|waybill|challan) date\b/, 'the day a shipment was booked, picked up or sent'],
+  [/\b(?:invoiced?|invoicing|bill(?:ed|ing)?|payment|paid|created?|creation|order(?:ed)?|po|indent)\b/, 'the day of an order or a bill'],
+  [/\b(?:return\w*|rto|cancel\w*)\b/, 'the day a shipment was returned or cancelled'],
+];
+/**
+ * What a heading chosen for the delivery date names instead, or undefined when it may well be the day of arrival. Each part of
+ * "Dispatched / delivered on" is read by itself, and one that means arrival is enough. Within a part "delivered" settles it; "delivery"
+ * does as "delivery date" or "order delivery", and not as "delivery order" or "delivery booked".
+ */
+export function otherDay(heading: string): string | undefined {
+  const parts = heading.split(/[/&+,;|()[\]]|\s-\s|\b(?:and|or)\b/i).map((p) => wordsOf(p)).filter((w) => w.trim() && !/^ (?:date|time|on|at|day)(?: (?:date|time))? $/.test(w));
+  const said = parts.map((w) => {
+    const other = OTHER_DAY.find(([re]) => re.test(w))?.[1];
+    if (!other) return { arrival: ARRIVED.test(w) || PLAIN.test(w) || /\bdelivery\b/.test(w), other };
+    const planned = other === OTHER_DAY[0][1];
+    const arrived = /\bactual (?:delivery|arrival)\b/.test(w) || (/\b(?:delivered|arrived|ata|pod|reached|unloaded|handed over)\b/.test(w) && !/\b(?:not|un) ?delivered\b|\bto be delivered\b/.test(w) && !planned);
+    const delivery = !planned && !/\bout for delivery\b/.test(w) && (/\b(?:delivery|arrival) (?:date|time|day|on)\b|\b(?:date|day|time) of (?:delivery|arrival)\b(?! (?:order|invoice|booking|bill|challan)\b)/.test(w) || /\b(?:delivery|arrival) $/.test(w));
+    return { arrival: arrived || delivery, other };
+  });
+  return said.some((x) => x.arrival) ? undefined : said.find((x) => x.other)?.other;
+}
+
 /** "Delivered, POD pending" has arrived; "Not delivered" has not. */
 const stillOut = (s: string) => { const t = s.replace(/_/g, ' '); return ON_THE_WAY.test(t) && !/\bpod\b|\bdelivered\b/i.test(t.replace(/not (?:yet )?delivered|undelivered/gi, '')); };
 
@@ -306,6 +335,8 @@ interface Row {
   taken?: Taken;
   /** it arrived, and its row also speaks of a return or a cancellation: the words */
   mentions?: string;
+  /** it arrived by what its status or its paper says, and not only by having a date */
+  marked?: true;
   promised?: number;
   delivered?: number;
   pickup?: number;
@@ -340,7 +371,7 @@ export function readList(rows: string[][], m: SheetMapping, answers: ListAnswers
   const statuses = [...new Set([...texts.filter((h) => !flags.some((f) => f.h === h) && isStatus(h)), ...(m.status && !flags.some((f) => f.h === m.status) ? [m.status] : [])])];
   const firm = new Set(statuses.filter(isStatus));
   /** What the row says became of the shipment. A status wins over a remark, and a remark decides only where nothing says it arrived. */
-  const fate = (r: Record<string, string>, arrived: boolean): Pick<Row, 'taken' | 'mentions'> => {
+  const fate = (r: Record<string, string>, arrived: boolean): Pick<Row, 'taken' | 'mentions' | 'marked'> => {
     const at = (h: string) => (r[h] ?? '').trim();
     for (const f of flags) if (f.sure && (YES.test(at(f.h)) || IS_DATE(at(f.h)))) return { taken: f.of };
     let delivered = false;
@@ -378,7 +409,7 @@ export function readList(rows: string[][], m: SheetMapping, answers: ListAnswers
     }
     for (const f of flags) if ((!f.sure || Number(at(f.h)) > 1) && (YES.test(at(f.h)) || Number(at(f.h)) > 0) && !IS_DATE(at(f.h))) words ||= `${f.h}: ${at(f.h)}`;
     if (remark && !delivered && !arrived) return { taken: remark };
-    return words ? { mentions: words.slice(0, 80) } : {};
+    return words ? { mentions: words.slice(0, 80), ...(delivered ? { marked: true as const } : {}) } : {};
   };
   const statusOf = (r: Record<string, string>) => [...new Set([auto.status, m.status].filter(Boolean).map((h) => (r[h] ?? '').trim()).filter(Boolean))].join('; ');
 
@@ -468,6 +499,7 @@ export function readList(rows: string[][], m: SheetMapping, answers: ListAnswers
       x: {
         row: rs[0].row, ref: rs[0].ref, carrier: one((r) => r.carrier), origin: rs[0].origin, destination: last.destination,
         status: rs.find((r) => stillOut(r.status))?.status ?? last.status, taken: rs.find((r) => r.taken)?.taken, mentions: rs.find((r) => r.mentions)?.mentions,
+        ...(rs.every((r) => !r.mentions || r.marked) ? { marked: true as const } : {}),
         ...(rs.some((r) => r.bad) ? { bad: true as const } : {}),
         promised: given('promised').length ? Math.max(...given('promised')) : undefined,
         delivered: given('delivered').length === rs.length ? Math.max(...given('delivered')) : undefined,
@@ -517,7 +549,7 @@ export function readList(rows: string[][], m: SheetMapping, answers: ListAnswers
     out.questions.push({
       id: 'returns',
       holds: false,
-      why: `${told.length.toLocaleString('en-IN')} shipment${told.length === 1 ? '' : 's'} marked delivered also mention${told.length === 1 ? 's' : ''} a return or a cancellation. ${answers.returns === 'yes' ? `${told.length === 1 ? 'It is' : 'They are'} left out.` : `${told.length === 1 ? 'It is' : 'They are'} judged as delivered.`}`,
+      why: `${told.length.toLocaleString('en-IN')} shipment${told.length === 1 ? '' : 's'} ${told.every(({ x }) => x.marked) ? 'marked delivered' : 'with a delivery date'} also mention${told.length === 1 ? 's' : ''} a return or a cancellation. ${answers.returns === 'yes' ? `${told.length === 1 ? 'It is' : 'They are'} left out.` : `${told.length === 1 ? 'It is' : 'They are'} judged as delivered.`}`,
       ask: told.length === 1 ? 'Was it returned or cancelled?' : 'Were they returned or cancelled?',
       answers: [['no', told.length === 1 ? 'No, it arrived' : 'No, they arrived'], ['yes', told.length === 1 ? 'Yes, leave it out' : 'Yes, leave them out']],
       list: told.map(({ x }) => ({ ref: x.ref, text: `says “${x.mentions}”` })),
@@ -538,6 +570,21 @@ export function readList(rows: string[][], m: SheetMapping, answers: ListAnswers
       ask: `Is “${m.promised}” the day first promised?`,
       answers: [['first', 'Yes, as first promised'], ['latest', 'No, the latest estimate'], ['unsure', 'Not sure']],
       ...(holds && a ? { stuck: 'Against a date that moves, a late shipment looks on time. So no late figure is shown. Choose the column with the day first promised, if the file has one.' } : {}),
+    });
+  }
+
+  // ---- is it the day it arrived at all
+  const other = otherDay(m.delivered);
+  if (m.delivered === m.promised) out.trouble ??= `“${m.delivered}” is chosen for both the promised and the delivery date, so nothing could look late. Choose another column for one of them. ${NO_DATE}`;
+  else if (other) {
+    const a = answers.arrived;
+    out.questions.unshift({
+      id: 'arrived',
+      holds: a !== 'yes',
+      why: `“${m.delivered}” sounds like ${other}, not the day it arrived.`,
+      ask: `Is “${m.delivered}” the day each shipment was delivered?`,
+      answers: [['yes', 'Yes, the day it was delivered'], ['no', 'No'], ['unsure', 'Not sure']],
+      ...(a && a !== 'yes' ? { stuck: `Without the day each shipment arrived, no late figure is shown. Choose the column with the delivery date, if the file has one. ${NO_DATE}` } : {}),
     });
   }
 
