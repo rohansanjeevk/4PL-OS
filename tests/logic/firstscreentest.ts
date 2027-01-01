@@ -97,3 +97,8 @@ done();
 // credits simulator steps from kernel/workloadseam.ts, so workload.ts itself must not be reached by a
 // static import from the entry.
 ok('the workload projection arrives with its screen', reaches('src/kernel/workload.ts') === '', reaches('src/kernel/workload.ts'));
+
+// The market rate sources (#2123) are only shown beside contracted rates on lazy screens: they are
+// registered in kernel/marketproviders.ts, so market.ts, raterequest.ts and spend.ts must not be
+// reached by a static import from the entry.
+ok('the market sources arrive with their screens', ['src/kernel/market.ts', 'src/kernel/raterequest.ts', 'src/kernel/spend.ts'].every((f) => reaches(f) === ''), ['src/kernel/market.ts', 'src/kernel/raterequest.ts', 'src/kernel/spend.ts'].map(reaches).join('; '));

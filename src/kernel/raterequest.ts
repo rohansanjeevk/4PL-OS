@@ -8,7 +8,7 @@
 // the truck types and the deadline. Never other transporters' answers, the contracted rate or margin (rule 11).
 // An answer arrives as RATE_QUOTE_RECEIVED (via 'link'): a dated indication, not a booking. The answers become market
 // figures with source "Carrier rate request: <transporter>", one series per transporter (`rateRequestMarket`, added to
-// `sources.market`), so #398's comparisons and the own index (#405) read them like any other market source.
+// kernel/marketproviders.ts), so #398's comparisons and the own index (#405) read them like any other market source.
 //
 // Links are made by a person when they send them, not prepared by the scheduled worker: the token is shown once, so a
 // link made in advance would have to be stored where someone could read it. Expiry closes each link in the database.
@@ -234,7 +234,7 @@ export function quoteFigures(st: RateRequestState): MarketFigure[] {
   return out;
 }
 
-/** Answers to rate requests, as a market source (sources.market). Live answers in the live workspace; practice ones in the sandbox. */
+/** Answers to rate requests, as a market source (kernel/marketproviders.ts). Live answers in the live workspace; practice ones in the sandbox. */
 export const rateRequestMarket: MarketProvider = {
   id: 'rate-request',
   label: 'Rate requests to transporters (answers by link)',
