@@ -10,6 +10,7 @@ import { useUi } from './Shell';
 import { Def } from './Explore';
 import { OpenClaim } from './Claims';
 import { Btn, Chevron, cx, rowOpen } from './bits';
+import { QueueFilter, queueShown, type QueueOption } from './QueueFilter';
 import { day } from './format';
 import { TRANSIT_DAYS, lateInboundLines, projectInbound } from '@/kernel/inbound';
 
@@ -49,7 +50,12 @@ export function StockPanel() {
   const short = risk.lines.filter((l) => l.state === 'short');
   const units = short.reduce((a, l) => a + l.qty, 0);
   const inbound = useMemo(() => lateInboundLines(projectInbound(k.events), k.now), [k.events, k.now]);
-  const shownSites = filterSites(risk.sites, queue);
+  const queueOptions: readonly QueueOption<SiteQueue>[] = [
+    ['short', 'Short', 'Queue: sites short of stock', filterSites(risk.sites, 'short').length],
+    ['at-risk-only', 'At risk only', 'Queue: sites at risk only', filterSites(risk.sites, 'at-risk-only').length],
+    ['all', 'All sites', 'Queue: every site at risk', filterSites(risk.sites, 'all').length],
+  ];
+  const shownSites = queueShown(risk.sites, filterSites(risk.sites, queue), queueOptions.map(([, , , count]) => count));
   const twinReady = own.length >= 20 || (k.radarSource === 'network' && !!k.panel?.ships.length);
   return (
     <section className="border-b border-line bg-bg" aria-label="Stock at risk">
@@ -94,16 +100,7 @@ export function StockPanel() {
         </p>
       )}
       {risk.sites.length > 0 && (
-        <div className="flex flex-wrap items-center gap-1 px-5 pb-1.5" role="group" aria-label="Stock at risk queue">
-          {([['short', 'Short'], ['at-risk-only', 'At risk only'], ['all', 'All sites']] as [SiteQueue, string][]).map(([val, label]) => (
-            <button key={val} aria-pressed={queue === val} onClick={() => setQueue(val)} className={cx('min-h-[36px] rounded-[4px] px-2.5 text-[12px] sm:min-h-[26px]', queue === val ? 'bg-ink text-bg' : 'hover:bg-hover')}>
-              {label}
-            </button>
-          ))}
-          <span className="ml-auto text-[12px] text-muted" data-testid="stock-site-queue-count">
-            {shownSites.length} of {risk.sites.length} shown
-          </span>
-        </div>
+        <QueueFilter options={queueOptions} value={queue} onChange={setQueue} total={risk.sites.length} shown={shownSites.length} groupLabel="Stock at risk queue" countTestId="stock-site-queue-count" className="px-5 pb-1.5" />
       )}
       {!!risk.sites.length && !shownSites.length && <p className="px-5 pb-1.5 text-[12px] text-muted">No sites in this queue.</p>}
       {shownSites.length > 0 && (
