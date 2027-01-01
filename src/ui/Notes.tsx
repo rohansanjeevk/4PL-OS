@@ -3,7 +3,7 @@
 import { useMemo, useState } from 'react';
 import { editDraft, useDraft } from './drafts';
 import { useKernel } from '@/kernel/kernel';
-import { NOTE_MAX, notesFor, type Note, type NoteTarget } from '@/kernel/notes';
+import { filterNotes, NOTE_MAX, notesFor, type Note, type NoteQueue, type NoteTarget } from '@/kernel/notes';
 import { Btn, cx } from './bits';
 import { abs, rel } from './format';
 
@@ -152,6 +152,8 @@ export function NotesPanel({ target, className }: { target: NoteTarget; classNam
   const list = useMemo(() => notesFor(k.notes, target), [k.notes, target.kind, target.id]); // eslint-disable-line react-hooks/exhaustive-deps
   const draft = useDraft<NoteDraft>(k, target, 'note');
   const canAdd = k.can('NOTE_ADDED');
+  const [queue, setQueue] = useState<NoteQueue>('all');
+  const shown = filterNotes(list, queue, k.me);
   return (
     <div className={cx('space-y-1.5', className)} data-notes={`${target.kind}:${target.id}`}>
       <div className="flex flex-wrap items-baseline justify-between gap-2">
@@ -165,8 +167,28 @@ export function NotesPanel({ target, className }: { target: NoteTarget; classNam
         )}
       </div>
       {list.length > 0 && (
+        <div className="flex flex-wrap items-center gap-1">
+          {(
+            [
+              ['attention', 'Needs attention', 'Queue: notes mentioning me, not seen yet'],
+              ['mentions', 'Mentions someone', 'Queue: notes mentioning a colleague'],
+              ['edited', 'Edited', 'Queue: notes with an earlier version'],
+              ['all', 'All notes', 'Queue: every team note'],
+            ] as const
+          ).map(([v, label, aria]) => (
+            <button key={v} aria-label={aria} aria-pressed={queue === v} onClick={() => setQueue(v)} className={cx('min-h-[36px] rounded-[4px] px-2.5 text-[12px] sm:min-h-[26px]', queue === v ? 'bg-ink text-bg' : 'hover:bg-hover')}>
+              {label}
+            </button>
+          ))}
+          <span className="ml-auto text-[12px] text-muted">
+            {shown.length} of {list.length} shown
+          </span>
+        </div>
+      )}
+      {list.length > 0 && shown.length === 0 && <p className="text-[12.5px] text-muted">No notes in this queue.</p>}
+      {shown.length > 0 && (
         <ul className="space-y-1.5">
-          {list.map((n) => (
+          {shown.map((n) => (
             <NoteItem key={n.id} n={n} />
           ))}
         </ul>
