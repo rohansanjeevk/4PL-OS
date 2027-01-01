@@ -21,6 +21,7 @@ import {
 import { practiceAwardValue, projectPracticeMarket } from '@/kernel/marketpractice';
 import { excludedPracticeAwards } from '@/kernel/marketstatementview';
 import { Btn, cx, Intro, PageHead } from './bits';
+import { QueueFilter, queueShown, type QueueOption } from './QueueFilter';
 import { PracticeMarketTrust } from './PracticeMarketTrust';
 
 const D = 864e5;
@@ -48,7 +49,16 @@ export function Marketplace() {
     awarded: [...practice.awards.values()].some((a) => a.requestId === r.id),
     liveQuotes: compare(r, st.received.get(r.id) ?? [], k.now).providers.length,
   }));
-  const shown = filterMarketRequests(rows, queue);
+  const queueOptions: QueueOption<MarketRequestQueue>[] = (
+    [
+      ['attention', 'Needs attention', 'Queue: requests still waiting for a live quote'],
+      ['open', 'Open', 'Queue: requests still open'],
+      ['quoted', 'With live quotes', 'Queue: requests with a live quote'],
+      ['finished', 'Finished', 'Queue: requests closed or awarded'],
+      ['all', 'All requests', 'Queue: every lane request'],
+    ] as const
+  ).map(([v, label, aria]) => [v, label, aria, filterMarketRequests(rows, v).length]);
+  const shown = queueShown(rows, filterMarketRequests(rows, queue), queueOptions.map((o) => o[3]));
   return (
     <div className="scroll-y h-full text-body" aria-label="Marketplace">
       <PageHead
@@ -76,24 +86,7 @@ export function Marketplace() {
           </p>
         ) : (
           <>
-            <div className="mt-1 flex flex-wrap items-center gap-1.5">
-              {(
-                [
-                  ['attention', 'Needs attention', 'Queue: requests still waiting for a live quote'],
-                  ['open', 'Open', 'Queue: requests still open'],
-                  ['quoted', 'With live quotes', 'Queue: requests with a live quote'],
-                  ['finished', 'Finished', 'Queue: requests closed or awarded'],
-                  ['all', 'All requests', 'Queue: every lane request'],
-                ] as [MarketRequestQueue, string, string][]
-              ).map(([q, label, aria]) => (
-                <button key={q} aria-label={aria} aria-pressed={queue === q} onClick={() => setQueue(q)} className={cx('min-h-[44px] rounded-[4px] border px-2.5 py-1 text-[12px] sm:min-h-0', queue === q ? 'border-ink bg-ink text-bg' : 'border-line bg-raise text-muted hover:bg-hover')}>
-                  {label}
-                </button>
-              ))}
-              <span className="text-[12px] text-muted">
-                {shown.length} of {mine.length} shown
-              </span>
-            </div>
+            <QueueFilter options={queueOptions} value={queue} onChange={setQueue} total={rows.length} shown={shown.length} groupLabel="Filter lane requests by queue" className="mt-1" />
             {!shown.length && <p className="mt-2 text-muted">No lane requests in this queue.</p>}
             {shown.map(({ r, awarded }) => (
               <RequestCard key={r.id} r={r} quotes={st.received.get(r.id) ?? []} awarded={awarded} />

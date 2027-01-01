@@ -9,6 +9,7 @@ import {
 } from '@/kernel/etrade';
 import { PARTY } from '@/kernel/ref';
 import { Btn, cx } from './bits';
+import { QueueFilter, queueFilterVisible, queueShown, type QueueOption } from './QueueFilter';
 import { abs, day } from './format';
 import { saveFile } from './savefile';
 
@@ -296,7 +297,16 @@ function Efti({ s, legs }: { s: ShipmentState; legs: LegState[] }) {
   const [queue, setQueue] = useState<EftiQueue>('all');
   const leg = legs.find((l) => l.seq === seq) ?? legs[0];
   const d = eftiDataSet(s, leg, k.docs.get(s.id) ?? [], k.docDecisions, (id) => PARTY[id]?.name);
-  const shown = filterEftiRows(d.rows, queue);
+  const queueOptions: QueueOption<EftiQueue>[] = (
+    [
+      ['attention', 'Needs attention', 'Queue: eFTI elements needing a look'],
+      ['noted', 'Missing, with a reason', 'Queue: missing eFTI elements with a reason said'],
+      ['present', 'Present', 'Queue: eFTI elements present'],
+      ['all', 'All elements', 'Queue: every eFTI element'],
+    ] as const
+  ).map(([v, label, aria]) => [v, label, aria, filterEftiRows(d.rows, v).length]);
+  const shown = queueShown(d.rows, filterEftiRows(d.rows, queue), queueOptions.map((o) => o[3]));
+  const effQueue: EftiQueue = queueFilterVisible(d.rows.length, queueOptions.map((o) => o[3])) ? queue : 'all';
   const missing = filterEftiRows(shown, 'attention');
   const present = filterEftiRows(shown, 'present');
   return (
@@ -320,23 +330,7 @@ function Efti({ s, legs }: { s: ShipmentState; legs: LegState[] }) {
       <p className="text-small">
         {d.present} of {d.rows.length} elements present.
       </p>
-      <div className="flex flex-wrap items-center gap-1">
-        {(
-          [
-            ['attention', 'Needs attention', 'Queue: eFTI elements needing a look'],
-            ['noted', 'Missing, with a reason', 'Queue: missing eFTI elements with a reason said'],
-            ['present', 'Present', 'Queue: eFTI elements present'],
-            ['all', 'All elements', 'Queue: every eFTI element'],
-          ] as const
-        ).map(([v, label, aria]) => (
-          <button key={v} aria-label={aria} aria-pressed={queue === v} onClick={() => setQueue(v)} className={cx('min-h-[36px] rounded-[4px] px-2.5 text-[12px] sm:min-h-[26px]', queue === v ? 'bg-ink text-bg' : 'hover:bg-hover')}>
-            {label}
-          </button>
-        ))}
-        <span className="ml-auto text-[12px] text-muted">
-          {shown.length} of {d.rows.length} shown
-        </span>
-      </div>
+      <QueueFilter options={queueOptions} value={queue} onChange={setQueue} total={d.rows.length} shown={shown.length} groupLabel="Filter eFTI elements by queue" className="" />
       {shown.length === 0 && <p className="text-small text-muted">No elements in this queue.</p>}
       {missing.length > 0 && (
         <ul className="space-y-0.5 text-small" data-testid="efti-missing">
@@ -349,7 +343,7 @@ function Efti({ s, legs }: { s: ShipmentState; legs: LegState[] }) {
         </ul>
       )}
       {present.length > 0 && (
-        <details key={queue} open={queue === 'present'} className="text-small">
+        <details key={effQueue} open={effQueue === 'present'} className="text-small">
           <summary className="cursor-pointer">What is present</summary>
           <ul className="mt-1 space-y-0.5">
             {present.map((r) => (

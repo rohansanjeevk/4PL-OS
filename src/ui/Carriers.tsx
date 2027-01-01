@@ -7,6 +7,7 @@ import type { Filter } from '@/kernel/analytics';
 import type { Mode } from '@/kernel/types';
 import { useUi } from './Shell';
 import { Btn, Chevron, cx, Empty, ModeIcon, PageHead, rowOpen } from './bits';
+import { QueueFilter, queueShown, type QueueOption } from './QueueFilter';
 import { FirstData } from './FirstData';
 import { day } from './format';
 import { projectReported, reportedRange, type ReportedScore, type SheetSpec } from '@/kernel/sheets';
@@ -32,7 +33,17 @@ export function CarriersView({ f }: { f: Filter }) {
   const scores = useMemo(() => scoreCarriers({ ships, invoices: k.invoices, tenders: k.tenders, from: f.from, to: f.to, weights: w }), [ships, k.invoices, k.tenders, f.from, f.to, w]);
   const splits = useMemo(() => suggestSplits({ ships, scores, cards: k.rateCards, loads: k.loads, from: f.from, to: f.to }), [ships, scores, k.rateCards, k.loads, f.from, f.to]);
   const reported = useMemo(() => projectReported(k.events), [k.events]);
-  const shown = filterCarrierScores(scores, queue);
+  const queueOptions: QueueOption<CarrierScoreQueue>[] = (
+    [
+      ['attention', 'Needs attention', 'Queue: scorecards needing a look'],
+      ['no-score', 'No score', 'Queue: scorecards with no score'],
+      ['some-parts', 'Some parts', 'Queue: scorecards resting on some parts'],
+      ['all-parts', 'All five parts', 'Queue: scorecards resting on all five parts'],
+      ['scored', 'Scored', 'Queue: scored scorecards'],
+      ['all', 'All carriers', 'Queue: every scorecard'],
+    ] as const
+  ).map(([v, label, aria]) => [v, label, aria, filterCarrierScores(scores, v).length]);
+  const shown = queueShown(scores, filterCarrierScores(scores, queue), queueOptions.map((o) => o[3]));
   const modes = [...new Set(shown.map((s) => s.mode))] as Mode[];
   const sim = k.workspace === 'sandbox';
   if (!scores.some((s) => s.score != null)) return <Empty title="No carrier activity in this range">Scores need delivered legs. <FirstData practice="Widen the date range, or let the simulator run." widen="Widen the date range" /></Empty>;
@@ -65,25 +76,7 @@ export function CarriersView({ f }: { f: Filter }) {
           </button>
         </div>
       </div>
-      <div className="flex flex-wrap items-center gap-1 border-b border-line px-5 py-2">
-        {(
-          [
-            ['attention', 'Needs attention', 'Queue: scorecards needing a look'],
-            ['no-score', 'No score', 'Queue: scorecards with no score'],
-            ['some-parts', 'Some parts', 'Queue: scorecards resting on some parts'],
-            ['all-parts', 'All five parts', 'Queue: scorecards resting on all five parts'],
-            ['scored', 'Scored', 'Queue: scored scorecards'],
-            ['all', 'All carriers', 'Queue: every scorecard'],
-          ] as const
-        ).map(([v, label, aria]) => (
-          <button key={v} aria-label={aria} aria-pressed={queue === v} onClick={() => setQueue(v)} className={cx('min-h-[36px] rounded-[4px] px-2.5 text-[12px] sm:min-h-[26px]', queue === v ? 'bg-ink text-bg' : 'hover:bg-hover')}>
-            {label}
-          </button>
-        ))}
-        <span className="ml-auto text-[12px] text-muted" data-testid="carrier-queue-count">
-          {shown.length} of {scores.length} shown
-        </span>
-      </div>
+      <QueueFilter options={queueOptions} value={queue} onChange={setQueue} total={scores.length} shown={shown.length} groupLabel="Filter carrier scorecards by queue" countTestId="carrier-queue-count" className="border-b border-line px-5 py-2" />
       {!shown.length && <p className="px-5 py-3 text-[12.5px] text-muted">No carriers in this queue.</p>}
       {modes.map((m) => (
         <section key={m} className="border-b border-line bg-bg px-5 py-3">

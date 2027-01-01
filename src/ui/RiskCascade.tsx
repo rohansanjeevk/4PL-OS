@@ -13,6 +13,7 @@ import type { Position } from '@/kernel/inventory';
 import { supplierName, tierOf, type Stake, type SupplyMap } from '@/kernel/suppliers';
 import { CLIENT } from '@/kernel/ref';
 import { cx } from './bits';
+import { QueueFilter, queueShown, type QueueOption } from './QueueFilter';
 import { VizFrame, useReducedMotion } from './viz3d/VizFrame';
 import { tokenColor, useTokenColors } from './pagecolour';
 import type { CascadeData } from './viz3d/cascadeScene';
@@ -86,7 +87,17 @@ export function RiskCascade({ results, ships, shockDays, recoveryDays, nameOf, s
   const data: CascadeData | null = useMemo(() => (c ? { c, day, names, colors, canPick } : null), [c, day, names, colors, canPick]);
   if (!canPick.size) return null;
   const out = c ? outAt(c, day) : [];
-  const shownNodes = c ? filterCascadeNodes(c, queue, day) : [];
+  const queueOptions: QueueOption<CascadeNodeQueue>[] = (
+    [
+      ['attention', 'Needs attention', 'Queue: cascade nodes needing a look'],
+      ['out', 'Run out', 'Queue: cascade nodes that have run out'],
+      ['unknown', 'Cover not recorded', 'Queue: cascade nodes with cover not recorded'],
+      ['drawing', 'Drawing on cover', 'Queue: cascade nodes drawing on cover'],
+      ['other', 'Lost, recovering or back', 'Queue: cascade nodes lost, recovering or back to normal'],
+      ['all', 'All nodes', 'Queue: every cascade node'],
+    ] as const
+  ).map(([v, label, aria]) => [v, label, aria, c ? filterCascadeNodes(c, v, day).length : 0]);
+  const shownNodes = c ? queueShown(c.nodes, filterCascadeNodes(c, queue, day), queueOptions.map((o) => o[3])) : [];
   const stops = c ? keyDays(c) : [];
   const unknown = c ? c.nodes.filter((n) => n.hop === 1 && !!n.unrecorded && n.runsOutDay == null) : [];
   const failedName = c ? names[c.failed.key] : '';
@@ -179,25 +190,7 @@ export function RiskCascade({ results, ships, shockDays, recoveryDays, nameOf, s
       {c && (
         <details className="mt-2">
           <summary className="cursor-pointer text-muted">The cascade as a table</summary>
-          <div className="mt-1 flex flex-wrap items-center gap-1">
-            {(
-              [
-                ['attention', 'Needs attention', 'Queue: cascade nodes needing a look'],
-                ['out', 'Run out', 'Queue: cascade nodes that have run out'],
-                ['unknown', 'Cover not recorded', 'Queue: cascade nodes with cover not recorded'],
-                ['drawing', 'Drawing on cover', 'Queue: cascade nodes drawing on cover'],
-                ['other', 'Lost, recovering or back', 'Queue: cascade nodes lost, recovering or back to normal'],
-                ['all', 'All nodes', 'Queue: every cascade node'],
-              ] as const
-            ).map(([v, label, aria]) => (
-              <button key={v} aria-label={aria} aria-pressed={queue === v} onClick={() => setQueue(v)} className={cx('min-h-[36px] rounded-[4px] px-2.5 text-[12px] sm:min-h-[26px]', queue === v ? 'bg-ink text-bg' : 'hover:bg-hover')}>
-                {label}
-              </button>
-            ))}
-            <span className="ml-auto text-[12px] text-muted" data-testid="cascade-queue-count">
-              {shownNodes.length} of {c.nodes.length} shown
-            </span>
-          </div>
+          <QueueFilter options={queueOptions} value={queue} onChange={setQueue} total={c.nodes.length} shown={shownNodes.length} groupLabel="Filter cascade nodes by queue" countTestId="cascade-queue-count" className="mt-1" />
           {!shownNodes.length && <p className="py-2 text-[12.5px] text-muted">No nodes in this queue on day {day}.</p>}
           <div className="overflow-x-auto">
           <table className="tnum mt-1 w-full text-left" aria-label="Risk cascade as a table">

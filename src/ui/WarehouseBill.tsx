@@ -1,7 +1,7 @@
 // A warehouse customer's bill, line by line (#516): the same table for the warehouse and for the customer's portal.
 import { useState } from 'react';
 import { filterBillLines, type BillLineQueue, type WmsBill } from '@/kernel/wms';
-import { cx } from './bits';
+import { QueueFilter, queueShown, type QueueOption } from './QueueFilter';
 import { day } from './format';
 import { wholeInr } from './numberwords';
 
@@ -18,20 +18,12 @@ const QUEUES = [
 
 export function WarehouseBill({ bill }: { bill: WmsBill }) {
   const [queue, setQueue] = useState<BillLineQueue>('all');
-  const shown = filterBillLines(bill.lines, queue);
+  const queueOptions: QueueOption<BillLineQueue>[] = QUEUES.map(([v, label, aria]) => [v, label, aria, filterBillLines(bill.lines, v).length]);
+  const shown = queueShown(bill.lines, filterBillLines(bill.lines, queue), queueOptions.map((o) => o[3]));
   return (
     <div>
       {bill.lines.length > 0 && (
-        <div className="mt-2 flex flex-wrap items-center gap-1">
-          {QUEUES.map(([v, label, aria]) => (
-            <button key={v} aria-label={aria} aria-pressed={queue === v} onClick={() => setQueue(v)} className={cx('min-h-[36px] rounded-[4px] px-2.5 text-[12px] sm:min-h-[26px]', queue === v ? 'bg-ink text-raise' : 'hover:bg-hover')}>
-              {label}
-            </button>
-          ))}
-          <span className="ml-auto text-[12px] text-muted">
-            {shown.length} of {bill.lines.length} shown
-          </span>
-        </div>
+        <QueueFilter options={queueOptions} value={queue} onChange={setQueue} total={bill.lines.length} shown={shown.length} groupLabel="Filter bill lines by queue" />
       )}
       {bill.lines.length > 0 && shown.length === 0 && <p className="mt-2 text-[12.5px] text-muted">No bill lines in this queue.</p>}
       <div className="scroll-x">
