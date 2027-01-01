@@ -1,0 +1,5 @@
+## Contract reader: filter the terms read by queue (#2084)
+
+The terms read from a carrier contract now filter to money (base rate or charge), free time (demurrage, detention or storage), who, where and when (carrier, lane, port or validity), or all terms, with an N of M shown count, an empty-queue message, taller filter buttons on a phone, and the table scrolling sideways there. Filter buttons carry distinct Queue: accessible names that do not substring-match Close, Choose a PDF or text file, Use the sample contract, Read with Claude, Read with rules only, or the Use checkboxes (the #1963 lesson). All terms is the default, so the existing list stays as it was.
+
+The rule is defined once in `kernel/contract.ts` (`filterTerms`), using the same kind each term row states, so filter and rows never disagree; the three queues partition the terms. No `metrics.ts` or README change; no new events; reading, switching terms off and publishing are unchanged — publishing still covers every term not switched off, whatever queue is shown.
