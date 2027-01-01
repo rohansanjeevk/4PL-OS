@@ -10,6 +10,7 @@ import {
 import { projectRecoveries } from '@/kernel/recovery';
 import { OTHER_DEFINITIONS } from '@/kernel/metrics';
 import { Btn, cx } from './bits';
+import { QueueFilter, queueShown, type QueueOption } from './QueueFilter';
 import { Def } from './Explore';
 import { day } from './format';
 
@@ -43,7 +44,14 @@ export function CategorySection() {
   const [queue, setQueue] = useState<CalendarQueue>('all');
   const [catQueue, setCatQueue] = useState<CategoryQueue>('all');
   const shownRows = filterCategoryRows(rows, catQueue);
-  const shownCalendar = filterCalendarRows(calendar, queue);
+  const calendarOptions: readonly QueueOption<CalendarQueue>[] = [
+    ['action', 'Needs action now', 'Queue: sourcing lanes needing action now', filterCalendarRows(calendar, 'action').length],
+    ['due-soon', 'Tender soon', 'Queue: sourcing lanes to tender soon', filterCalendarRows(calendar, 'due-soon').length],
+    ['open-tender', 'Tender open', 'Queue: sourcing lanes with tender open', filterCalendarRows(calendar, 'open-tender').length],
+    ['planned', 'Planned', 'Queue: sourcing lanes planned', filterCalendarRows(calendar, 'planned').length],
+    ['all', 'All lanes', 'Queue: every sourcing lane', calendar.length],
+  ];
+  const shownCalendar = queueShown(calendar, filterCalendarRows(calendar, queue), calendarOptions.map((o) => o[3]));
   const maxShare = Math.max(0.01, ...rows.map((r) => r.share));
 
   return (
@@ -165,24 +173,7 @@ export function CategorySection() {
         <p className="mt-2 text-muted">No rate cards ending in the next nine months and no lane spending without a contract.</p>
       ) : (
         <>
-        <div className="mt-2 flex flex-wrap items-center gap-1">
-          {(
-            [
-              ['action', 'Needs action now'],
-              ['due-soon', 'Tender soon'],
-              ['open-tender', 'Tender open'],
-              ['planned', 'Planned'],
-              ['all', 'All lanes'],
-            ] as const
-          ).map(([v, label]) => (
-            <button key={v} aria-pressed={queue === v} onClick={() => setQueue(v)} className={cx('min-h-[36px] rounded-[4px] px-2.5 text-[12px] sm:min-h-[26px]', queue === v ? 'bg-ink text-bg' : 'hover:bg-hover')}>
-              {label}
-            </button>
-          ))}
-          <span className="ml-auto text-[12px] text-muted" data-testid="sourcing-calendar-queue-count">
-            {shownCalendar.length} of {calendar.length} shown
-          </span>
-        </div>
+        <QueueFilter options={calendarOptions} value={queue} onChange={setQueue} total={calendar.length} shown={shownCalendar.length} groupLabel="Sourcing calendar queue" countTestId="sourcing-calendar-queue-count" />
         {!shownCalendar.length && <p className="mt-2 text-muted">No lanes in this queue.</p>}
         <div className="overflow-x-auto">
         <table className="mt-2 w-full max-w-[1100px]" aria-label="Sourcing calendar">
