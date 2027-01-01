@@ -51,7 +51,7 @@ export async function prepare(page: Page, url: string): Promise<App> {
     // The font stylesheet is asked for once the browser is idle (#2123), so wait until that request
     // has been made: a test counting outside requests from here then starts after it, as it did
     // when the fonts were asked for before the first paint.
-    await expect.poll(() => outside.some((u) => u.includes('fonts.googleapis.com')), { timeout: 5000 }).toBe(true);
+    await expect.poll(() => outside.some((u) => new URL(u).hostname === 'fonts.googleapis.com'), { timeout: 5000 }).toBe(true);
   };
   return { page, errors, outside, open };
 }
