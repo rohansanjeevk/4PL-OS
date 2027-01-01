@@ -162,12 +162,13 @@ export function ClientLife() {
       { invoices: k.invoices, plans: k.plans, staging: k.staging, exceptions: k.exceptions, shipments: new Map(ships.map((s) => [s.id, s])) });
     const carriers = [...new Set(ships.filter((s) => s.plan.clientId === clientId).flatMap((s) => s.legs.map((l) => l.partyId)))].slice(0, 6);
     const actions = projectCarrierActions(k.events);
+    const costInputs = (await sources.costInputs.load()).read(k.events);
     const carrierLines = carriers.map((partyId) => {
       const r = carrierReview({
         partyId, quarter: fyQuarterOf(k.now), ships, invoices: k.invoices, tenders: k.tenders,
         exceptions: k.exceptions, claims: k.claims, cards: k.rateCards,
         market: { series: market.series, settings: market.settings },
-        costInputs: sources.costInputs.read(k.events), actions,
+        costInputs, actions,
       });
       return `${r.name}: ${r.legs} legs delivered this quarter${r.onTime.value != null ? `, on time ${r.onTime.value.toFixed(0)}% (${r.onTime.k} of ${r.onTime.n})` : ', on-time not measured yet'} (carrier review pack).`;
     });

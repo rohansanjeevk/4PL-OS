@@ -8,10 +8,10 @@ import { carrierReview, filterActions, marketText, previousQuarter, projectCarri
 import { carrierName } from '@/kernel/carrierscore';
 import { LOC } from '@/kernel/ref';
 import { toWorkbook } from '@/kernel/sheets';
-import { sources } from '@/kernel/sources';
 import type { ShipmentState } from '@/kernel/types';
 import { Btn, cx } from './bits';
 import { QueueFilter, queueShown, type QueueOption } from './QueueFilter';
+import { useCostInputs } from './costinputs';
 import { useMarket } from './MarketBeside';
 import { loadXlsx, saveFile } from './xlsx';
 
@@ -40,7 +40,7 @@ export function CarrierReviewPanel({ ships, carriers, initial }: { ships: Shipme
   useEffect(() => setPartyId(initial), [initial]);
   const qr = quarters[qi];
   const actions = useMemo(() => projectCarrierActions(k.events), [k.events]);
-  const costInputs = sources.costInputs.read(k.events);
+  const costInputs = useCostInputs();
   const r = useMemo(
     () => carrierReview({ partyId, quarter: qr, ships, invoices: k.invoices, tenders: k.tenders, exceptions: k.exceptions, claims: k.claims, cards: k.rateCards, market: { series: market.series, settings: market.settings }, costInputs, actions }),
     [partyId, qr, ships, k.invoices, k.tenders, k.exceptions, k.claims, k.rateCards, market, costInputs, actions],

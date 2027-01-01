@@ -9,7 +9,7 @@ import { sampleDutyTable, type DutyTable } from './landed';
 import { sampleDeniedList, type DeniedList } from './deniedlist';
 import type { MarketProvider } from './market';
 import { laneBook, type LaneBook } from './lanes';
-import { manualCostInputs, type CostInputFeed } from './shouldcost';
+import type { CostInputFeed } from './shouldcost';
 import type { WeatherWarning } from './weather';
 import type { SharingBatch } from './datasharing';
 import { noFeedServer, type FeedServer } from './feedserver';
@@ -149,8 +149,9 @@ export const sources: {
    *  demand (#2123) so they stay off the first screen; a licensed feed (#400), the team's own prices (#405)
    *  and others are added there */
   market: { load: () => Promise<MarketProvider[]> };
-  /** diesel prices and tolls behind the should-cost estimate (#407): typed in or from a sheet, no outside feed */
-  costInputs: CostInputFeed;
+  /** diesel prices and tolls behind the should-cost estimate (#407): typed in or from a sheet, no outside feed.
+   *  Loaded on demand (#2123) so the first screen does not carry the should-cost inputs. */
+  costInputs: { load: () => Promise<CostInputFeed> };
   /** weather warnings from a feed (#418): none today, switched off; warnings are typed in or imported from a sheet */
   weather: WeatherFeed;
   /** where consented, anonymised rows go (#545): nowhere today; the pooled data store (#546) plugs in here */
@@ -199,7 +200,7 @@ export const sources: {
   denied: sampleDeniedList,
   lanes: laneBook,
   market: { load: async () => (await import('./marketproviders')).marketProviders },
-  costInputs: manualCostInputs,
+  costInputs: { load: () => import('./shouldcost').then((m) => m.manualCostInputs) },
   weather: noWeatherFeed,
   sharing: noSharing,
   feeds: noFeedServer,
