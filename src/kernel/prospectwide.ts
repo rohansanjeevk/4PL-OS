@@ -22,6 +22,8 @@ export interface ReadAs {
   leftOut: string[];
   /** the column the bill number was read from, by the file's own heading */
   billNumber?: string;
+  /** set when that is the company's own entry number, new for each row, so a bill sent twice can't show by it */
+  entryNumber?: true;
   /** the bill's total, by the file's own sums */
   total?: string;
   /** anything done to the file as a whole that a person should know: signs turned round, payments left out */
@@ -33,6 +35,8 @@ export interface Table {
   readAs?: ReadAs;
   /** for a column under a name of ours, the file's own heading it stands for */
   from?: Record<string, string>;
+  /** the file's own headings of an amount in another currency and of that currency, where the rupees beside it are read */
+  foreign?: { amount: string; currency: string };
 }
 
 /** The charge of a file that gives one amount for the whole bill. */
@@ -42,11 +46,19 @@ const own = (name: string) => `${name}\u200b`;
 const CHARGE = own('Charge'), AMOUNT = own('Amount'), TOTAL = own('Invoice total'), GROSS = own('Gross amount'), CURRENCY = own('Currency'), GAP = 'Difference from the total', GAP_COLUMN = 'Column that explains it', CELL = 'Column it came from';
 export const CELL_KEY = CELL;
 /** Marks on a row for the audit: a credit note that was entered as a plus, and the tax rate a row names where it charges another. */
-const PLUS = own('Credit as a plus'), SAID = own('Tax rate named'), DOUBT = own('What argues against it');
-export const ROW_KEYS = { plus: PLUS, said: SAID, doubt: DOUBT };
+const PLUS = own('Credit as a plus'), SAID = own('Tax rate named'), DOUBT = own('What argues against it'), FX = own('Foreign amount in rupees'), AT_COST = own('Passed on without tax');
+export const ROW_KEYS = { plus: PLUS, said: SAID, doubt: DOUBT, fx: FX, atCost: AT_COST };
 /** An entry that takes another back by its words: "void", "cancellation of 12". Not one that only speaks of it, or that replaces what was cancelled. */
 const TAKES_BACK = /\b(?:void(?:ed)?|cancel(?:led|ed|lation|ation|s)?|reversal|reversed|reverses|storno|contra entry)\b/i;
 const ONLY_SPEAKS = /\b(?:again|re-?sent|re-?issued?|re-?entered|re-?entry|replac\w*|instead|pending|request\w*|not|awaiting|after|new|fresh|corrected|revised)\b/i;
+/** A credit note by what a row says of itself, by a mention of one, and a mention that says there is none yet or that it was settled. */
+const CREDIT_ROW = /^(?:being |towards |by |to )?(?:an? |the |our |your |supplier |vendor |carrier )?credit (?:note|memo)\b/i, CREDIT_SAID = /\bcredit (?:note|memo)\b/i;
+const CREDIT_LATER = /\b(?:no|not|without|after|less|if|net of|against|adjust\w*|await\w*|request\w*|expect\w*|pending|raise|claim\w*|asked for)\b[^.;]*\bcredit (?:note|memo)|\bcredit (?:note|memo)\b[^.;]*\b(?:await\w*|pending|expected|request\w*|to (?:be|come|follow)|due(?! to)|will|claimed|adjusted|settled|not)\b/i;
+/** How a credit note's number starts, here and in most accounting software. A carrier may also number its consignment notes CN. */
+const CREDIT_NUMBER = /^\s*(?:cn|c\/n|crn|cr|cdn|credit)(?![a-z])/i;
+/** Whose number a heading names. */
+const PARTY = / (vendor|supplier|party|carrier|transporter|haulier|creditor|forwarder) /, BILL_NUMBER = / (invoice|bill) /, OURS = / (voucher|document|entry|our|internal|journal|posting|grn|system|erp|transaction|inward) /;
+const NOT_BILL_NUMBER = / (date|amount|value|type|total|text|name|currency|tax|gst|gstin|code|status|city|state|rate|weight|terms|quantity|address|e way|eway|way|airway|lading|of entry|lr|to|by|period|month|count) /;
 export const GAP_KEYS = { gap: GAP, column: GAP_COLUMN };
 
 const words = (h: string) => ` ${h.toLowerCase().replace(/[^a-z0-9%₹]+/g, ' ').trim()} `;
@@ -99,6 +111,36 @@ export function moneyColumns(rows: string[][], at: number[], headers: string[]):
     return says || (!codes && numbers.some((c) => Math.abs(cellNum(c)) > 28)) ? [j] : [];
   });
 }
+/** Why a column chosen as the bill number can't be one: it holds amounts, words, or the same few values on everyone's bills. */
+export function notNumbers(h: string, rows: { value: string; carrier: string; date: string }[], what = 'bill numbers'): string | undefined {
+  const w = words(h), cells = rows.filter((x) => x.value.trim() && !/^(?:-|–|nil|na|n\/a)$/i.test(x.value.trim()));
+  if (!cells.length) return undefined;
+  const numbers = cells.filter((x) => Number.isFinite(cellNum(x.value)));
+  const named = (/ (no|number|nos|num|id|ref|reference|code|document|doc|voucher|vch) /.test(w) || (/ (invoice|bill) /.test(w) && !TAX_WORD.test(w) && !CHARGE_WORD.test(w))) && !TOTAL_WORD.test(w);
+  const most = (k: number, of = cells.length) => k * 5 >= of * 4;
+  if (most(numbers.length)) {
+    const v = numbers.map((x) => x.value.trim());
+    const pennies = v.filter((c) => /\.\d{1,2}\s*(?:-|cr|dr)?$|\d,\d{2,3}\b|[₹$€]/i.test(c)).length;
+    const heading = !named && (TOTAL_WORD.test(w) || CHARGE_WORD.test(w) || TAX_WORD.test(w) || NOT_MONEY.test(w) || / (debit|credit|net|taxable|amt|hire) /.test(w));
+    const round = !named && new Set(v).size > 2 && most(v.filter((c) => cellNum(c) % 50 === 0).length, v.length);
+    if (pennies * 2 > v.length || heading || round) return `“${h}” looks like amounts, not ${what}`;
+  }
+  if (named) return undefined;
+  if (most(cells.filter((x) => !/\d/.test(x.value)).length)) return `“${h}” holds words, not ${what}`;
+  // one shipment may well be on many bills
+  if (what !== 'bill numbers') return undefined;
+  // one bill has one carrier, and not three dates
+  const by = new Map<string, typeof cells>();
+  for (const x of cells) by.set(x.value.trim().toLowerCase(), [...(by.get(x.value.trim().toLowerCase()) ?? []), x]);
+  const shared = [...by.values()].filter((g) => new Set(g.map((x) => x.carrier.trim().toLowerCase())).size > 1 || new Set(g.map((x) => x.date.trim())).size > 2).reduce((a, g) => a + g.length, 0);
+  return shared > 3 && shared * 2 > cells.length ? `“${h}” has the same few values on many bills, so it is not the bill number` : undefined;
+}
+/** What a column chosen as the amount is by its heading, where that is only a part of a bill: its tax, or one charge beside the freight. */
+export function onlyPart(h: string): string | undefined {
+  const w = words(h);
+  if (TAX_WORD.test(w) && !/ (taxable|excl|excluding|before|incl|including|with|without|plus|net|gross|total) /.test(w)) return 'the tax';
+  return CHARGE_WORD.test(w) && !/ (freight|linehaul|line haul|haulage|cartage|amount|total|charges|net|gross|value) /.test(w) ? 'one charge' : undefined;
+}
 /** The columns that hold a charge each, and those that hold tax. A heading alone is not enough: "Loading" may be a place. */
 export function chargeColumns(headers: string[], records: TableRow[], fields: Field[] = []): { charges: string[]; taxes: string[] } {
   const charges: string[] = [];
@@ -117,6 +159,24 @@ export function chargeColumns(headers: string[], records: TableRow[], fields: Fi
   return { charges, taxes: taxes.filter((h) => !sums.includes(h)) };
 }
 
+/** Two columns of tax under one heading, as CGST and SGST are under "GST": the second, with the same heading or none, gets a name of its own. */
+export function nameTaxColumns(rows: string[][]): string[][] {
+  const cell = (r: string[] | undefined, j: number) => String(r?.[j] ?? '').trim();
+  const isTax = (h: string) => TAX_WORD.test(words(h)) && !/ (gstin|no|number|type|rate|code|taxable) /.test(words(h));
+  for (let i = 0; i < Math.min(rows.length - 1, 10); i++) {
+    const head = rows[i], below = rows.slice(i + 1, i + 41).filter((r) => r.filter((c) => String(c ?? '').trim()).length > 3);
+    if (head.filter((c) => String(c ?? '').trim()).length < 4 || !below.length) continue;
+    const both = (j: number, same: boolean) => below.filter((r) => cell(r, j) && Number.isFinite(cellNum(cell(r, j))) && (!same || cellNum(cell(r, j)) === cellNum(cell(r, j - 1)))).length * 5 >= below.length * 4;
+    const named = head.slice();
+    for (let j = 1; j < Math.max(head.length, ...below.map((r) => r.length)); j++) {
+      if (cell(named, j) && !(isTax(cell(head, j)) && head.slice(0, j).some((c) => String(c ?? '').trim() === cell(head, j)))) continue;
+      const of = cell(head, j) || cell(head, j - 1);
+      if (isTax(of) && both(j, !cell(head, j))) named[j] = `${of} (column ${head.slice(0, j).filter((c) => String(c ?? '').trim() === of).length + 1})`;
+    }
+    if (named.some((c, j) => c !== head[j])) return rows.map((r, k) => (k === i ? Array.from(named, (c) => c ?? '') : r));
+  }
+  return rows;
+}
 /**
  * Headings on two rows, a group above and its columns below ("Consignment" over "Day" and "Ref"), as one row: the lower word where it says
  * enough by itself and is there once, and both where it does not. The row numbers stay as they are in the file.
@@ -187,10 +247,44 @@ export function accountsList(t: Table, fields: Field[], currencyColumn?: string)
   const notes: string[] = [];
   const party = at(/^ particulars $/);
   if (party && !named(f('carrier'), headers) && named(f('invoice'), headers) && filled(records, party).filter(pureCharge).length * 2 < filled(records, party).length) rename(party, own('Carrier'));
-  // the supplier's own number is the one that can come twice; ours is new each time
-  first(at(/^ (?:supplier|vendor|party) (?:invoice|bill) number $/));
   // a column is judged by what it holds: "Invoice" over 640.00 is an amount, and the number is then under Ref
   const isAmount = (h: string) => { const c = filled(records, h); return isNumeric(records, h) && c.filter((x) => /[.,]\d{2}\s*(?:-|cr|dr)?$/i.test(x)).length * 2 > c.length; };
+  // the carrier's own number is the one that can come twice; ours is new each time
+  const numbers = headers.filter((h) => !!h && !NOT_BILL_NUMBER.test(long(h)) && !isAmount(h) && filled(records, h).some((c) => /\d/.test(c)) && !filled(records, h).every((c) => DATE_LIKE.test(c)));
+  const now = named(f('invoice'), headers);
+  const nameCol = named(f('carrier'), headers);
+  /** one run of numbers, always going up, across more than one carrier: our own count of entries */
+  const series = (h?: string) => {
+    const v = h ? filled(records, h).map((c) => /^(.*?)(\d+)$/.exec(c)) : [];
+    return v.length > 3 && !!nameCol && new Set(filled(records, nameCol).map((c) => c.toLowerCase())).size > 1 && v.every((m, i) => !!m && m[1] === v[0]![1] && (i === 0 || Number(m[2]) > Number(v[i - 1]![2])));
+  };
+  // a bill has one date: a value on three dates, for most rows, is a code of the carrier's and no number of a bill
+  const dateCol = named(f('date'), headers) ?? headers.find((h) => !!h && / date /.test(long(h)) && filled(records, h).some((c) => DATE_LIKE.test(c)));
+  const code = (h: string) => {
+    const by = new Map<string, { rows: number; dates: Set<string>; from: Set<string> }>();
+    for (const x of records) {
+      const v = (x.r[h] ?? '').trim().toLowerCase();
+      if (!v) continue;
+      const g = by.get(v) ?? { rows: 0, dates: new Set(), from: new Set() };
+      g.rows++; g.dates.add(dateCol ? (x.r[dateCol] ?? '').trim() : String(x.row)); g.from.add(nameCol ? (x.r[nameCol] ?? '').trim().toLowerCase() : '');
+      by.set(v, g);
+    }
+    const all = [...by.values()], rows = all.reduce((a, g) => a + g.rows, 0);
+    return rows > 3 && all.filter((g) => g.dates.size > 2 || g.from.size > 1).reduce((a, g) => a + g.rows, 0) * 2 > rows;
+  };
+  const theirs = numbers.filter((h) => !code(h) && !/ (invoice|bill) (vendor|supplier|party|carrier|transporter) $/.test(long(h)) && PARTY.test(long(h)) && (BILL_NUMBER.test(long(h)) || / document /.test(long(h)) || (/ reference /.test(long(h)) && !/ (carrier|transporter|haulier|forwarder) /.test(long(h)) && (!now || OURS.test(long(now)) || series(now)))));
+  const full = (h: string) => filled(records, h).length * 2 >= records.length;
+  // a system's list of documents has the carrier's number under Reference, beside its own document number
+  const system = headers.some((h) => !!h && / document number /.test(long(h))) && headers.some((h) => !!h && / (document type|posting date|company code|fiscal year|year|invoice party|vendor code|vendor number|supplier code|plant|purchasing document) /.test(long(h)));
+  const unlike = (h: string) => new Set(filled(records, h).map((c) => c.toLowerCase())).size * 5 >= filled(records, h).length * 4;
+  const referred = system && (!now || OURS.test(long(now))) ? numbers.find((h) => h !== now && / reference $/.test(long(h)) && full(h) && !code(h) && unlike(h)) : undefined;
+  const best = theirs.find(full) ?? referred ?? (now && !OURS.test(long(now)) ? undefined : (numbers.find((h) => h !== now && BILL_NUMBER.test(long(h)) && !OURS.test(long(h)) && !/ (vendor|supplier|party|carrier|transporter) $/.test(long(h)) && !code(h) && full(h)) ?? (now ? undefined : theirs[0])));
+  if (best && best !== now) {
+    // a row with none of theirs keeps ours, so the bill is still read
+    if (now) records = records.map((x) => ((x.r[best] ?? '').trim() ? x : { ...x, r: { ...x.r, [best]: x.r[now] ?? '' } }));
+    rename(best, own('Invoice number'));
+    first(own('Invoice number'));
+  }
   const amountNamed = named(f('amount'), headers) ?? headers.find((h) => !!h && TOTAL_WORD.test(words(h)) && isNumeric(records, h));
   for (const h of headers.filter((x) => !!x && named(f('invoice'), [x]))) {
     if (!isAmount(h) && !(/^ (invoice|bill) $/.test(words(h)) && !amountNamed && isNumeric(records, h))) continue;
@@ -213,7 +307,7 @@ export function accountsList(t: Table, fields: Field[], currencyColumn?: string)
   const most = (h: string, ok: (c: string) => boolean) => { const c = filled(records, h); return c.length > 0 && c.filter(ok).length >= c.length * 0.8; };
   const pick = (want: RegExp[], not: RegExp, holds: (h: string) => boolean) => { for (const re of want) { const h = headers.find((x) => !!x && re.test(long(x)) && !not.test(long(x)) && holds(x)); if (h) return h; } return undefined; };
   const meant: [string, string, RegExp[], RegExp, (h: string) => boolean][] = [
-    ['invoice', 'Invoice number', [/ (invoice|bill) /, / reference /, / (document|voucher|challan) /], / (date|amount|value|type|total|text|name|currency|tax|gst) /, (h) => !isAmount(h) && !most(h, (c) => DATE_LIKE.test(c))],
+    ['invoice', 'Invoice number', [/ (invoice|bill) /, / reference /, / (document|voucher|challan) /], / (vendor|supplier|party|carrier|transporter|year|date|amount|value|type|total|text|name|currency|tax|gst) /, (h) => !isAmount(h) && !code(h) && !most(h, (c) => DATE_LIKE.test(c))],
     ['carrier', 'Carrier', [/ (name|names) of (the )?(vendor|supplier|party|transporter|creditor|carrier) /, / (vendor|supplier|party|transporter|carrier|creditor|haulier|payee|forwarder) .*name /, / (vendor|supplier|party|transporter|carrier|creditor|haulier|payee|forwarder) /, / (account|ledger) name /], / (number|code|date|amount|gstin|gst|pan|reference|invoice|bill|type|city|state|group) /, (h) => !isNumeric(records, h)],
     ['date', 'Invoice date', [/ (invoice|bill) date /, / document date /, / date of (invoice|bill) /, / voucher date /, / posting date /, / date /], / (due|delivery|payment|paid|pickup|dispatch|lr|entry|clearing|baseline|eway|from|to) /, (h) => most(h, (c) => DATE_LIKE.test(c) || /^\d{5}(\.\d+)?$/.test(c))],
   ];
@@ -239,9 +333,21 @@ export function accountsList(t: Table, fields: Field[], currencyColumn?: string)
     else if (inOurs && had && !/ local /.test(long(had))) rename(had, own(`${had} (the document’s)`));
   }
   // a file with the foreign amount and the rupee one: the currency is the foreign one's, and the rupees are rupees
+  // the weight and the price for it, in a file that says "Charged" under "Weight (MT)" and "Rs. / tonne" under "Rate"
+  const unitOf = (h: string) => (/ (mt|pmt|ton|tons|tonne|tonnes) /.test(words(h)) ? 'mt' : / (kg|kgs) /.test(words(h)) ? 'kg' : '');
+  if (f('weight') && !named(f('weight'), headers)) {
+    const h = pick([/ (charged|chargeable|billed) .*(weight|wt|wgt) | (weight|wt|wgt) .*(charged|chargeable|billed) /, / (weight|wt|wgt) /], / (rate|amount|slab|minimum|min|inr|rs|type|unit|per) /, (x) => isNumeric(records, x));
+    if (h) rename(h, own(unitOf(h) === 'mt' ? 'Weight MT' : 'Weight kg'));
+  }
+  if (f('unitRate') && !named(f('unitRate'), headers)) {
+    const h = headers.find((x) => !!x && !!unitOf(x) && (/ rate /.test(words(x)) || (/ (rs|inr|rupees) /.test(words(x)) || /₹/.test(x))) && isNumeric(records, x));
+    if (h) rename(h, own('Unit rate'));
+  }
   const inCol = named(f('currency'), headers);
+  const chargeCol = named(f('charge'), headers);
   const abroad = inCol ? records.filter((x) => { const c = (x.r[inCol] ?? '').trim(); return !!c && !/^(?:inr|rs\.?|₹|rupees?)$/i.test(c); }) : [];
   let doubtful = '';
+  let foreignCols: Table['foreign'];
   if (inCol && abroad.length) {
     const cols = headers.filter((h) => !!h && h !== inCol && isNumeric(abroad, h) && (!isPercent(records, h) || / (amount|value|total) /.test(long(h))) && !most(h, (c) => DATE_LIKE.test(c)) && !named(f('invoice'), [h]) && !named(f('ref'), [h])).slice(0, 12);
     const rates = headers.filter((h) => !!h && h !== inCol && isNumeric(abroad, h)).slice(0, 14);
@@ -255,6 +361,9 @@ export function accountsList(t: Table, fields: Field[], currencyColumn?: string)
     if (rupees) {
       const foreign = three?.foreign ?? cols.find((h) => h !== rupees && !TAX_WORD.test(words(h)) && / (amount|value|total|currency) /.test(long(h)));
       if (foreign) {
+        foreignCols = { amount: was.get(foreign) ?? foreign, currency: was.get(inCol) ?? inCol };
+        // the row's own sum: what it says in the other currency, at the rate it gives, should be what it says in rupees
+        if (three) records = records.map((x) => { const a = n(x.r[foreign]), at = n(x.r[three!.rate]), said = n(x.r[rupees]), due = a * at; return abroad.some((y) => y.row === x.row) && a && at > 1.5 && said && Math.abs(due - said) > Math.max(1, Math.abs(due) * 0.01) ? { ...x, r: { ...x.r, [FX]: [a, (x.r[inCol] ?? '').trim(), at, said].join('|') } } : x; });
         // a row in rupees may have its amount under the foreign heading only
         records = records.map((x) => ((x.r[rupees] ?? '').trim() ? x : { ...x, r: { ...x.r, [rupees]: x.r[foreign] ?? '' } }));
         notes.push(`Amounts are in rupees, from “${was.get(rupees) ?? rupees}”. “${was.get(foreign) ?? foreign}” is in another currency.`);
@@ -262,7 +371,7 @@ export function accountsList(t: Table, fields: Field[], currencyColumn?: string)
       }
       if (three) rename(three.rate, own(`${three.rate} (exchange rate)`));
       rename(inCol, own(`${inCol} (foreign)`));
-      if (named(f('amount'), headers) !== rupees && !/ (total|bill|invoice|grand|gross) /.test(words(rupees))) rename(rupees, headers.some((h) => !!h && TAX_WORD.test(words(h)) && isNumeric(records, h)) ? AMOUNT : GROSS);
+      if (named(f('amount'), headers) !== rupees && !/ (total|bill|invoice|grand|gross) /.test(words(rupees))) rename(rupees, headers.some((h) => !!h && TAX_WORD.test(words(h)) && isNumeric(records, h)) || (!!chargeCol && filled(records, chargeCol).filter(looksLikeCharge).length * 2 > filled(records, chargeCol).length) ? AMOUNT : GROSS);
     } else if (cols.some((a) => cols.some((r) => { const v = sample.map((x) => n(x.r[r]) / (n(x.r[a]) || NaN)).filter(Number.isFinite).sort((x, y) => x - y); const mid = v[v.length >> 1]; return v.length > 1 && mid > 15 && v.every((x) => Math.abs(x / mid - 1) < 0.15); })))
       // one column is always about the same many times another, as rupees are of dollars
       doubtful = 'the file has amounts in more than one currency, and it is not clear which column is in which';
@@ -299,17 +408,28 @@ export function accountsList(t: Table, fields: Field[], currencyColumn?: string)
   }
   if (doubtful) records = records.map((x) => ({ ...x, r: { ...x.r, [DOUBT]: doubtful } }));
   // a credit note entered as a plus is a credit all the same
-  const about = at(/^ (?:description|narration|remarks?|text|particulars|item text) $/);
-  const isCredit = (x: TableRow) => /^(?:kg|rg|cn|crn)$|credit (?:note|memo)|debit note \(?supplier/i.test(type ? (x.r[type] ?? '').trim() : '') || /^credit (?:note|memo)\b/i.test(about ? (x.r[about] ?? '').trim() : '');
+  const texts = headers.filter((h) => !!h && !isNumeric(records, h));
+  const kinds = texts.filter((h) => / (type|category|kind|nature|class) /.test(long(h)));
+  // "Credit" alone is a credit note only beside rows called invoices; on every row it is the side of the ledger
+  const isKind = (h: string, c: string) => /^(?:kg|rg|cn|c\/n|crn|cr ?note|cr\.? ?note|crnote|sales return|purchase return)$|credit (?:note|memo)|debit note \(?supplier/i.test(c) || (/^(?:credit|cr\.?)$/i.test(c) && records.some((y) => /^(?:inv|bill|purchase|re$|kr$)/i.test((y.r[h] ?? '').trim())));
+  const isCredit = (x: TableRow) => kinds.some((h) => isKind(h, (x.r[h] ?? '').trim())) || texts.some((h) => CREDIT_ROW.test((x.r[h] ?? '').trim()) && !CREDIT_LATER.test(x.r[h] ?? ''));
   if (main) {
     const cols = headers.filter((h) => !!h && isNumeric(records, h) && (h === main || TAX_WORD.test(words(h)) || TOTAL_WORD.test(words(h)) || CHARGE_WORD.test(words(h))) && !isPercent(records, h));
-    records = records.map((x) => (isCredit(x) && n(x.r[main]) > 0 ? { ...x, r: { ...x.r, ...Object.fromEntries(cols.filter((h) => n(x.r[h])).map((h) => [h, money(-Math.abs(n(x.r[h])))])), [PLUS]: 'yes' } } : x));
+    const count = (ok: (x: TableRow) => boolean) => records.filter(ok).length;
+    const from = (x: TableRow) => (nameCol ? (x.r[nameCol] ?? '').trim().toLowerCase() : '');
+    // its number alone only says what it may be, and only where the carrier's other numbers start otherwise
+    const byNumber = (x: TableRow) => !!numberCol && CREDIT_NUMBER.test(x.r[numberCol] ?? '') && count((y) => from(y) === from(x) && CREDIT_NUMBER.test(y.r[numberCol] ?? '')) * 3 <= count((y) => from(y) === from(x));
+    records = records.map((x) => {
+      if (!(n(x.r[main]) > 0)) return x;
+      if (isCredit(x)) return { ...x, r: { ...x.r, ...Object.fromEntries(cols.filter((h) => n(x.r[h])).map((h) => [h, money(-Math.abs(n(x.r[h])))])), [PLUS]: 'said' } };
+      const as = texts.some((h) => CREDIT_SAID.test(x.r[h] ?? '') && !CREDIT_LATER.test(x.r[h] ?? '')) ? 'mentioned' : byNumber(x) ? 'number' : '';
+      return as ? { ...x, r: { ...x.r, [PLUS]: as } } : x;
+    });
   }
   // an entry that says it takes another back does, though it was typed as a plus
   if (main) {
-    const words1 = headers.filter((h) => !!h && !isNumeric(records, h));
     const cols = headers.filter((h) => !!h && isNumeric(records, h) && (h === main || TAX_WORD.test(words(h)) || TOTAL_WORD.test(words(h)) || CHARGE_WORD.test(words(h))) && !isPercent(records, h));
-    const back = (x: TableRow) => words1.some((h) => TAKES_BACK.test(x.r[h] ?? '') && !ONLY_SPEAKS.test(x.r[h] ?? ''));
+    const back = (x: TableRow) => texts.some((h) => TAKES_BACK.test(x.r[h] ?? '') && !ONLY_SPEAKS.test(x.r[h] ?? ''));
     records = records.map((x) => (n(x.r[main]) > 0 && back(x) ? { ...x, r: { ...x.r, ...Object.fromEntries(cols.filter((h) => n(x.r[h])).map((h) => [h, money(-Math.abs(n(x.r[h])))])) } } : x));
   }
   if (main) {
@@ -320,14 +440,16 @@ export function accountsList(t: Table, fields: Field[], currencyColumn?: string)
     rename(local, GROSS);
   }
   const number = named(f('invoice'), headers);
-  return { headers, records, from: { ...t.from, ...Object.fromEntries(was) }, readAs: { bills: 0, chargesEach: 0, charges: [], tax: [], leftOut: [], ...(number ? { billNumber: was.get(number) ?? number } : {}), ...(notes.length ? { notes } : {}) } };
+  const heading = number ? long(was.get(number) ?? number) : '';
+  const entry = !!number && !PARTY.test(heading) && ((OURS.test(heading) && !BILL_NUMBER.test(heading)) || / (our|internal|system) /.test(heading) || series(number));
+  return { headers, records, from: { ...t.from, ...Object.fromEntries(was) }, ...(foreignCols ? { foreign: foreignCols } : {}), readAs: { bills: 0, chargesEach: 0, charges: [], tax: [], leftOut: [], ...(entry ? { entryNumber: true as const } : {}), ...(number ? { billNumber: was.get(number) ?? number } : {}), ...(notes.length ? { notes } : {}) } };
 }
 
 /** Invoice rows with a column for each charge, or with the tax inside each line, as one row for each charge. */
 export function unfoldInvoices(t: Table, fields: Field[]): Table {
   const { headers, records } = t;
   if (!records.length || new Set(headers.filter(Boolean)).size !== headers.filter(Boolean).length) return t;
-  const notes = { ...(t.readAs?.billNumber ? { billNumber: t.readAs.billNumber } : {}), ...(t.readAs?.notes?.length ? { notes: t.readAs.notes } : {}) };
+  const notes = { ...(t.readAs?.billNumber ? { billNumber: t.readAs.billNumber } : {}), ...(t.readAs?.entryNumber ? { entryNumber: true as const } : {}), ...(t.readAs?.notes?.length ? { notes: t.readAs.notes } : {}) };
   const f = (key: string) => fields.find((x) => x.key === key);
   const chargeCol = named(f('charge'), headers);
   const { charges, taxes } = chargeColumns(headers, records, fields);
@@ -382,12 +504,19 @@ export function unfoldInvoices(t: Table, fields: Field[]): Table {
   const pct = (raw: string | undefined) => { const v = Number((raw ?? '').replace(/%/g, '').trim() || NaN); return Number.isFinite(v) ? v : 0; };
   const rateCols = headers.filter((h) => !!h && !taxes.includes(h) && TAX_WORD.test(words(h)) && !/ (gstin|number|no|type|state|by) /.test(words(h)) && filled(records, h).length > 0 && filled(records, h).every((c) => /^\d{1,2}(?:\.\d+)?\s*%?$/.test(c)));
   const saidOf = (x: TableRow, base: number) => {
+    if (once || !(base > 0) || !(rowTax(x) > 0)) return {};
     const said = rateCols.reduce((a, h) => a + pct(x.r[h]), 0);
-    return !once && said > 0 && base > 0 && rowTax(x) > 0 && Math.abs((rowTax(x) / base) * 100 - said) > 0.3 ? { [SAID]: String(said) } : {};
+    if (said > 0) return { [SAID]: String(said) };
+    // "GST 5%" over the amount names the rate too: one such column, or the two halves of one tax
+    const used = taxes.filter((h) => n(x.r[h]));
+    const rates = used.map((h) => Number(/(\d{1,2}(?:\.\d+)?)\s*%/.exec(h)?.[1] ?? 0));
+    const halves = used.length === 2 && used.some((h) => / cgst /.test(words(h))) && used.some((h) => / (sgst|utgst) /.test(words(h)));
+    return rates.every(Boolean) && (used.length === 1 || halves) ? { [SAID]: `${+rates.reduce((a, r) => a + r, 0).toFixed(3)} in the heading` } : {};
   };
   const taxCell = (x: TableRow, h: string) => (once && groups.get(billOf(x))![0] !== x ? 0 : n(x.r[h]));
   const taxOf = (x: TableRow) => taxes.reduce((a, h) => a + taxCell(x, h), 0);
-  const marks = (x: TableRow): Record<string, string> => ({ ...(x.r[PLUS] ? { [PLUS]: x.r[PLUS] } : {}), ...(x.r[DOUBT] ? { [DOUBT]: x.r[DOUBT] } : {}) });
+  const passed = new Set<string>();
+  const marks = (x: TableRow): Record<string, string> => ({ ...(x.r[PLUS] ? { [PLUS]: x.r[PLUS] } : {}), ...(x.r[DOUBT] ? { [DOUBT]: x.r[DOUBT] } : {}), ...(x.r[FX] ? { [FX]: x.r[FX] } : {}) });
   if (listed || !charges.length) {
     const amountCol = named(f('amount'), headers.filter((h) => !/total/i.test(h)));
     // an amount for each charge named, and no tax beside it: the file is already as it is read, but for a tax the amount may hold
@@ -428,6 +557,29 @@ export function unfoldInvoices(t: Table, fields: Field[]): Table {
     };
   }
 
+  // sums paid for the customer and passed on (duty, port dues): columns that together are what nearly every bill's total has over the charges
+  const pick2 = totalOf((x) => charges.reduce((a, h) => a + n(x.r[h]), 0) + taxOf(x), totals);
+  if (pick2.total) {
+    const own2 = new Set(fields.filter((x) => !['amount', 'total', 'charge'].includes(x.key)).flatMap((x) => [x.label, ...x.aliases]).map(headerMatchKey));
+    const spare = headers.filter((h) => h && h !== pick2.total && !own2.has(headerMatchKey(h)) && !charges.includes(h) && !taxes.includes(h) && !/ (tds|tcs|round off|rounding|roundoff|balance|gross|total|subtotal|taxable|net|declared) /.test(words(h)) && isNumeric(records, h) && !/ (rate|rates|%|pct|percent|no|number|date|weight|wt|wgt|kg|kgs|mt|ton|tons|tonnes?|qty|quantity|km|kms|days?|hours?|hsn|sac|code|pin|id|packages?|year) /.test(words(h))).slice(0, 8);
+    const list = [...groups].map(([k, g]) => ({ gap: (pick2.stated.get(k) ?? 0) - g.reduce((a, x) => a + charges.reduce((b, h) => b + n(x.r[h]), 0) + taxOf(x), 0), g })).slice(0, 200);
+    if (list.length > 2 && list.filter((x) => x.gap > 1.5).length * 2 >= list.length)
+      for (let m = (1 << spare.length) - 1; m > 0; m--) {
+        const some = spare.filter((_, i) => m & (1 << i));
+        if (some.length < 2 || list.filter((x) => near(x.g.reduce((a, y) => a + some.reduce((b, h) => b + n(y.r[h]), 0), 0), x.gap)).length * 5 < list.length * 4) continue;
+        charges.push(...some);
+        break;
+      }
+  }
+  // where the tax is a usual rate of only some of the charges on nearly every bill, the others were passed on without it
+  const taxedRows = taxes.length ? records.filter((x) => taxOf(x) > 0).slice(0, 200) : [];
+  const fits = (on: string[]) => taxedRows.filter((x) => usual(taxOf(x), on.reduce((a, h) => a + n(x.r[h]), 0))).length * 5 >= taxedRows.length * 4;
+  if (!once && taxedRows.length > 3 && charges.length > 1 && charges.length < 11 && !fits(charges)) {
+    const ways = Array.from({ length: (1 << charges.length) - 2 }, (_, i) => charges.filter((_h, j) => (i + 1) & (1 << j))).sort((a, b) => b.length - a.length);
+    const on = ways.find(fits);
+    if (on) for (const h of charges) if (!on.includes(h)) passed.add(h);
+  }
+
   // one row a bill (or a consignment), a column for each charge
   const sumOf = (x: TableRow) => charges.reduce((a, h) => a + n(x.r[h]), 0) + taxOf(x);
   const { total, stated } = totalOf(sumOf, totals);
@@ -450,7 +602,7 @@ export function unfoldInvoices(t: Table, fields: Field[]): Table {
       if (Math.abs(gap) > 1.5) base[GAP] = money(gap);
       if (why) base[GAP_COLUMN] = why;
       const cells = [...charges, ...taxes.filter((h) => taxCell(x, h))].filter((h) => (x.r[h] ?? '').trim() && !(n(x.r[h]) === 0 && Number.isFinite(cellNum(x.r[h]))) && !/^(?:-|nil|na|n\/a)$/i.test(x.r[h].trim()));
-      return cells.map((h, i) => ({ row: x.row, r: { ...base, ...(unit && i ? { [unit]: '' } : {}), ...(taxes.includes(h) ? saidOf(x, beforeTax(x)) : {}), [CHARGE]: h, [AMOUNT]: x.r[h] } }));
+      return cells.map((h, i) => ({ row: x.row, r: { ...base, ...(unit && i ? { [unit]: '' } : {}), ...(taxes.includes(h) ? saidOf(x, beforeTax(x) - [...passed].reduce((a, y) => a + n(x.r[y]), 0)) : {}), ...(passed.has(h) ? { [AT_COST]: 'yes' } : {}), [CHARGE]: h, [AMOUNT]: x.r[h] } }));
     }),
     readAs: { bills, chargesEach: Math.max(...records.map((x) => charges.filter((h) => n(x.r[h])).length)), charges, tax: taxes, leftOut: others, ...(total ? { total } : {}), ...notes },
   };

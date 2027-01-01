@@ -8,6 +8,7 @@ import type { Recording, RobotObservations } from '@/kernel/robotreplay';
 import { Btn, cx } from './bits';
 import { runTask } from '@/kernel/workers';
 import { AutoWhatIfPanel } from './AutomatedWhatIf';
+import { RecordedRobotOrders } from './RecordedRobotOrders';
 
 const input = 'h-7 w-[64px] rounded-[4px] border border-line bg-raise px-2 text-[16px] sm:text-[12.5px]';
 const VIEWS = [
@@ -180,6 +181,7 @@ function RecordedRobots({ rec, note, err, onRec, onErr }: { rec: Recording | nul
       <p className="mt-1 text-[11.5px] text-muted">
         VDA 5050 state messages your robots sent, one JSON message a line (or an MQTT dump with topic and payload), replayed at the time each was recorded. Sandbox only: a recording is past data, so it moves robots in this view and writes nothing.
       </p>
+      {rec && <RecordedRobotOrders rec={rec} />}
       {loading && <p className="mt-1 text-[12px] text-muted">Reading the recording…</p>}
       {err && (
         <p className="mt-1 text-[12px] text-red" role="alert">
@@ -198,8 +200,9 @@ function RecordedRobots({ rec, note, err, onRec, onErr }: { rec: Recording | nul
         <h4 className="font-medium">Movement observations {observed.sample ? '(simulated sample)' : '(recorded positions)'}</h4>
         <p className="text-[11.5px] text-muted">Estimated straight-line displacement rates, calculated as displacement divided by time using pairs at most {observed.maxGapS} seconds apart on the same named map where both readings say the robot is driving. If positions are accurate this is a lower bound on average path speed; routes and position errors are unknown. Quartiles describe these intervals only, not the simulation or a forecast. No model setting changes.</p>
         <ul className="mt-1 space-y-1 text-[12px]">
-          {observed.robots.map(r => <li key={r.vehicle}><strong>{r.vehicle}</strong>: {r.intervals} usable interval{r.intervals === 1 ? '' : 's'} · {r.speed ? `${r.speed.median.toFixed(2)} m/s median, middle half ${r.speed.low.toFixed(2)}–${r.speed.high.toFixed(2)} m/s` : 'at least 3 intervals are needed for quartiles'}. Excluded: {r.excluded.time} invalid time, {r.excluded.gap} long gap, {r.excluded.map} missing or changed map, {r.excluded.driving} not marked driving at both ends, {r.excluded.displacement} invalid displacement. Health recorded: {r.health.battery ? `battery ${r.health.battery.first}% first, ${r.health.battery.last}% last, ${r.health.battery.lowest}% lowest (${r.health.battery.readings} readings)` : 'no valid battery readings'}; {r.health.chargingMessages} charging and {r.health.pausedMessages} paused messages; {r.health.warningEpisodes} warning and {r.health.fatalEpisodes} fatal error episodes (consecutive repeats count once).</li>)}
+          {observed.robots.map(r => <li key={r.vehicle}><strong>{r.vehicle}</strong>: {r.intervals} usable interval{r.intervals === 1 ? '' : 's'} · {r.speed ? `${r.speed.median.toFixed(2)} m/s median, middle half ${r.speed.low.toFixed(2)}–${r.speed.high.toFixed(2)} m/s` : 'at least 3 intervals are needed for quartiles'}. Excluded: {r.excluded.time} invalid time, {r.excluded.gap} long gap, {r.excluded.map} missing or changed map, {r.excluded.driving} not marked driving at both ends, {r.excluded.displacement} invalid displacement. Health recorded: {r.health.battery ? `battery ${r.health.battery.first}% first, ${r.health.battery.last}% last, ${r.health.battery.lowest}% lowest (${r.health.battery.readings} readings)` : 'no valid battery readings'}; {r.health.chargingMessages} charging and {r.health.pausedMessages} paused messages; {r.health.warningEpisodes} warning and {r.health.fatalEpisodes} fatal error episodes (consecutive repeats count once). Recorded order IDs: {r.orders.distinct} distinct across {r.orders.messages} messages{r.orders.examples.length ? `; first seen: ${r.orders.examples.join(', ')}${r.orders.distinct > r.orders.examples.length ? ', …' : ''}` : ''}.</li>)}
         </ul>
+        <p className="mt-1 text-[11.5px] text-muted">Order IDs are observations in this recording, not completed jobs or live assignments. IDs are read up to 80 characters.</p>
       </section>}
     </div>
   );

@@ -1,3 +1,0 @@
-## Team workload: filter the by-person list by queue (#2006)
-
-The Team workload by-person list now filters to needs attention (past the clock), has open work, clear, or all people, with an N of M shown count and an empty-queue message; the filter row wraps on a phone with taller buttons there, the table already scrolls sideways there, and the filter buttons carry distinct Queue: accessible names. The rule is defined once in `kernel/workload.ts` (`filterPeople`), using the same open and past-the-clock counts each row states, so filter and rows never disagree. No metrics or README change; no new events; shift grouping, pace, rebalance suggestions and assigning are unchanged.

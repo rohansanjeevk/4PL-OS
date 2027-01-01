@@ -398,6 +398,7 @@ export function supabaseBackend(sb: SupabaseClient, m: Membership, extra: Pick<B
 
   return {
     mode: 'shared',
+    guardsSharedLimit: true, // guard_shared_limit and admin_event_types (migrations 20261227130000, 20270101090000)
     ...(m.teamKind ? { teamKind: m.teamKind } : {}),
     ...extra,
     marketplace: {

@@ -2,6 +2,1550 @@
 Published artifact version: `1797751718-002b` (with #460). 
 Newest first. Detail for each slice is in the technical spec's "built as" sections.
 
+## The invoice check reads the carrier's own bill number, sums by weight, credit notes and foreign amounts (#2142)
+
+Published artifact version: `1798828931-6e26`.
+
+- **The carrier's own number is read where the file has it.** A column named after the supplier, vendor or carrier comes before the company's own voucher, document or entry number, and a bill or invoice number comes before those too. Where only the company's number is there, the report says that a bill sent twice can't show, and doesn't say that it looked for repeats.
+- **Weight times rate is tested,** by the kg or the tonne, where it gives the amount on nearly every row. An amount above it is claimed on an ordinary load and asked about on a light one, which may have a minimum charge.
+- **A tax rate in a heading ("GST 5%", "CGST 2.5%") is held against the tax under it.** More than the heading says is asked about.
+- **A credit note entered as a plus is known by any type column, by its words anywhere on the row, or by its number.** A number alone is only asked about, since a carrier may number its consignment notes CN, and the bill still counts. "Credit note awaited" is no credit note. It is also said when the note takes its own bill away.
+- **Asked about, never claimed:** rupees that are not the row's own foreign amount at its rate, a total out of step with the others where the tax is inside it, and tax charged on a bill marked as under reverse charge.
+- A foreign amount column chosen by hand is read in its own currency, and never shown as rupees.
+- Two columns of tax under one heading are both read. The same doubt about the tax on more than three bills and a quarter of them is one question about the column.
+- **The workbook's summary counts every question on its sheet,** with no amount. **A question about many bills lists their numbers,** ten on the page and all in the workbook, without amounts.
+- **A column chosen that is something else is said to be.** Amounts, words or the same few values chosen as the bill number, and a tax or a single charge chosen as the amount, are asked about, and nothing is claimed from that reading. A date column that holds amounts, or dates before 2000 or more than about a year ahead, is refused with the reason.
+- Tax deducted at source, payments, receipts and opening or closing balances take no bill back, unless they say so or are for exactly its amount.
+- A charge with no agreed price is still held to its own quantity or weight times its rate.
+- **A code that stands on a carrier's bills of many dates is never the bill number.** In a system's list of documents the carrier's number is read under Reference, and the document number where there is none.
+- A money or yes/no column chosen as the shipment reference is asked about, and no repeat is claimed by it. One number written in other groups of digits (AB-014/26-27, AB 14 2627) is asked about.
+- Duty and other sums passed on by a broker are read as charges when nearly every total shows that they are, and the tax is held to the charges that carry it.
+- The page shows what was tested by weight, and says when a file has only your own entry number.
+- **The browser asks before the page is left only when a file of your own is open,** not after the sample, nor once the report has been printed or downloaded.
+
+## The limit all agents share, in the live workspace (#1464)
+
+An admin can now set the daily amount all agents may spend alone in the live workspace, on the standalone version with the
+team database. The database checks it too. It starts unset, and until an admin sets an amount, nothing in the live workspace
+spends money without a person.
+
+The Claude artifact's shared store cannot check the limit itself, so there it still cannot be set in the live workspace, and
+nothing there spends alone. The sandbox is unchanged.
+
+## The "More" menu is whole in a narrow window (#2169)
+
+- In a window narrower than 1,280 px, such as the app beside a chat, the menu of further tabs was cut off by the strip it opens from. It now opens over the screen, in two columns when it is long, and scrolls if it has to.
+
+## `/?try` first screen: practice EDI loads on demand (#2123)
+
+The first-screen download list is index.html plus its script and stylesheet. Inside the script, the
+largest part the first screen never shows was the practice EDI readers and samples
+(`src/kernel/edi/practice.ts`, about 105 KB in the bundle report), pulled in statically by
+`src/kernel/sources.ts` even though they run only from the Intake practice previews and the sandbox
+invoice sample. `sources.practiceEdi` is now a `load()` seam like `practiceRobots` and `lenders`:
+callers await it, and the readers arrive in their own file on first use.
+`tests/logic/firstscreentest.ts` pins that no static import reaches them from the entry.
+
+Measured with a local artifact build before and after: the first screen goes from 1,642,105 bytes
+(1,604 KB: index.html 10,696 + script 1,517,836 + stylesheet 113,573) to 1,581,533 bytes
+(1,544 KB: 10,729 + 1,457,231 + 113,573), about 59 KB less before the first paint, inside the
+1,800 KB budget either way. `pnpm check:bundle` and the browser tests are unchanged. The rest of
+#2123 — a throttled phone-profile timing of the whole first screen — stays open.
+
+## The live site no longer shows a strip meant for builders (#2164)
+
+- The standalone site carried a blue line on every screen saying which build it was. A visitor could do nothing with it. Previews of pull requests keep theirs.
+
+## `/?try` first screen: fonts wait for idle (#2123)
+
+#1621 and #1624 are on main, so this starts #2123. Measured from the entry: the first screen's own
+files are held to the 1,800 KB budget in `scripts/bundle-limit.mjs`, but the Google Fonts stylesheet
+`src/main.tsx` appended before drawing was outside that budget and competed with the first screen's
+script on a slow line. It is now asked for only after the app is drawn and the browser is idle
+(`requestIdleCallback`, two-second timeout, one-second timer where that is missing), so a mid-range
+phone paints and becomes usable in the system font first and swaps when the fonts arrive, as
+`display=swap` already allowed. `tests/logic/firstscreentest.ts` pins the ordering. The rest of
+#2123 — a throttled phone-profile timing of the whole first screen — stays open.
+
+## Practice ULIP consignment reader (#2161)
+
+Part of #564 (India digital rails). A synthetic, invented ULIP-style consignment status sample (explicitly not a ULIP specification) read into a milestone candidate for review in Sim & data → Practice readers, beside the ONDC readers. Sandbox only, fail-closed on unlinked or duplicated consignments, unknown places and unsupported statuses; no live ULIP call, consent, key, events written or booking. Live ULIP access stays out of scope.
+
+## A welcome with four things to do (#1624)
+
+An empty sandbox opens on four doors: check freight invoices, see a late shipment, watch agents plan a recovery, look around.
+Each is one press from the thing itself. It makes the made-up data it needs, says what it is doing meanwhile, and leaves a short
+note on what is on the screen and what to do next. The invoice check opens on its finished report. The agents work a practice
+customs outage, started for them and named as such; the radar finds it by itself.
+
+"Prospect audit" in Freight audit is now "Check your invoices", second in the list, and a team that ships its own goods has it
+too, in its own words. An empty Freight audit offers one button that loads made-up shipments, rates and bills. The search finds
+all of these by plain words such as "check my freight invoice".
+
+## Last eleven screens move onto the shared queue filter (#2122)
+
+Final migration batch onto the shared `QueueFilter` from #2124/#2126, oldest filters first: fields read, customs papers, network design flows, no-entry windows, long-horizon plan quarters, saved scenarios, waiting proposals, waiting bookings, e-trade bill fields, data-sharing lane indices and parcels invoice audit. Each screen keeps its own options, visible labels and distinct `Queue:` accessible names, and passes each queue’s count (counted through its unchanged kernel filter) so the shared rule applies: the row shows only when the unfiltered list has more than 10 rows and some queue holds some but not all of them, otherwise every row shows whatever queue was picked. Screens filter through `queueShown`, so a queue picked while a list was long and split cannot hide rows once it shrinks or settles into one queue.
+
+The shown count (with its existing testids) and each screen’s empty-queue message stay; the count now sits in the shared row, so it hides with the row on a short or unsplit list. Browser specs were grepped for every screen’s queue button names, queue-count testids and group labels: no queue-button clicks or count assertions on these eleven screens, so no spec changes and no behaviour test weakened. No new queue filter is added, no kernel filter rule changes, and none of the files the artifact session reserved is touched. No `metrics.ts` or README change; no new events.
+
+This is the last batch: with batch 16, every queue row in `src/ui` is on the shared component once both merge. #2122 stays open until those merges are verified.
+
+## Eleven more screens move onto the shared queue filter (#2122)
+
+Batch 16 of the migration onto the shared `QueueFilter` from #2124/#2126, oldest filters first, eleven screens: freight spend groups, dispute pack lines, decision check moves, team notes, provider compare lanes, my alerts, before paying invoices, SLA lane overrides, My work exceptions, tower lead brief exceptions and branch compare decisions. Each screen keeps its own options, visible labels and distinct `Queue:` accessible names, and passes each queue’s count (counted through its unchanged kernel filter) so the shared rule applies: the row shows only when the unfiltered list has more than 10 rows and some queue holds some but not all of them, otherwise every row shows whatever queue was picked. Screens filter through `queueShown` (before paying through `queueFilterVisible` over its waiting invoices, so decided rows still show on a short list), so a queue picked while a list was long and split cannot hide rows once it shrinks or settles into one queue.
+
+The shown count (same testid: `pay-queue-count`) and each screen’s empty-queue message stay; the count now sits in the shared row, so it hides with the row on a short or unsplit list. Browser specs were grepped for every screen’s queue button names, queue-count testids and group labels: no queue-button clicks or count assertions on these eleven screens, so no spec changes and no behaviour test weakened. No new queue filter is added, no kernel filter rule changes, and none of the files the artifact session reserved is touched. No `metrics.ts` or README change; no new events.
+
+## Ten more screens move onto the shared queue filter (#2122)
+
+Part of #2122 (part of #564). Migration batch 15 onto the shared `QueueFilter`, oldest filters first: marketplace lane requests, carrier scorecards, EU carbon lines, EU eFTI elements, risk cascade nodes, ranked factors, own market index lane weeks, tax rates by country, warehouse notices and warehouse bill lines. Each screen keeps its own options, visible labels and distinct `Queue:` accessible names, and passes each queue’s count counted through its unchanged kernel filter, so the row shows only when the unfiltered list has more than 10 rows and some queue holds some but not all of them; otherwise every row shows. Shown counts (with their testids) and empty-queue messages stay, with the count now in the shared row. The bill-fields filter on the same screen as eFTI is a separate filter and stays for its own batch. No new queue filter and no kernel rule changes.
+
+## The invoice check reads an accounts register with no shipment, route or charge (#1636)
+
+- A bill needs only its carrier, number, date and an amount. The shipment reference, route and charge are used when they are there. Tally's purchase register and SAP's vendor line items are read as they come: the supplier's own number is the one that counts, what is owed may be negative, and payments are left out, with a note saying so.
+- With no route, bills received twice, sums and tax are checked, and every price is listed as not checked. A route in the description is read only when the whole of it is a lane in the given rates, and the report names those lines.
+- A missing reference is never made up. Two equal trips on one bill are not a bill sent twice, and two bills with the same carrier, day and total and no reference are worth a look, with no amount.
+- An amount that is exactly the agreed rate with a usual GST rate on it, in a file that shows no tax at all, is asked about and not claimed.
+- A bill whose charges are all findings already is not listed a second time as a look-alike. One number from two carriers is two bills.
+- **A whole bill sent again is one finding, for the bill with its tax, here and in the app's own freight audit:** the same number, or another number with every line the same. When only some lines repeat, it is those lines, before tax, and the evidence says so.
+- Evidence says "agreed rate", gives a rate in the unit it came in, and names no unit where the file has none.
+- **Bills that are right are not accused:** a total is compared with its lines and the tax, wherever the file keeps the tax, and is not checked where the file never shows it. An entry, its reversal and its re-entry are one bill. Payments are left out. A column is judged by what it holds, so amounts under "Invoice" are not bill numbers, and the page is told which column gave the number.
+- When repeats, wrong sums, unusual tax or charges with no basis come up on more than three bills and more than a quarter of them, no amount is given: the report asks whether the columns were read rightly. A price above the agreed one is claimed however common it is, since that is what an old rate looks like, with how many bills it is on, a word to check the dates, and the percentage where most are the same.
+- The notes give exchange rates only when a line is in another currency, and count agreed rates.
+- A file that is not a list of invoices is refused in plain words.
+- **The drop-downs hold the file's own headings, unchanged.** Headings on two rows are joined, short forms and the field names of SAP and Tally are known, and a currency column is known by what it holds.
+- An estimate, a ledger with no bill numbers and a statement are named for what they are, with the export to bring instead. A file's own total rows are left out with a note, and nothing is asked of the person.
+- When no price could be checked and nothing was found, the first line says so, and names only what was really tested in this file (repeats, tax, totals, quantity times rate), with the number of bills for each.
+- Totals above their lines on more than three bills and more than one in twenty are asked about, not claimed: a list that leaves some charges out looks like that.
+- Worth a look, and never claimed: one number written two ways at one amount, a tax that is not the rate its own row names, and a credit note entered as a plus. Quantity times rate is held against the amount where the two columns give it on most rows.
+- **A repeat is claimed only when nothing in the file argues against it.** It is listed as worth a look, with the reason and no amount, when the carrier has a minus entry of about that size, a row of that number could not be read, the amount or the financial year differs, a row says it was cancelled or revised, the currency is in doubt, or the amount runs on like a balance. One row in doubt puts the whole number in doubt, and nothing is claimed on it. An entry that its words or document type call void, cancelled or reversed takes one bill off even when it was typed as a plus. No money is asked for on a minus entry, and a cancellation under another reference takes its bill with it.
+- Where a file has an amount in another currency and the same amount in rupees, the rupees are used.
+- **No choice of columns can lose a doubt.** What argues against a repeat is worked out from the file's own rows before any column is chosen: a row that says it is cancelled, void, revised or a credit, one that could not be used, and an entry the other way. Each counts by its bill number and by any amount on it within 5%, and for every carrier when it names none.
+- A narration column that nobody filled in no longer stops the rows from being read.
+
+## A public page where anyone can check a freight invoice (#1621)
+
+- `check.html` runs the freight invoice check in the visitor's own browser, with no sign-in. One press shows a made-up company's report, marked as made up. For their own files there are three steps, one open at a time: add your invoices, add the rates you agreed, see what doesn't match.
+- Files stay in the page. No request carries them and nothing is stored. The page has no tracking and is given no backend address.
+- It works on the invoices alone too, and then says that no price was compared. Blank sheets can be downloaded and filled in; their example rows are left out.
+- It speaks of what to ask the carrier about, not of money to recover, on the page, in its print and in the Excel file. It says what it can't tell.
+- The check is one component, used by the page and by Freight audit → Prospect audit in the app.
+- **Fixed, in the app too:** choosing your own file after opening the sample prospect kept the sample's rates, so real invoices could be checked against made-up ones. The sample's files are now cleared first.
+- **In the app too:** when many rows are read from PDFs, only those in doubt are shown at first, the confirm button stays in reach, and freight terms have plainer names.
+- The report opens on its answer, then what to do next, then the findings. It lists what was checked, by kind, and on how many bills. Finding nothing is never said as if the bills were right when no price was checked.
+- The page asks only for the columns it could not find. A file that looks like a ledger or an estimate is called one, and the visitor has the last word. Where a column the page had guessed is chosen for something else, the visitor's choice wins, and the page says so.
+- **In the app too:** the report's heading gives full dates, with the year.
+
+## The check page opens on an invoice with four mistakes (#1621)
+
+`/check` opens on one made-up freight invoice beside its agreed rates: "Some of these lines are wrong. Pick a line you think is
+wrong." A mark is a ring in red pen, and the page says how many are left. **Show me** then runs the freight invoice check on that
+invoice in the visitor's browser: each wrong line is struck through with the right figure and one reason, and the ones missed are
+named. The answers are the check's own; none is written into the page. On a phone the next step is a full report on made-up
+invoices, on a computer the visitor's own files. The three steps, the report and what to do next are in the same paper, type and
+ink, with red only for what is wrong. The report prints black on white. The page has a picture for when its link is shared.
+
+## Ten more screens move onto the shared queue filter (#2122)
+
+Part of #2122 (part of #564). Migration batch 14 onto the shared `QueueFilter`, oldest filters first: planning-desk watched items, board pins, taught routines in use, supply-planning gaps, tariff schedules, product-master items, weekly digest lines, executive pulse measures, news leads and market figures. Each screen keeps its own options, visible labels and distinct `Queue:` accessible names, and passes each queue’s count counted through its unchanged kernel filter, so the row shows only when the unfiltered list has more than 10 rows and some queue holds some but not all of them; otherwise every row shows. Digest lines filter through the same visibility rule across their sections. Shown counts and empty-queue messages stay, with the count now in the shared row. No new queue filter and no kernel rule changes.
+
+## Ten more screens move onto the shared queue filter (#2122)
+
+Batch 13 of the migration onto the shared `QueueFilter` from #2124/#2126, oldest filters first: spend categories, contract reader terms, cost-to-serve groups, exporter pack differences, feed health, forecast slices, outside-menu waiting queues, stock-move items at risk, lane-week allocations and delivered-value lines. Demand planning has no queue filter on main to move (its filter was #2121, closed as not planned), so delivered value takes the tenth place. Each screen keeps its own options, visible labels and distinct `Queue:` accessible names, and passes each queue’s count (counted through its unchanged kernel filter) so the shared rule applies: the row shows only when the unfiltered list has more than 10 rows and some queue holds some but not all of them, otherwise every row shows whatever queue was picked. Screens filter through `queueShown`, so a queue picked while a list was long and split cannot hide rows once it shrinks or settles into one queue.
+
+The shown count (with its existing test ids) and each screen’s empty-queue message stay; the count now sits in the shared row, so it hides with the row on a short or unsplit list. Browser specs were grepped for every screen’s queue button names, queue-count test ids and group labels: no queue-button clicks or count assertions on these ten screens, so no spec changes and no behaviour test weakened. No new queue filter is added, no kernel filter rule changes, and none of the files the artifact session reserved is touched. No `metrics.ts` or README change; no new events.
+
+## Ten more screens move onto the shared queue filter (#2122)
+
+Batch 12 of the migration onto the shared `QueueFilter` from #2124/#2126, oldest filters first: what changed, files brought in (imports), cost of lateness clients and sites, personal-data retention kinds, prediction scorecard lines, data-sharing sources, tolls, team workload people, driver groups and finance desk steps. Each screen keeps its own options, visible labels and distinct `Queue:` accessible names, and passes each queue’s count (counted through its unchanged kernel filter) so the shared rule applies: the row shows only when the unfiltered list has more than 10 rows and some queue holds some but not all of them, otherwise every row shows whatever queue was picked. Screens filter through `queueShown` (the lateness editor through `queueFilterVisible` over its combined client and site rows), so a queue picked while a list was long and split cannot hide rows once it shrinks or settles into one queue.
+
+The shown count (with its existing test ids) and each screen’s empty-queue message stay; the count now sits in the shared row, so it hides with the row on a short or unsplit list. Browser specs were grepped for every screen’s queue button names, queue-count test ids and group labels: no queue-button clicks or count assertions on these ten screens, so no spec changes. No new queue filter is added, no kernel filter rule changes, and none of the files the artifact session reserved is touched. No `metrics.ts` or README change; no new events.
+
+## QueueFilter migration batch 11 (#2122)
+
+IBP cycle, electric planner legs, AI per client, cargo sensor limits, past actions, portal forecast lines, S&OE short-term actions, waiting drafts, diesel prices and accounting vouchers move onto the shared `QueueFilter`. Each screen keeps its own options, visible labels and distinct `Queue:` accessible names, and passes each queue's count counted through its unchanged kernel filter, so the row shows only when the unfiltered list has more than 10 rows and some queue holds some but not all of them; otherwise every row shows. Shown counts and empty-queue messages stay.
+
+## Move next ten screens onto shared QueueFilter (#2122)
+
+Part of #564. Migration batch 10 onto the shared `QueueFilter`, oldest filters first: practice stock age, decarbonisation levers, sensor keys, documents made, lanes, feed keys, CBAM pack rows, client webhooks, month-end kept forecasts and what may act alone. Each screen keeps its own options and visible labels, gains distinct `Queue:` accessible names where its old button row had none (documents made keeps its distinct `Show …` names), and passes each queue's count counted through its unchanged kernel filter, so the row shows only when the unfiltered list has more than 10 rows and some queue holds some but not all of them; otherwise every row shows. Shown counts (same testids) and empty-queue messages stay. Browser specs grepped for every screen's queue names, count testids and group labels: no queue-button clicks or count assertions, so no spec changes. No new queue filter, no kernel changes, no reserved files, no metrics/README change, no new events.
+
+## QueueFilter migration batch 9 (#2122)
+
+Freight budget months, TDS carrier details, History integrity, Slotting moves, Emission factors, Stock at risk sites, Alerts inbox, Team members, Branches and Peers rankings move onto the shared `QueueFilter`. Each screen keeps its own options and visible labels, gains distinct `Queue:` accessible names, and passes each queue's count counted through its unchanged kernel filter, so the row shows only when the unfiltered list has more than 10 rows and some queue holds some but not all of them; otherwise every row shows. Shown counts and empty-queue messages stay.
+
+## Next ten screens move onto the shared queue filter (#2122)
+
+Batch 8 of the migration onto the shared `QueueFilter` from #2124/#2126, oldest filters first: Inventory policy targets, Carrier review agreed actions, Handling instructions scope, Connectors sync log, Re-planning decided proposals, Weather warned ahead, Radar disruptions, Client lifecycle clients by health, Opportunities savings by service risk and SLA budgets. Earlier batches touched other screens, disjoint from this diff. Each screen keeps its own options and visible labels, gains distinct `Queue:` accessible names where its old button row had none, and passes each queue’s count (counted through its unchanged kernel filter) so the shared rule applies: the row shows only when the unfiltered list has more than 10 rows and some queue holds some but not all of them, otherwise every row shows whatever queue was picked. Screens filter through `queueShown`, so a queue picked while a list was long and split cannot hide rows once it shrinks or settles into one queue.
+
+The shown count (same testids) and each screen’s empty-queue message stay; the count now sits in the shared row, so it hides with the row on a short or unsplit list. The sync log and decided proposals still cap their tables (first 12 and first 30), and a “Showing the first N” line now carries that where the old count’s suffix did. Browser specs were grepped for queue-button clicks and queue-count assertions on these ten screens and none were found, so no spec changes. No new queue filter is added, no kernel filter rule changes, and none of the files the artifact session reserved is touched. No `metrics.ts` or README change; no new events.
+
+## Next five screens move onto the shared queue filter (#2122)
+
+Batch 7 of the migration onto the shared `QueueFilter` from #2124/#2126, oldest filters first: Supplier risk concentration, Risk register, Chase carriers, Sourcing calendar and Forecast and space lanes. Earlier batches touched other screens, disjoint from this diff. Each screen keeps its own options and visible labels, gains distinct `Queue:` accessible names where its old button row had none, and passes each queue’s count (counted through its unchanged kernel filter) so the shared rule applies: the row shows only when the unfiltered list has more than 10 rows and some queue holds some but not all of them, otherwise every row shows whatever queue was picked. Screens filter through `queueShown`, so a queue picked while a list was long and split cannot hide rows once it shrinks or settles into one queue. The later category and lane-week filters on two of these screens stay for their own batches.
+
+The shown count and each screen’s empty-queue message stay; the count now sits in the shared row, so it hides with the row on a short or unsplit list. Browser specs were grepped for queue-button clicks and queue-count assertions on these five screens and none were found, so no spec changes. No new queue filter is added, no kernel filter rule changes, and none of the files the artifact session reserved is touched. No `metrics.ts` or README change; no new events.
+
+## Next five screens move onto the shared queue filter (#2122)
+
+Batch 6 of the migration onto the shared `QueueFilter` from #2124/#2126, oldest filters first: Labour plan shifts, Docks to book and to move, Bills at arrival, Partners carriers and Targets. Batches 1 (#2135), 2 (#2140), 3 (#2141), 4 (#2143) and 5 (#2145) touched other screens, disjoint from this diff. Each screen keeps its own options and visible labels, gains distinct `Queue:` accessible names where its old button row had none, and passes each queue’s count (counted through its unchanged kernel filter) so the shared rule applies: the row shows only when the unfiltered list has more than 10 rows and some queue holds some but not all of them, otherwise every row shows whatever queue was picked. Screens filter through `queueShown`, so a queue picked while a list was long and split cannot hide rows once it shrinks or settles into one queue.
+
+The shown count and each screen’s empty-queue message stay; the count now sits in the shared row, so it hides with the row on a short or unsplit list. Browser specs were grepped for queue-button clicks and queue-count assertions on these five screens and none were found, so no spec changes. No new queue filter is added, no kernel filter rule changes, and none of the files the artifact session reserved is touched. No `metrics.ts` or README change; no new events.
+
+## Claims desk moves onto the shared queue filter (#2122)
+
+The Claims desk moves onto the shared `QueueFilter`/`queueShown` from #2124/#2126 in its own pull request, split out of migration batch 2 (#2140). It keeps its Open / Urgent / Finished / All options and visible labels, gains distinct `Queue:` accessible names, and passes each queue’s count through the unchanged `filterClaims`, so the row shows only when there are more than 10 claims and some queue holds some but not all of them; otherwise every claim shows. The shown count and empty-queue messages stay.
+
+The drafts browser test is strengthened, not weakened: it now opens eleven claims and finishes one, so the queues split and the Urgent queue can still take the selected claim out of the filtered list while its note is being written, proving the claim and its text stay. No new queue filter, no kernel rule change, no reserved files, no `metrics.ts`/README change, no new events.
+
+## Next five screens move onto the shared queue filter (#2122)
+
+Batch 5 of the migration onto the shared `QueueFilter` from #2124/#2126, oldest filters first: Counter-offers, Documents differences, Demurrage & detention running clocks, Returns and Data quality scores. Batches 1 (#2135), 2 (#2140), 3 (#2141) and 4 (#2143) touched other screens, disjoint from this diff. Each screen keeps its own options and visible labels, gains distinct `Queue:` accessible names where its old button row had none, and passes each queue’s count (counted through its unchanged kernel filter) so the shared rule applies: the row shows only when the unfiltered list has more than 10 rows and some queue holds some but not all of them, otherwise every row shows whatever queue was picked. Screens filter through `queueShown`, so a queue picked while a list was long and split cannot hide rows once it shrinks or settles into one queue. The exporter-pack differences filter is a later filter and stays for its own batch.
+
+The shown count and each screen’s empty-queue message stay; the count now sits in the shared row, so it hides with the row on a short or unsplit list. The negotiation browser spec no longer clicks queue buttons on its one-talk list, which the shared row now hides; the talk still shows and its expectations stay. No new queue filter is added, no kernel filter rule changes, and none of the files the artifact session reserved is touched. No `metrics.ts` or README change; no new events.
+
+## Next four screens move onto the shared queue filter (#2122)
+
+Batch 2 of the migration onto the shared `QueueFilter` from #2124/#2126, oldest filters first: Early payment, Cargo insurance, Recoveries ledger and Payment runs. Claims desk was restored to its main version in this batch and moves in its own pull request, where the drafts browser test can still exercise a selected claim leaving the filtered list on a long enough list. Each screen keeps its own options and visible labels, gains distinct `Queue:` accessible names where its old select or button row had none, and passes each queue’s count (counted through its unchanged kernel filter) so the shared rule applies: the row shows only when the unfiltered list has more than 10 rows and some queue holds some but not all of them, otherwise every row shows whatever queue was picked. Screens filter through `queueShown`, so a queue picked while a list was long and split cannot hide rows once it shrinks or settles into one queue.
+
+The shown count and each screen’s empty-queue message stay; the count now sits in the shared row, so it hides with the row on a short or unsplit list. No new queue filter is added, no kernel filter rule changes, and none of the files the artifact session reserved is touched. No `metrics.ts` or README change; no new events.
+
+## Next five screens move onto the shared queue filter (#2122)
+
+Batch 4 of the migration onto the shared `QueueFilter` from #2124/#2126, oldest filters first: Inbound purchase orders, Shared loads approved list, Compliance, Customs tariff exemption notifications and Master data governance change proposals. Batches 1 (#2135), 2 (#2140) and 3 (#2141) touched other screens, disjoint from this diff. Each screen keeps its own options and visible labels, gains distinct `Queue:` accessible names where its old button row had none, and passes each queue’s count (counted through its unchanged kernel filter) so the shared rule applies: the row shows only when the unfiltered list has more than 10 rows and some queue holds some but not all of them, otherwise every row shows whatever queue was picked. Screens filter through `queueShown`, so a queue picked while a list was long and split cannot hide rows once it shrinks or settles into one queue. The tariff schedules filter on the same screen is a later filter and stays for its own batch.
+
+The shown count and each screen’s empty-queue message stay; the count now sits in the shared row, so it hides with the row on a short or unsplit list. No new queue filter is added, no kernel filter rule changes, and none of the files the artifact session reserved is touched. No `metrics.ts` or README change; no new events.
+
+## Next five screens move onto the shared queue filter (#2122)
+
+Batch 3 of the migration onto the shared `QueueFilter` from #2124/#2126, oldest filters first: Client billing invoices, Quotes, Rate requests, Contracts register and Stock by site positions. Batches 1 (#2135) and 2 (#2140) touched other screens, disjoint from this diff. Each screen keeps its own options and visible labels, gains distinct `Queue:` accessible names where its old button row had none, and passes each queue’s count (counted through its unchanged kernel filter) so the shared rule applies: the row shows only when the unfiltered list has more than 10 rows and some queue holds some but not all of them, otherwise every row shows whatever queue was picked. Screens filter through `queueShown`, so a queue picked while a list was long and split cannot hide rows once it shrinks or settles into one queue. Stock by site counts its queues within the site picked, as before.
+
+The shown count and each screen’s empty-queue message stay; the count now sits in the shared row, so it hides with the row on a short or unsplit list. No new queue filter is added, no kernel filter rule changes, and none of the files the artifact session reserved is touched. No `metrics.ts` or README change; no new events.
+
+## ONDC practice preview clock checks (#2134)
+
+The sandbox ONDC quote and tracking previews refuse non-finite reference times, so they cannot accept a sample timestamp without a valid time to check it against.
+
+## The agents' quick looks give what a full look gives (#2128)
+
+The agents' gate asks a desk only about what changed since its last look, to save time. For three desks that quick answer
+could differ from a full look:
+
+- **Lead desk:** its reasons say how long ago something happened ("no news for 16 hours"). Calls it kept from the last look
+  went stale as time moved on, so it now looks afresh whenever time has moved.
+- **Customs readiness:** the quick path could list the drafts in another order. It also missed two changes that time alone
+  brings: the transport document becoming due, and the papers' due day arriving. It also read a leg's arrival differently
+  from the full check.
+- **Finance audit:** a recovery event names its case, not the invoice, so accepting a credit left the old "accept" proposal
+  standing. The case's invoices are now worked out again.
+
+The gate has a check for this, `quickCheck`: switched on, it compares every quick answer with a full look.
+`quickpathstest` runs two short seeded practice runs with it on. The Intake desk's posted items are now the same objects
+from one step to the next, so the gate no longer treats them as new at every step.
+
+Practice runs in which agents propose or act alone now give the same events as a run with every look a full one; they
+differ from earlier runs. Simulated.
+
+## Recorded times on practice statements (#2132)
+
+Simulated marketplace statements show when each included or excluded award and the approval were recorded, in UTC. The approved snapshot and estimated amounts stay unchanged.
+
+## First five screens move onto the shared queue filter (#2122)
+
+Batch 1 of the migration onto the shared `QueueFilter` from #2124/#2126, oldest filters first: Brand returns, Quality/CAPA, Spot loads, Lane tenders and Duty financing. Each screen keeps its own options and visible labels, gains distinct `Queue:` accessible names where its old select or button row had none, and passes each queue’s count (counted through its unchanged kernel filter) so the shared rule applies: the row shows only when the unfiltered list has more than 10 rows and some queue holds some but not all of them, otherwise every row shows whatever queue was picked. Screens filter through `queueShown`, so a queue picked while a list was long and split cannot hide rows once it shrinks or settles into one queue.
+
+The shown count and each screen’s empty-queue message stay; the count now sits in the shared row, so it hides with the row on a short or unsplit list. No new queue filter is added, no kernel filter rule changes, and none of the files the artifact session reserved is touched. No `metrics.ts` or README change; no new events.
+
+## Practice feed clock bounds (#2130)
+
+The sandbox practice feeds now reject dates that cannot supply valid weekday history, instead of searching indefinitely. Ordinary weekday examples retain their existing schedule.
+
+## Practice early-payment replay (#1879)
+
+The sandbox early-payment table and expiry list use simulated events known at the current view time. Later requests and decisions no longer appear in an earlier view.
+
+## Practice tracker upload dates (#2125)
+
+The sandbox tracker history says when a sample upload date is unavailable instead of trying to format a timestamp outside the supported date range. Reading times and counts are unchanged.
+
+## Queue filter hides when every queue but one is empty (#2122)
+
+Second condition on the shared `QueueFilter` from #2124, per the artifact session’s point 2 in #656: the row shows only when the unfiltered list has more than 10 rows and some queue holds some but not all of them. When every queue but one is empty, picking a queue cannot split the list, so the row never shows; an “all” queue holding every row does not count as that one queue, and neither does a queue that happens to hold every row. Each option now carries its queue’s count so the component can apply both conditions, and `queueShown` takes the counts too, so a queue picked while a list was split cannot hide rows once it settles into one queue.
+
+No screen moves in this slice and no new queue filter is added; existing filters move onto the component a few screens per pull request, passing their queue counts. A logic test pins both boundaries (10 hidden, 11 shown; 11 in one queue hidden, 11 split shown) and the rendered row. No `metrics.ts` or README change; no new events.
+
+## The Intake desk's posted items are read from where the log was last read (#1543)
+
+`settledStaging` read the whole log at every step of a practice year; it now reads a growing log from where it stopped.
+Same result, event by event (`companyrunhash`, 16 cases), and about 13 s less on a 365-day run with agents.
+
+## Shared queue-filter component, shown only over 10 rows (#2122)
+
+Slice 1 of the shared queue filter the artifact session asked for in #656: one `QueueFilter` component in `src/ui/QueueFilter.tsx` with the rule defined once — the filter row shows only when the unfiltered list has more than 10 rows, and at 10 or fewer every row shows whatever queue was picked, so a queue chosen while a list was long cannot hide rows once it shrinks. The component keeps the series' shape: options as value, visible label and distinct Queue: accessible name, an N of M shown count, and taller filter buttons on a phone. A logic test pins the boundary (10 hidden, 11 shown) and the rendered row.
+
+No screen moves in this slice and no new queue filter is added; existing filters move onto the component a few screens per pull request, each keeping its labels, Queue: names, shown count and empty-queue message, with its filter rule staying in its kernel module. No `metrics.ts` or README change; no new events.
+
+## Supply planning: filter the gaps table by queue (#2119)
+
+The Supply planning “Gaps” table now filters by queue — needs attention (a real gap still open after any chosen option), no option chosen, option chosen, only at the high end, or all gaps — with an N of M shown count, an empty-queue message, and taller filter buttons on a phone; the table already scrolls sideways there. Filter buttons carry distinct Queue: accessible names (Queue: supply gaps needing a look / with no option chosen / with an option chosen / only at the high end of the range / every supply gap) that do not substring-match Options, Choose, Withdraw, or other controls on the screen (the #1963 lesson). All gaps is the default, so the existing table stays as it was; the summary above and choosing options stay whatever queue is shown, and the 80-row cap counts within the queue shown.
+
+The rule is defined once in `kernel/supplyplan.ts` (`filterSupplyGaps`), using the same size and chosen-option facts each gap row states, so filter and rows never disagree; no option chosen, option chosen and only at the high end partition the list. No `metrics.ts` or README change; no new events; the plan, gaps, options and choosing are unchanged.
+
+## The free invoice check reads ordinary freight files, and a wrong column cannot make a claim (#1628)
+
+- A register with one row a bill and a column for each charge is read as it is: each charge becomes its own line, tax and total are kept apart, and advance, balance and TDS are left out. One Route column, several LRs on one bill, tax inside each line, and a tariff with a column for each container size are read too. The file's own sums decide which column is the total.
+- A column that cannot be what it was chosen for is refused, with the reason: trucks as the charge, a bill's total as the amount, one column for two fields.
+- "This doesn't look right yet" takes the place of every amount, on the page and in the Excel file, when the charges do not add up to the totals, most of a carrier's freight is twice the agreed rate or more, or half or less, no freight line finds a rate, or 15% or more of the money has no basis.
+- A rate file with freight only no longer makes other charges look wrong: they are listed as not checked, unless the person says the file lists every charge agreed.
+- Charges the audit has no code for (a seal fee, a notify fee) are held to the agreed price of the same name, and charges priced by container size to the price for that size.
+- With no vehicle or container on the bill, the only rate for that lane is used and the difference is asked about, not claimed. A rate in a unit the audit cannot work out, such as per tonne per km, is named as the reason.
+- **GST, in this check and in the app's own freight audit:** a rupee invoice is taken as right at 5% or 18% on everything, at 5% on freight and 18% on other charges, or with tax on the freight alone; at 12% only before 22 September 2025. Tax above 18% of everything is still a finding. Anything else is now a question, "The tax doesn't match any usual rate", and shows as "Needs evidence" in the audit. These are the usual rates, not a ruling. Made-up road invoices in the practice workspace now carry 18%.
+
+**Tried on test sets with answers other people wrote.** Three public sets of freight invoices, each made up by its author with planted errors and an answer key. All are US road freight in dollars, turned into the check's three sheets by a script outside the product. "Can check" means the kinds of error this check claims to find; the rest (fuel by the diesel price, weight breaks, waiting time and the like) were planted too and are not counted as found.
+
+| Set | Found before, of those it can check | Found after | Correct invoices wrongly accused, before and after |
+|---|---|---|---|
+| marwahzahra/freight-invoice-audit, rate per mile turned into a trip rate | 227 of 232 | 227 of 232 | 244 of 5,415, both |
+| The same, rate left per mile | 61 of 61 | 61 of 61 | 0 of 5,415, both |
+| chasebuilds/freight-audit | 28 of 46 | 46 of 46 | 0 of 1,994, both |
+| AashishTetali/freight-invoice-audit, small | 30 of 30 | 30 of 30 | 0 of 646, both |
+| AashishTetali/freight-invoice-audit, full | 526 of 526 | 526 of 526 | 0 of 12,786, both |
+
+The 244 are loads with an approved special price that the converted files leave out; each finding now asks whether one was agreed. The 5 missed have freight at the agreed minimum, and the overcharge is in fuel per mile. These figures describe made-up data, not any real carrier's invoices.
+
+## Planning desk: filter what it watches by queue (#2116)
+
+The Planning desk “What it watches” table now filters by queue — needs attention (a decision raised, or out of range but covered), decision raised, out of range, covered, not judged, in range, or all watched — with an N of M shown count, an empty-queue message, taller filter buttons on a phone and sideways table scroll there. Filter buttons carry distinct Queue: accessible names (Queue: watched items needing a look / with a decision raised / out of range but covered / not judged / in range / every watched item) that do not substring-match Look now, Take up the suggestion, Do something else, Turn it down, Add to the monthly cycle, Show an ordinary month, Show a jump in demand, or Add the jump to the sandbox (the #1963 lesson). All watched is the default, so the existing table stays as it was; the decisions above and the practice example stay whatever queue is shown.
+
+The rule is defined once in `kernel/planningdesk.ts` (`filterWatched`), using the same state each watched row states, so filter and rows never disagree; decision raised / out of range, covered / not judged / in range partition the list. No `metrics.ts` or README change; no new events; watching, deciding and the practice example are unchanged.
+
+## The limit all agents share is held by the database too (#1464, part 3)
+
+Two people's pages that write a step taken alone in the same instant, each fitting the limit and not together, no longer
+both go through on the standalone site: one is refused. The kernel stamps each live document with what it adds to what
+agents spent alone (`aloneInr`, worked out by `guardShared`), and a trigger adds those up per team, one write at a time
+(migration `20270101090000_shared_limit_check.sql`). The figure keeps its one definition in the kernel.
+
+## Teach a routine: filter the routines in use by queue (#2114)
+
+The taught routines in use on Teach a routine now filter by queue — needs attention (stopped, or set to act alone), stopped, acts alone, proposes, shadow or off, or all in use — with an N of M shown count, an empty-queue message, and taller filter buttons on a phone. Filter buttons carry distinct Queue: accessible names (Queue: in-use routines needing a look / that are stopped / set to act alone / that propose / in shadow or off / every routine in use) that do not substring-match Change, Take out of use, Start in shadow mode, or other controls on the screen (the #1963 lesson). All in use is the default, so the existing list stays as it was; changing and taking a routine out of use still cover the whole list whatever queue is shown.
+
+The rule is defined once in `kernel/agents/book.ts` (`filterTaughtRoutines`), using the same stopped and mode facts each routine badge states, so filter and badges never disagree; a stopped routine reads Stopped whatever its mode, so stopped / acts alone / proposes / shadow-or-off partition the list. No `metrics.ts` or README change; no new events; teaching, testing, modes, stops and retiring are unchanged.
+
+## Decision intelligence: filter the moves worth checking by queue (#2112)
+
+The moves in “What is worth checking?” now filter by queue — priority customs, priority discharge, express final leg, or all moves — with an N of M shown count, an empty-queue message, and taller filter buttons on a phone. Filter buttons carry distinct Queue: accessible names (Queue: customs-clearance moves to check / discharge moves to check / express-leg moves to check / every move worth checking) that do not substring-match other controls on the screen (the #1963 lesson). All moves is the default, so the existing list stays as it was.
+
+The rule is defined once in `kernel/decisioncheck.ts` (`filterCheckRows`), using the same lever kind each move row states, so filter and rows never disagree; the three kind queues partition the moves. No `metrics.ts` or README change; no new events; ranking, checking maths and the plan are unchanged.
+
+## My board: filter the pinned charts by queue (#2110)
+
+The pinned charts on My board (and a shared board) now filter by queue — built by rule from a question, saved workbench queries, written by Claude, or all pins — with an N of M shown count, an empty-queue message, and taller filter buttons on a phone. Filter buttons carry distinct Queue: accessible names (Queue: pinned charts built by rule / from saved queries / written in the sandbox / every pinned chart) that do not substring-match Build from the question, Ask Claude to write it, Pin to my board, Discard, Unpin or the move buttons on the same screen (the #1963 lesson). All pins is the default, so the existing board stays as it was; pin order, moving and unpinning still cover the whole board whatever queue is shown.
+
+The rule is defined once in `kernel/boards.ts` (`filterPins`), using the same source kind each pin card states, so filter and cards never disagree; the three kind queues partition the pins. No `metrics.ts` or README change; no new events; pinning, ordering, sharing and how each chart runs are unchanged.
+
+## Value delivered: filter the value lines by queue (#2108)
+
+The Value delivered lines now filter by queue — needs attention (an estimate resting on an assumption, or nothing delivered in the period), measured, estimated, measured with something delivered, or all lines — with an N of M shown count, an empty-queue message, and taller filter buttons on a phone. Filter buttons carry distinct Queue: accessible names (Queue: delivered-value lines needing a look / from records / from assumptions / from records with something delivered / every delivered-value line) that do not substring-match the Value delivered view button, the value line buttons, or other controls on the screen (the #1963 lesson). All lines is the default, so the existing screen stays as it was; the headline figures stay whole whatever queue is shown, and measured and estimated figures are still never added together.
+
+The rule is defined once in `kernel/value.ts` (`filterValueLines`), using the same basis and amount each line states, so filter and rows never disagree; measured and estimated partition the lines, as do needs attention and measured-with-something-delivered. No `metrics.ts` or README change; no new events; figures, assumptions and items unchanged.
+
+## Feed health: filter the feeds list by queue (#2106)
+
+The Feed health list now filters by queue — needs attention (an issue waiting for a person, not put to one side), put to one side, arriving as usual, other states, or all feeds — with an N of M shown count, an empty-queue message, and taller filter buttons on a phone. Filter buttons carry distinct Queue: accessible names (Queue: feeds waiting for a person / put to one side / arriving as usual / in another state / every feed) that do not substring-match Add practice feeds, Confirm the new match, or the row buttons on the screen (the #1963 lesson). All feeds is the default, so the existing list stays as it was; the header count always stays the whole list, and the simulated-only filter composes with the queue.
+
+The rule is defined once in `kernel/feedhealth.ts` (`filterFeedHealth`), using the same issue, aside and state facts each row states, with needs attention meaning the same as `feedsToCheck`, so filter, rows and header never disagree; the four queues partition the list. No `metrics.ts` or README change; no new events; judging, putting a problem to one side and confirming a match are unchanged — the filter changes only which feeds are shown.
+
+## Data sharing: filter the simulated lane indices by queue (#2104)
+
+The simulated lane rate and reliability indices table in Data sharing now filters by queue — needs attention (a figure missing: no rate, transit or on-time index for that lane week), no rate yet, no transit yet, no on-time yet, every figure present, or all lane weeks — with an N of M shown count, an empty-queue message, and taller filter buttons on a phone. Filter buttons carry distinct Queue: accessible names (Queue: simulated lane weeks with a figure missing / with no rate index / with no transit index / with no on-time index / with every figure present / every simulated lane week) that do not substring-match Download simulated CSV/JSON or other controls on the screen (the #1963 lesson). All lane weeks is the default, so the existing table stays as it was, and the simulated CSV/JSON downloads stay the whole table whatever queue is shown.
+
+The rule is defined once in `kernel/dataindices.ts` (`filterDataIndices`), using the same rate/transit/on-time figure presence each row states (a dash where a figure is missing), so filter and rows never disagree; needs attention and every-figure-present partition the list. No `metrics.ts` or README change; no new events; indices, thresholds, methodology and downloads unchanged — the filter changes only which lane weeks are shown.
+
+## Exceptions: filter the Tower lead brief by queue (#2102)
+
+The Tower lead card’s “Exceptions in this brief” list now filters by queue — needs attention (still open and high or critical), still open, settled (resolved or cleared), or all in the brief — with an N of M shown count, an empty-queue message, and taller filter buttons on a phone. Filter buttons carry distinct Queue: accessible names (Queue: brief exceptions needing a look / still open / settled / every exception in the brief) that do not substring-match Take all, Seen, or the exception rows themselves (the #1963 lesson). All in the brief is the default, so the existing list stays as it was, and taking the brief still covers every exception in it whatever queue is shown.
+
+The rule is defined once in `kernel/leadqueue.ts` (`filterBriefMembers`), using the same state and severity each row states, so filter and rows never disagree; still open and settled partition the list, and a settled exception never needs attention however severe it was. No `metrics.ts` or README change; no new events; the brief, its evidence and deciding unchanged — the filter changes only which exceptions are shown.
+
+## Home: filter waiting outside your menu by queue (#2100)
+
+The Home “Waiting in apps outside your menu” list now filters by queue — several waiting (more than one in that queue), one waiting, or all queues — with an N of M shown count, an empty-queue message, and taller filter buttons on a phone. Filter buttons carry distinct Queue: accessible names (Queue: outside-menu queues with several waiting / with one waiting / every outside-menu queue) that do not substring-match the waiting-queue buttons themselves (the #1963 lesson). All queues is the default, so the existing list stays as it was.
+
+The rule is defined once in `kernel/menuwaits.ts` (`filterHiddenWaits`), using the same count each line states, so filter and lines never disagree; several waiting and one waiting partition the list. No `metrics.ts` or README change; no new events; what counts as waiting and where each line opens unchanged — the filter changes only which queues are shown.
+
+## Prediction quality: filter the scorecard lines by queue (#2098)
+
+The Analytics → Prediction quality “What it said, and what happened” scorecard lines that said something in the period now filter by queue — needs attention (no rate yet, or a stated range whose held range sits below what it claims), with a rate, no rate yet, outcome not known, refused by a person, or all lines — with an N of M shown count, an empty-queue message, and taller filter buttons on a phone. Filter buttons carry distinct Queue: accessible names (Queue: scorecard lines needing a look / with a rate / with no rate yet / with outcomes not known / with refusals by a person / every scorecard line) that do not substring-match the scorecard row buttons or “What cannot be scored yet, and why” (the #1963 lesson). All lines is the default, so the existing scorecard stays as it was; the headline, the nothing-said list and the cannot-be-scored list stay whatever queue is shown.
+
+The rule is defined once in `kernel/predscore.ts` (`filterScoreRows`), using the same rate, claimed share, held range, outcome-not-known and refused facts each line states, so filter and rows never disagree; with a rate and no rate yet partition the lines, and a held range reaching its claim exactly does not need attention. No `metrics.ts` or README change; no new events; scoring, ranges and refusals unchanged — the filter changes only which scorecard lines are shown.
+
+## Why did it move: filter the driver table by queue (#2096)
+
+The Analytics → Why did it move driver table now filters its groups by queue — raised the figure, lowered it, no effect, new since the period before, gone since the period before, or all groups — with an N of M shown count, an empty-queue message, taller filter buttons on a phone, and the table scrolling sideways there. Filter buttons carry distinct Queue: accessible names (Queue: groups that raised the figure / that lowered the figure / with no effect on the figure / new since the period before / gone since the period before / every group in the split) that do not substring-match Show the split anyway, Show all / Show the top 8, or the figure, split and lane pickers (the #1963 lesson). All groups is the default, so the existing table stays as it was; the top-8 cap counts within the queue shown, and the All together total row always stays the whole figure whatever queue is shown.
+
+The rule is defined once in `kernel/explain.ts` (`filterDrivers`), using the same total effect and before/now presence each driver row states, so filter and rows never disagree; raised, lowered and no effect partition the groups, at the same threshold the row shows as no effect. No `metrics.ts` or README change; no new events; the explanation, waterfall and stage hours unchanged — the filter changes only which driver rows are shown.
+
+## Forecasts by slice: filter the slices by queue (#2094)
+
+The Analytics → Forecasts “Forecasts by slice” table now filters its slices by queue — needs attention (the range is off, past forecasts leaning one way, or too few past weeks to check the range), range off, leaning one way, too few to check, checked and steady, or all slices — with an N of M shown count, an empty-queue message, taller filter buttons on a phone, and the table scrolling sideways there. Filter buttons carry distinct Queue: accessible names (Queue: forecast slices needing a look / whose range is off / leaning one way / with too few past weeks to check / checked and steady / every forecast slice) that do not substring-match the Client, Lane or Carrier dimension buttons, Show all shipments, the Measure picker or the slice row buttons (the #1963 lesson). All slices is the default, so the existing table stays as it was; the headline forecast and the Python panel stay whatever queue is shown, and the 40-row cap counts within the queue shown.
+
+The rule is defined once in `kernel/mforecast.ts` (`filterForecastSlices`, with `rangeOff` now also driving the amber coverage text), using the same coverage and lean facts each slice row states, so filter and rows never disagree; needs attention and checked-and-steady partition the slices, exactly 65% or 95% of checked weeks inside the range is not off, and exactly 5 checked weeks is checked. No `metrics.ts` or README change; no new events; forecasts, ranges, coverage and leaning unchanged — the filter changes only which slice rows are shown.
+
+## Forecast and space weeks table: filter the weeks by queue (#2092)
+
+The Forecast and space “Weeks on the lane” table now filters its weeks by queue — needs attention (forecast above the space held, a minimum at risk or already short, suggested volume with no space held for it, or a carrier over the space held), forecast above space, minimum at risk, past weeks, coming weeks, or all weeks — with an N of M shown count, an empty-queue message, taller filter buttons on a phone, and the table already scrolling sideways there. Filter buttons carry distinct Queue: accessible names (Queue: lane weeks needing a look / forecast beyond what is held / whose minimum is at risk or short / already finished / from this week on / every week shown for this lane) that do not substring-match the lane queues, Agree this split, Record the allocation or Add practice allocations (the #1963 lesson). All weeks is the default, so the existing table stays as it was; the summary and allocations below stay the whole lane whatever queue is shown.
+
+The rule is defined once in `kernel/allocation.ts` (`filterLaneWeeks`), using the same spaceShort, minAtRisk, unallocated and per-carrier short/over facts each week row states, so filter and rows never disagree; past and coming weeks partition the list, and exactly the space held needs no attention. No `metrics.ts` or README change; no new events; forecast, allocations, minimums, penalties and suggested splits unchanged — the filter changes only which week rows are shown.
+
+## Risk cascade table: filter the nodes by queue (#2090)
+
+The Risk cascade table now filters its nodes by queue for the day shown — needs attention (run out, or cover not recorded), run out, cover not recorded, drawing on cover, lost/recovering/back to normal, or all nodes — with an N of M shown count, an empty-queue message, taller filter buttons on a phone, and sideways table scroll there. Filter buttons carry distinct Queue: accessible names (Queue: cascade nodes needing a look / that have run out / with cover not recorded / drawing on cover / lost, recovering or back to normal / every cascade node) that do not substring-match Play/Pause, the day stops, or other controls on the screen (the #1963 lesson). All nodes is the default, so the existing table stays as it was; the picture, summary and run-out list stay the whole cascade whatever queue is shown.
+
+The rule is defined once in `kernel/cascade.ts` (`filterCascadeNodes`), using the same `statusAt` state each row states for the day shown, so filter and rows never disagree; run out, cover not recorded, drawing on cover and lost/recovering/back to normal partition the nodes. No `metrics.ts` or README change; no new events; the cascade arithmetic is unchanged — the filter changes only which table rows are shown.
+
+## Finance desk: filter the steps waiting by queue (#2088)
+
+The Finance desk steps waiting for a person now filter to needs attention (needs your judgement, or a credit is in hand to record, answer or match), needs judgement, credit coming back, asking the carrier, approve to pay, or all steps, with an N of M shown count, an empty-queue message, and taller filter buttons on a phone. Filter buttons carry distinct Queue: accessible names (Queue: finance steps needing a look / needing judgement / following a credit back / asking or chasing the carrier / approving an invoice to pay / every finance step waiting) that do not substring-match Check the invoices now, Let it propose, the step buttons, or Turn down (the #1963 lesson). All steps is the default, so the existing list and decision panel stay as they were whatever queue is shown.
+
+The rule is defined once in `kernel/financeaudit.ts` (`filterFinanceSteps`), using the same step each waiting row states, so filter and rows never disagree; needs judgement, credit coming back, asking the carrier and approve to pay partition the steps. No `metrics.ts` or README change; no new events; proposing, approving, turning down and acting-alone rules are unchanged — the filter changes only which steps are shown.
+
+## Spend categories: filter the categories table by queue (#2086)
+
+The Categories table in Spend and category management now filters to needs attention (leakage, or supply risk 0.5 or more), strategic, bottleneck, leverage, routine, or all categories, with an N of M shown count, an empty-queue message, taller filter buttons on a phone, and the table scrolling sideways there. Filter buttons carry distinct Queue: accessible names (Queue: categories needing a look / strategic categories / bottleneck categories / leverage categories / routine categories / every category) that do not substring-match Set risk, Close, Save risk, Back to derived, or the sourcing-calendar queues on the same screen (the #1963 lesson). All categories is the default, so the existing table, Kraljic matrix and spend-by-client stay as they were whatever queue is shown.
+
+The rule is defined once in `kernel/category.ts` (`filterCategoryRows`), using the same quadrant, leakage and supply-risk facts each category row states, so filter and rows never disagree; the four quadrants partition the categories. No `metrics.ts` or README change; no new events; category spend, risk, overrides and strategies are unchanged — the filter changes only which categories are shown.
+
+## Contract reader: filter the terms read by queue (#2084)
+
+The terms read from a carrier contract now filter to money (base rate or charge), free time (demurrage, detention or storage), who, where and when (carrier, lane, port or validity), or all terms, with an N of M shown count, an empty-queue message, taller filter buttons on a phone, and the table scrolling sideways there. Filter buttons carry distinct Queue: accessible names that do not substring-match Close, Choose a PDF or text file, Use the sample contract, Read with Claude, Read with rules only, or the Use checkboxes (the #1963 lesson). All terms is the default, so the existing list stays as it was.
+
+The rule is defined once in `kernel/contract.ts` (`filterTerms`), using the same kind each term row states, so filter and rows never disagree; the three queues partition the terms. No `metrics.ts` or README change; no new events; reading, switching terms off and publishing are unchanged — publishing still covers every term not switched off, whatever queue is shown.
+
+## EU carbon: filter the billed lines by queue (#2082)
+
+The EU carbon billed lines now filter to needs attention (outside the contract or ask the carrier), outside the contract, ask the carrier, leg outside the EU, nothing to claim here, or all lines, with an N of M shown count, an empty-queue message, and taller filter buttons on a phone. Filter buttons carry distinct Queue: accessible names that do not substring-match Add a practice case, Open a recovery case, Draft the question, Save the price, or other controls on the screen (the #1963 lesson). All lines is the default, so the existing list and detail stay as they were, and the header counts and totals always stay the whole list whatever queue is shown.
+
+The rule is defined once in `kernel/eucarbon.ts` (`filterCarbonLines`), using the same verdict and outside-EU facts each line states; needs attention and nothing-to-claim-here partition the lines. No `metrics.ts` or README change; no new events; checking, estimates, recovery cases and questions are unchanged — the filter changes only which lines are shown.
+
+## EU freight data set: filter the eFTI element list by queue (#2080)
+
+The EU freight data set elements for the chosen leg now filter to needs attention (missing), missing with a reason said, present, or all elements, with an N of M shown count, an empty-queue message, and taller filter buttons on a phone. Filter buttons carry distinct Queue: accessible names that do not substring-match Save the preparation file, the leg picker, or other controls on the screen (the #1963 lesson). All elements is the default, so the missing list and What is present stay as they were, and the present count and the preparation file always stay the whole data set whatever queue is shown.
+
+The rule is defined once in `kernel/etrade.ts` (`filterEftiRows`), using the same value and note each element row states; needs attention and present partition the elements, and a missing element with a reason said is always in needs attention. No `metrics.ts` or README change; no new events; the data set, its sources and the preparation file are unchanged — the filter changes only which elements are shown.
+
+## Parcels: filter the invoice audit line list by queue (#2078)
+
+Each parcel invoice’s audit lines now filter to needs attention (not as the sheet), billed above the sheet, no parcel of ours, sheet version not on record, as the sheet, or all lines, with an N of M shown count, an empty-queue message, taller filter buttons on a phone and sideways table scroll there. Filter buttons carry distinct Queue: accessible names that do not substring-match other controls on the screen (the #1963 lesson). All lines is the default, so existing flows keep their rows, and the invoice summary above the filter always stays the whole invoice.
+
+The rule is defined once in `kernel/parcel.ts` (`filterParcelAuditLines`), using the same flag and over amount each line states, with billed above the sheet over the same tolerance the audit itself uses; needs attention and as-the-sheet partition the lines. No `metrics.ts` or README change; no new events; importing, auditing and recovery findings unchanged — the filter changes only which lines are shown.
+
+## Carrier scorecards: filter carriers by queue (#2076)
+
+The Carrier scorecards list now filters to needs attention (no score, or a score resting on fewer than all five parts), no score, some parts, all five parts, scored, or all carriers, with an N of M shown count, an empty-queue message, taller filter buttons on a phone and sideways table scroll there. Filter buttons carry distinct Queue: accessible names that do not substring-match other controls on the screen (the #1963 lesson). All carriers is the default, and weights, scores, suggested splits and the review panel stay whatever queue is shown.
+
+The rule is defined once in `kernel/carrierscore.ts` (`filterCarrierScores`), using the same score and rests-on facts each row states, so filter and rows never disagree; needs attention and all-five-parts partition the list, and scored is some-parts plus all-five. No `metrics.ts` or README change; no new events; scoring, weights and suggested splits unchanged.
+
+## Customs tariff: filter the schedules imported list by queue (#2074)
+
+The Schedules imported list on Customs tariff now filters to needs attention (sample rates or parts still missing), in use, sample, parts missing, older, or all schedules, with an N of M shown count, an empty-queue message, taller filter buttons on a phone and sideways table scroll there. Filter buttons carry distinct Queue: accessible names that do not substring-match other controls on the screen (the #1963 lesson). All schedules is the default, and the schedule in use stays whatever queue is shown.
+
+The rule is defined once in `kernel/tariff.ts` (`filterSchedules`), using the same sample, parts-in and in-use facts each row states; in use, parts missing and older partition the list, and a sample schedule can also be in use. No `metrics.ts` or README change; no new events; importing, lookup, exemptions and duty are unchanged.
+
+## Long horizon: filter the plan-by-quarter list by queue (#2072)
+
+The Plan by quarter table on Long horizon now filters to needs attention (not enough everywhere), short somewhere, at risk somewhere, not judged somewhere, enough everywhere, or all quarters, with an N of M shown count, an empty-queue message, taller filter buttons on a phone and the table already scrolling sideways there. Filter buttons carry distinct Queue: accessible names that do not substring-match other controls on the screen (the #1963 lesson). All quarters is the default, and the downloaded plan stays whole whatever queue is shown.
+
+The rule is defined once in `kernel/longplan.ts` (`filterPlanQuarters`), using the same per-resource status each row states, a missing status counting as not judged as its cell shows; needs attention and enough everywhere partition the list, and a quarter can be short, at risk and not judged at once on different resources. No `metrics.ts` or README change; no new events; plan figures, gaps, scenarios and sign-off are unchanged.
+
+## What explains it: filter the ranked factors list by queue (#2070)
+
+The Factors ranked list on What explains it now filters to needs attention (no clear effect), clear effect, not clear, cannot be told apart, no comparison, or all factors, with an N of M shown count, an empty-queue message, taller filter buttons on a phone and sideways table scroll there. Filter buttons carry distinct Queue: accessible names that do not substring-match the outcome picker, Write with Claude, or the factor row buttons (the #1963 lesson). All factors is the default.
+
+The rule is defined once in `kernel/factors.ts` (`filterRankedFactors`), using the same apartFrom and strongest facts each row states, in the row’s own order, so filter and rows never disagree; clear, not clear, cannot be told apart and no comparison partition the list. No `metrics.ts` or README change; no new events; the fit, shares, effects and ranges are unchanged.
+
+## Tax by country: filter the rates-on-record list by queue (#2068)
+
+The Tax by country Rates on record list now filters to needs attention (sample rates, not current law), VAT rates, US sales-tax rates, recorded rates, or all rates, with an N of M shown count, an empty-queue message, taller filter buttons on a phone and sideways table scroll there. The filter buttons carry distinct Queue: accessible names that do not substring-match Add practice markets, Add entity, Record rate, Remove or other controls on the screen (the #1963 lesson). The rule is defined once in `kernel/taxmarkets.ts` (`filterTaxRates`), using the same sample and country facts each row states, so filter and rows never disagree; sample and recorded partition the list, as do VAT and US sales tax, and a rate can be both sample and US sales tax. All rates is the default. No metrics or README change; no new events; rates, sources, entities and billing unchanged.
+
+## Master data items: filter the item list by queue (#2066)
+
+The Master data Items list now filters to needs attention (no package size on file, so the planner packs it on a guess, or no gross weight), no size, no weight, handling marked, size and weight on file, or all items, with an N of M shown count, an empty-queue message, taller filter buttons on a phone and sideways table scroll there. The filter buttons carry distinct Queue: accessible names that do not substring-match Import items from Excel, Add item, Edit, Remove or other controls on the screen (the #1963 lesson). The rule is defined once in `kernel/product.ts` (`filterProducts`), using the same size, weight and handling facts each row states, so filter and rows never disagree; needs attention and size-and-weight-on-file partition the list, and an item can be both no size and no weight. All items is the default, and the Find an item search counts within the queue shown. No metrics or README change; no new events; items, guesses, import and editing unchanged.
+
+## Stock moves weighed by cost: filter the items at risk by queue (#2064)
+
+The weighed-by-cost comparison on Stock by site now filters its items at risk to needs attention (a move is suggested or an option could not be costed), move suggested, an option not costed, doing nothing cheapest, or all items at risk, with an N of M shown count, an empty-queue message, taller filter buttons on a phone and sideways table scroll there. The filter buttons carry distinct Queue: accessible names that do not substring-match Stock by site, Use sample stock records, Save costs or other controls on the screen (the #1963 lesson). The rule is defined once in `kernel/transfercost.ts` (`filterItemPlans`), using the same action and not-costed facts each item states, so filter and rows never disagree; move suggested and doing nothing cheapest partition the list, and an item can be both move suggested and not costed. All items at risk is the default, and the summary count above the filter always stays the whole list. No metrics or README change; no new events; weighing, costs, suggestions and approval rules unchanged, and nothing is moved or ordered from the filter.
+
+## My work: filter the open-with-me list by queue (#2062)
+
+The open-with-me exception list on My work now filters to needs attention (past its clock or due within 2 hours), past the clock, due within 2 hours, not yet acknowledged, due later, or all open with me, with an N of M shown count and an empty-queue message; the filter row wraps on a phone with taller buttons there, the table scrolls sideways there, and the filter buttons carry distinct Queue: accessible names that do not substring-match Team workload, Playbook drafts, How you decide, Learned from my work, Hand over my shift, Acknowledge, Work it or Show all. The rule is defined once in `kernel/work.ts` (`filterMyWork`), using the same clock (`dueAt`) and the same past-the-clock / due-within-2-hours boundaries the My work header counts use — the header now counts through the same queues — so filter and header never disagree; past the clock, due within 2 hours and due later partition the list, and exactly now is due within 2 hours, not past. The filter changes only which exceptions are shown, all open with me is the default, and Show all counts within the queue shown. No metrics or README change; no new events; assignment, acknowledging and the team queue are unchanged.
+
+## Agents: filter the waiting-for-a-person list by queue (#2060)
+
+The waiting-for-a-person proposal list on Agents' everyday work now filters to needs attention (spends money, cost not known, or contacts someone), spends money, contacts someone, spends nothing and contacts nobody, or all waiting, with an N of M shown count and an empty-queue message; the filter row wraps on a phone with taller buttons there, and the filter buttons carry distinct Queue: accessible names that do not substring-match Look now, Stop all agents, Approve, I did something else, Refuse or Show all. The rule is defined once in `kernel/agents/book.ts` (`filterWaitingProposals`), using the same money and contacts facts each proposal card states, so filter and cards never disagree; needs attention and spends-nothing-contacts-nobody partition the list, and a proposal whose cost is not known needs attention. The filter changes only which proposals are shown, all waiting is the default, and Show all counts within the queue shown. No metrics or README change; no new events; proposing, approving, refusing and acting-alone rules are unchanged.
+
+## Carrier desk: filter the bookings-to-decide list by queue (#2058)
+
+The Carrier desk's bookings-to-decide list now filters to needs attention (planned after the required date, or a leg with no carrier option), planned late, no carrier on a leg, ready and on time, or all waiting, with an N of M shown count and an empty-queue message; the filter row wraps on a phone with taller buttons there, and the filter buttons carry distinct Queue: accessible names that do not substring-match Look for carriers, Approve and book, Refuse or Ask Claude. The rule is defined once in `kernel/bookingagent.ts` (`filterWaitingBookings`), using the same planned/required dates and per-leg options each proposal card states, so filter and cards never disagree; needs attention and ready-and-on-time partition the list, and exactly on the required date is not late. The filter changes only which bookings are shown, and all waiting is the default. No metrics or README change; no new events; proposing, approving, refusing and booking-alone rules are unchanged, and bookings stay simulated in the sandbox.
+
+## Marketplace: filter your lane requests by queue (#2056)
+
+The Marketplace “Your lane requests” list now filters to needs attention (still open, not practice-awarded, and no live quote yet), open, with live quotes, finished (closed or practice-awarded), or all requests, with an N of M shown count and an empty-queue message; the filter row wraps on a phone with taller buttons there, and the filter buttons carry distinct Queue: accessible names that do not substring-match Post a lane request, Add practice quotes or Close the request. The rule is defined once in `kernel/marketplace.ts` (`filterMarketRequests`), using the same closed/awarded state each request card states and the live-provider count from the same `compare` the card uses, so filter and cards never disagree; open and finished partition the list. The filter changes only which requests are shown, and all requests is the default. No metrics or README change; no new events; posting, quoting, closing and practice award rules are unchanged.
+
+## Compare providers: filter the lane list by queue (#2054)
+
+The Compare providers lane list now filters to needs attention (too few ranked providers to rank the lane, or a provider too thin to rank), too few to rank, has a thin provider, ranked, or all lanes, with an N of M shown count and an empty-queue message; the filter row wraps on a phone with taller buttons there, each lane table scrolls sideways there instead of squeezing, and the filter buttons carry distinct Queue: accessible names that do not substring-match the show-lanes control. The rule is defined once in `kernel/providercompare.ts` (`filterLanes`), using the same ranked count against `MIN_PEERS` and thin facts each lane caption and row state, so filter and rows never disagree; too few to rank and ranked partition the lanes, and a ranked lane with a thin provider still needs attention. The filter changes only which lanes are shown, all lanes is the default, and the busiest-lanes cap now counts within the queue shown. No metrics or README change; no new events; measures, ranking and reported figures are unchanged, and reported figures are still never mixed into the measured ones.
+
+## Fields read: filter the read-fields list by queue (#2052)
+
+The fields read from a document now filter to needs attention (the reader is unsure, or Claude's check disagrees), unsure, Claude disagrees, sure, or all fields, with an N of M shown count and an empty-queue message; the filter row wraps on a phone with taller buttons there, the table already scrolls sideways there, and the filter buttons carry distinct Queue: accessible names that do not substring-match the confirm, check, discard or value controls. The rule is defined once in `kernel/docread.ts` (`filterReadFields`), using the same confidence against `SURE` and check verdict each row states, so filter and rows never disagree; needs attention and sure partition the fields, and a field can be both unsure and disagreed with. The filter changes only which fields are shown, and all fields is the default. No metrics or README change; no new events; reading, editing, checking and confirming are unchanged.
+
+## Customs papers: filter the import list by queue (#2050)
+
+The imports in Audit → Customs papers now filter to needs attention, no papers yet, asked and waiting, ready, or all imports, with an N of M shown count and an empty-queue message; the filter row wraps on a phone with taller buttons there, and the filter buttons carry distinct Queue: accessible names that do not substring-match the Customs desk or row controls. The rule is defined once in `kernel/customsready.ts` (`filterReadyRows`), using the same ready, gap-kind and waiting facts each row states, so filter and rows never disagree; needs attention and ready partition the imports, and an optional gap alone never makes an import need attention. The filter changes only which imports are shown. No metrics or README change; no new events; readiness, gaps, drafts and asking are unchanged.
+
+## Own index: filter the lane-week list by queue (#2048)
+
+The lane weeks in Analytics → Own market index now filter to needs attention (no usable series that week), too few prices, usable, or all lane weeks, with an N of M shown count and an empty-queue message; the filter row wraps on a phone with taller buttons there, the table scrolls sideways there, and the filter buttons carry distinct Queue: accessible names that do not substring-match the series or week controls. The rule is defined once in `kernel/ownindex.ts` (`filterIndexRows`), using the same thin fact each cell states over the series currently shown, so filter and rows never disagree; needs attention and usable partition the lane weeks, and a week can be both too few prices and usable. The filter changes only which lane weeks are shown. No metrics or README change; no new events; series, weeks, thin thresholds and the rate-card comparison are unchanged.
+
+## Before paying: filter the invoice list by queue (#2046)
+
+The waiting invoices in Freight audit → Before paying now filter to needs attention, past due, due within a week, due later, no due date, or all invoices, with an N of M shown count and an empty-queue message; the filter row wraps on a phone with taller buttons there, and the filter buttons carry distinct Queue: accessible names that do not substring-match other controls on the screen. The rule is defined once in `kernel/beforepaying.ts` (`filterPayRows`), using the same outcome and due day each row states, so filter and rows never disagree; past due, due within a week, due later and no due date partition the waiting rows, and a decided invoice is in no queue but all. The filter changes only which rows are shown: checking and approving still cover every invoice they covered before. No metrics or README change; no new events; disputing and copies are unchanged.
+
+## News to check: filter the leads list by queue (#2044)
+
+The waiting leads in Radar → News to check now filter to several sources, one source, with a free-model note, or all leads, with an N of M shown count and an empty-queue message; the filter row wraps on a phone with taller buttons there, and the filter buttons carry distinct Queue: accessible names that do not substring-match other controls in the section. The rule is defined once in `kernel/worldnews.ts` (`filterLeads`), using the same source count and free-model note each lead row states, so filter and rows never disagree; several-sources and one-source partition the leads. No metrics or README change; no new events; grouping, confirming and dismissing are unchanged.
+
+## Exporter pack: filter the document differences list by queue (#2042)
+
+The document differences in the Exporter document pack now filter to quantity (pieces / gross weight), value and terms, parties (shipper / consignee), HS codes, or all differences, with an N of M shown count and an empty-queue message; the filter row wraps on a phone with taller buttons there, and the filter buttons carry distinct Queue: accessible names that do not substring-match other controls in the section. The rule is defined once in `kernel/exporter.ts` (`filterDifferences`), using the same field each difference row states, so filter and rows never disagree; the four queues partition the differences. No metrics or README change; no new events; comparison, classification suggestions and the duty estimate are unchanged.
+
+## Executive pulse: filter the measures list by queue (#2040)
+
+The measures in the Executive home Pulse now filter to needs attention (a real change for the worse), improved (a real change for the better), no better or worse, or all measures, with an N of M shown count and an empty-queue message; the filter row wraps on a phone with taller buttons there, and the filter buttons carry distinct Queue: accessible names that do not substring-match other controls in the section. The process-health radial stays as it is, whatever queue is shown. The rule is defined once in `kernel/execpulse.ts` (`filterPulseRows`), using the same change mark each measure row states, so filter and rows never disagree; needs attention, improved and no better or worse partition the measures. No metrics or README change; no new events; figures, ranges, marks and the radial are unchanged.
+
+## Weekly digests: filter the digest lines by queue (#2038)
+
+The lines in Weekly digests now filter to needs attention (warning lines), good news, other lines, or all lines, across every section, with an N of M shown count and an empty-queue message; the filter row wraps on a phone with taller buttons there, and the filter buttons carry distinct Queue: accessible names that do not substring-match the role buttons, the open links or Word it with Claude. The As a message text always stays the whole digest, whatever queue is shown. The rule is defined once in `kernel/digest.ts` (`filterDigestItems`), using the same tone each line states, so filter and lines never disagree; warning, good-news and other lines partition the digest. No metrics or README change; no new events; digest contents, roles and wording rules are unchanged.
+
+## Warehouse bill: filter the bill line list by queue (#2036)
+
+The warehouse customer bill line list, the same table in Warehouse and in the customer's portal, now filters to storage, handling (receiving and putaway, picking and dispatch), tasks, the minimum top-up, or all lines, with an N of M shown count and an empty-queue message; the filter row wraps on a phone with taller buttons there, the table scrolls sideways there, and the filter buttons carry distinct Queue: accessible names that do not substring-match other controls on either screen. The bill total always stays the whole bill, whatever queue is shown. The rule is defined once in `kernel/wms.ts` (`filterBillLines`), using the same kind each line states, so filter and rows never disagree; the four kind queues partition the lines. No metrics or README change; no new events; billing, rates, the minimum and approval are unchanged.
+
+## Data sources: filter the inputs list by queue (#2034)
+
+The inputs list in Sim & data → Data sources now filters to inputs needing attention (no live feed yet: simulated today or entered by hand), simulated, manual, connected, AI, or all inputs, with an N of M shown count and an empty-queue message; the filter row wraps on a phone with taller buttons there, and the filter buttons carry distinct Queue: accessible names that do not substring-match other controls on the screen. The rule is defined once in `kernel/sourcemap.ts` (`filterSources`), using the same kind each row states, so filter and rows never disagree; the four kind queues partition the list. No metrics or README change; no new events; the source map text and seams are unchanged.
+
+## Portal warehouse: filter the goods-coming-in notices by queue (#2032)
+
+The goods-coming-in notices list in the client portal warehouse view now filters to notices needing attention (a difference between expected and received pallets), expected, being put away, stored, or all notices, with an N of M shown count and an empty-queue message; the filter row wraps on a phone with taller buttons there, and the filter buttons carry distinct Queue: accessible names that do not substring-match Send the notice, Send the request or Add an item. The rule is defined once in `kernel/wms.ts` (`filterNotices`), using the same status and differences facts each row states, so filter and rows never disagree; the three status queues partition the list. No metrics or README change; no new events; notices, receiving, putaway and the client-safe copy are unchanged, and nothing internal is shown.
+
+## Market figures: filter the series list by queue (#2030)
+
+The Market figures, by source and lane list in Freight spend now filters to series needing attention (out of date), out-of-date series, practice figures, trend indexes, up-to-date series, or all series, with an N of M shown count and an empty-queue message; the filter row wraps on a phone with taller buttons there, and the filter buttons carry distinct Queue: accessible names that do not substring-match Enter a market figure, Import from Excel or CSV, Bring in pooled benchmarks, Change, Save, Defaults or Cancel. The rule is defined once in `kernel/market.ts` (`filterMarketSeries`), using the same stale, practice and unit facts each series card states, so filter and cards never disagree; out-of-date and up-to-date partition the list. No metrics or README change; no new events; market figure, staleness and above-market rules are unchanged.
+
+## Freight spend: filter the breakdown list by queue (#2028)
+
+The breakdown list in Freight spend (by carrier, lane, mode or charge type) now filters to groups needing attention (leakage or not matched to a shipment), groups with leakage, the not-matched group, groups with no leakage, or all groups, with an N of M shown count and an empty-queue message; the filter row wraps on a phone with taller buttons there, the table scrolls sideways there instead of squeezing, and the filter buttons carry distinct Queue: accessible names that do not substring-match the Carrier, Lane, Mode or Charge type dimension buttons. The rule is defined once in `kernel/spend.ts` (`filterSpendGroups`), using the same leakage figure and not-matched key each row states, so filter and rows never disagree; with-leakage and no-leakage partition the list. No metrics or README change; no new events; spend, leakage and benchmark rules are unchanged, and leakage stays part of spend, never added to it.
+
+## Cost to serve: filter the by-group list by queue (#2026)
+
+The by-group list in Cost to serve (by client, lane, mode or carrier) now filters to groups needing attention (shipments at a loss or below the target margin), groups with shipments at a loss, groups below target, groups at or above target, or all groups, with an N of M shown count and an empty-queue message; the filter row wraps on a phone with taller buttons there, the table scrolls sideways there instead of squeezing, and the filter buttons carry distinct Queue: accessible names that do not substring-match the By client/lane/mode/carrier group buttons or Set times and rates. The rule is defined once in `kernel/costserve.ts` (`filterServeGroups`), using the same losing-shipments count and reprice-to-target fact each row states, so filter and rows never disagree; below target and at or above target partition the list. No metrics or README change; no new events; contribution, margin, target and estimate rules are unchanged, and measured and estimated figures stay apart.
+
+## Should-cost tolls: filter the toll list by queue (#2024)
+
+The toll list in Freight audit → Should-cost → Tolls now filters to tolls checked before the latest 1 April fee revision (may be out of date), tolls checked since the revision, tolls with plazas not recorded, or all tolls, with an N of M shown count and an empty-queue message; the filter row wraps on a phone with taller buttons there, the table scrolls sideways there instead of squeezing, and the filter buttons carry distinct Queue: accessible names that do not substring-match Save the toll or Import tolls from a sheet. The rule is defined once in `kernel/shouldcost.ts` (`filterTolls`), using the same `aprilBefore` revision meaning the estimate already flags and the plazas fact each row states, so filter and rows never disagree; stale and checked-since partition the list. No metrics or README change; no new events; toll entry, import and estimate rules are unchanged.
+
+## Network design: filter the flow list by queue (#2022)
+
+The chosen layout’s route-of-each-flow list in Twin → Network design now filters to flows on a new route, flows keeping today’s route, flows whose chosen route has a leg planned from distance, or all flows, with an N of M shown count and an empty-queue message; the filter row wraps on a phone with taller buttons there, and the filter buttons carry distinct Queue: accessible names that do not substring-match Today, the Option buttons, or Prove the cheapest layout. The rule is defined once in `kernel/netdesign.ts` (`filterFlows`), using the same chosen-route, current-route and planned-leg facts each row states and the same moved meaning as the layout’s moved count, so filter and rows never disagree. No metrics or README change; no new events; layout search, solver, costs and routes are unchanged.
+
+## Bill of lading record: filter the fields list by queue (#2020)
+
+The bill of lading fields list, on the draft and the issued bill alike, now filters to fields still missing, fields held, or all fields, with an N of M shown count and an empty-queue message; the filter row wraps on a phone with taller buttons there, and the filter buttons carry distinct Queue: accessible names that do not substring-match Attach practice papers, Record the issue, Record a transfer, Record the surrender, Return to paper or Save the preparation file. The rule is defined once in `kernel/etrade.ts` (`filterBillFields`), using the same value fact each row states (null is missing), so filter and rows never disagree and the summary count counts through it. No metrics or README change; no new events; drafting, issuing, transfer and surrender are unchanged, and the record stays practice only.
+
+## Dispute pack: filter the evidence list by queue (#2018)
+
+The dispute pack evidence list in freight audit now filters to lines with evidence not held, complete lines, lines with proof of delivery, lines with a contract passage, or all lines, with an N of M shown count and an empty-queue message; the filter row wraps on a phone with taller buttons there, and the filter buttons carry distinct Queue: accessible names that do not substring-match Print or save as PDF, Download the letter, or Download the evidence list. The rule is defined once in `kernel/dispute.ts` (`filterPackLines`), using the same missing, proof-of-delivery and passage facts each line states, so filter and rows never disagree. No metrics or README change; no new events; pack contents, letter and export are unchanged, and the printed pack still shows every line.
+
+## City no-entry hours: filter the window list by queue (#2016)
+
+The City no-entry hours list in Trip planning now filters to heavy trucks, medium trucks, light trucks, sample windows, or all windows, with an N of M shown count and an empty-queue message; the filter row wraps on a phone with taller buttons there, the table scrolls sideways there instead of squeezing, and the filter buttons carry distinct Queue: accessible names that do not substring-match Remove, Add no-entry hours, Add sample no-entry hours, Save speeds and rests or the Applies to truck-size checkboxes. The rule is defined once in `kernel/roadtime.ts` (`filterWindows`), using the same vehicles and sample facts each row states, so filter and rows never disagree. No metrics or README change; no new events; adding, removing and applying no-entry windows are unchanged, and sample windows stay sandbox-only.
+
+## My latest alerts: filter the alert list by queue (#2014)
+
+The My latest alerts list in Alert settings now filters to failed, held (not sent), waiting for quiet hours, sent, or all alerts, with an N of M shown count and an empty-queue message; the filter row wraps on a phone with taller buttons there, and the filter buttons carry distinct Queue: accessible names that do not substring-match Save my alerts, Add or Replace channel, or Remove. The rule is defined once in `kernel/alertsettings.ts` (`filterMyAlerts`), using the same status each alert row states, so filter and rows never disagree. No metrics or README change; no new events; alert settings, channels and recording are unchanged.
+
+## Branch decisions: filter the decided-in-the-branch list by queue (#2012)
+
+The What was decided in the branch list in Compare and bring back now filters to can come back (a person’s own decision that still fits today), cannot come back, simulated (stays in the branch), or all decisions, with an N of M shown count and an empty-queue message; the filter row wraps on a phone with taller buttons there, and the filter buttons carry distinct Queue: accessible names that do not substring-match Close, Play 200 futures or Bring back the chosen decisions. The rule is defined once in `kernel/branchmerge.ts` (`filterDecisions`), using the same simulated fact and stillFits verdict each row states, so filter and rows never disagree. No metrics or README change; no new events; comparing, picking and bringing decisions back as proposals are unchanged, and a simulated decision still can never be picked.
+
+## Lane SLA overrides: filter the override list by queue (#2010)
+
+The Lane overrides list in SLA thresholds now filters to sets customs time, sets ETA drift, sets milestone grace, sets every value, or all overrides, with an N of M shown count and an empty-queue message; the filter row wraps on a phone with taller buttons there, the table already scrolls sideways there, and the filter buttons carry distinct Queue: accessible names that do not substring-match Remove or Save lane values. The rule is defined once in `kernel/sla.ts` (`filterLaneOverrides`), using the same override values each row states, so filter and rows never disagree. No metrics or README change; no new events; thresholds, lane values, saving and removing are unchanged.
+
+## Team notes: filter the notes list by queue (#2008)
+
+The Team notes list on a shipment, exception or claim now filters to needs attention (mentions me, not seen yet), mentions someone, edited, or all notes, with an N of M shown count and an empty-queue message; the filter row wraps on a phone with taller buttons there, and the filter buttons carry distinct Queue: accessible names that do not substring-match Add a note, Edit or Mark as seen. The rule is defined once in `kernel/notes.ts` (`filterNotes`), using the same mentions, opened-by and edited facts each note states, so filter and rows never disagree. No metrics or README change; no new events; adding, editing, mentions and marking seen are unchanged, and notes stay internal, never shown to clients.
+
+## Team workload: filter the by-person list by queue (#2006)
+
+The Team workload by-person list now filters to needs attention (past the clock), has open work, clear, or all people, with an N of M shown count and an empty-queue message; the filter row wraps on a phone with taller buttons there, the table already scrolls sideways there, and the filter buttons carry distinct Queue: accessible names. The rule is defined once in `kernel/workload.ts` (`filterPeople`), using the same open and past-the-clock counts each row states, so filter and rows never disagree. No metrics or README change; no new events; shift grouping, pace, rebalance suggestions and assigning are unchanged.
+
+## Cost of lateness: filter the client and site lists by queue (#2004)
+
+The Cost of lateness client and site lists now filter to needs attention (nothing set), costs set, or all clients and sites, with an N of M shown count and an empty-queue message; the filter row wraps on a phone with taller buttons there, the tables already scroll sideways there, and the filter buttons carry distinct Queue: accessible names. The rule is defined once in `kernel/lateness.ts` (`filterLatenessRows`), using the same set/nothing-set fact each row states, so filter and rows never disagree. No metrics or README change; no new events; entering, saving and clearing costs and the fallback assumption are unchanged.
+
+## Files brought in: filter the import list by queue (#2002)
+
+The Connect your data → Files brought in list now filters to needs attention (rows refused), nothing refused, practice files, or all files, with an N of M shown count and an empty-queue message; the filter row wraps on a phone with taller buttons there. Filter buttons carry distinct accessible names (Queue: files with refused rows / Queue: files with nothing refused / Queue: practice files brought in / Queue: every file brought in) that do not substring-match the file rows or the take-out controls — the docmake lesson from #1963. The rule is defined once in `kernel/datafeeds.ts` (`filterImports`), using the same refused and practice facts each row states, so filter and rows never disagree; needs attention and nothing refused partition the list, and a practice file sits in the practice queue whatever was refused in it. No `metrics.ts` or README change; no new events; importing, opening a file and taking one back out unchanged.
+
+## Retention: filter the personal-data kinds list by queue (#2000)
+
+The How long personal data is kept list now filters to changed from the default, still at the default, kept a year or more, kept under a year, or all kinds, with an N of M shown count and an empty-queue message; the filter row wraps on a phone with taller buttons there. Filter buttons carry distinct accessible names (Queue: kinds changed from their default period / Queue: kinds still at their default period / Queue: kinds kept a year or more / Queue: kinds kept under a year / Queue: every kind of personal data) that do not substring-match Save the periods or the days-kept inputs — the docmake lesson from #1963. The rule is defined once in `kernel/privacy.ts` (`filterRetentionKinds`), using the same days and default facts each row states, so filter and rows never disagree; changed and at-the-default partition the list, as do a year or more and under a year, and exactly 365 days is a year or more. No `metrics.ts` or README change; no new events; periods, defaults, saving and purging unchanged.
+
+## What changed: filter the findings list by queue (#1998)
+
+The Analytics → What changed findings list now filters to declines, improvements, other changes, explained by a narrower change, or all changes, with an N of M shown count and an empty-queue message; the filter row wraps on a phone with taller buttons there. Filter buttons carry distinct accessible names (Queue: declines this week / Queue: improvements this week / Queue: other changes this week / Queue: changes explained by a narrower one / Queue: every change this week) that do not substring-match the Explain or Shipments-behind-it controls on the screen — the docmake lesson from #1963. The rule is defined once in `kernel/changes.ts` (`filterFindings`), using the same verdict and explained-by meanings `headline()` groups and the summary counts, so filter, sections and summary never disagree; the four queues partition the findings, and a wider finding explained by a narrower one sits in the explained queue whatever its verdict. No `metrics.ts` or README change; no new events; scan, verdict, ranking and explanation rules unchanged.
+
+## Saved scenarios: filter the saved list by queue (#1996)
+
+The Saved scenarios list now filters to makes deliveries late, no extra late, with recovery moves, no recovery moves, or all saved, with an N of M shown count and an empty-queue message; the filter row wraps on a phone with taller buttons there and the table scrolls sideways there instead of squeezing. Filter buttons carry distinct accessible names (Queue: saved runs that add late deliveries / Queue: saved runs that add no late deliveries / Queue: saved runs with recovery moves / Queue: saved runs with no recovery moves / Queue: every saved run) that do not substring-match Run this scenario, Save scenario, Load or Remove — the docmake lesson from #1963. The rule is defined once in `kernel/scenario.ts` (`filterSavedScenarios`), using the same extra-late and moves facts each row states, so filter and rows never disagree; makes-late and no-extra-late partition the list, as do with-moves and no-moves. No `metrics.ts` or README change; no new events; running, saving, loading and removing scenarios unchanged.
+
+## Accounting export: filter the voucher list by queue (#1994)
+
+The Accounting export voucher list now filters to needs attention, sales, credit notes, purchase, payment, or all vouchers, with an N of M shown count and an empty-queue message; the filter row wraps on a phone with taller buttons there and the table scrolls sideways there instead of squeezing. Filter buttons carry distinct accessible names (Queue: vouchers that do not balance / Queue: sales vouchers / Queue: credit-note vouchers / Queue: purchase vouchers / Queue: payment vouchers / Queue: every voucher in the period) that do not substring-match Download Tally XML or Download journal CSV — the docmake lesson from #1963. The rule is defined once in `kernel/acctexport.ts` (`filterVouchers`), using the same kind each row states and the same `balanced` meaning as the summary’s do-not-balance count, so filter, rows and summary never disagree; sales, credit notes, purchase and payment partition the list, and needs attention is the unbalanced vouchers. No `metrics.ts` or README change; no new events; voucher building, totals, download and recording rules unchanged — the files still carry every voucher in the period, whatever queue is shown.
+
+## Diesel prices: filter the week list by queue (#1992)
+
+The Diesel prices week list now filters to rose, fell, steady or first recorded, or all weeks, with an N of M shown count and an empty-queue message; the filter row wraps on a phone with taller buttons there and the table scrolls sideways there instead of squeezing. Filter buttons carry distinct accessible names (Queue: diesel weeks dearer than the previous recorded week / Queue: diesel weeks cheaper than the previous recorded week / Queue: diesel weeks level with the previous recorded week, or the first recorded / Queue: every recorded diesel week) that do not substring-match Save the price or Import from a sheet — the docmake lesson from #1963. The rule is defined once in `kernel/surcharges.ts` (`filterDieselWeeks`), comparing each week with the previous recorded week rather than the previous calendar week, so a missing week invents no movement and filter and rows never disagree; the first recorded week sits in steady, and rose, fell and steady partition the list. No `metrics.ts` or README change; no new events; entering, importing and surcharge rules unchanged.
+
+## Playbook drafts: filter the waiting list by queue (#1990)
+
+The Playbook drafts waiting-for-review list now filters to new kinds of case (nothing published yet), drafts changed since the version published, or all waiting, with an N of M shown count and an empty-queue message; the filter row wraps on a phone with taller buttons there. Filter buttons carry distinct accessible names (Queue: waiting drafts for kinds of case with nothing published yet / Queue: waiting drafts changed since the version published / Queue: every draft waiting for review) that do not substring-match Publish to the team, Set aside, Withdraw or Fill in practice handling — the docmake lesson from #1963. The rule is defined once in `kernel/knowhow.ts` (`filterWaitingDrafts`), using the same published-topic meaning each draft card already states, so filter and cards never disagree; new and changed partition the waiting list. No `metrics.ts` or README change; no new events; draft, publish, set-aside and withdraw rules unchanged.
+
+## S&OE weekly bridge: filter the short-term actions list by queue (#1988)
+
+The S&OE weekly bridge Short-term actions list now filters to needs attention, open, finished, or all actions, with an N of M shown count and an empty-queue message; the filter row wraps on a phone with taller buttons there. Filter buttons carry distinct accessible names (Queue: short-term actions still open past their due day / Queue: short-term actions still open / Queue: short-term actions done or dropped / Queue: every short-term action this week) that do not substring-match Mark done, Record action or Suggest an action — the docmake lesson from #1963. The rule is defined once in `kernel/soe.ts` (`filterSoeActions`), using the same status and due day each row states, so filter and rows never disagree; needs attention is still open and past its due day, an action due today is not yet past due, and open and finished partition the list. No `metrics.ts` or README change; no new events; action, decision and bridge rules unchanged.
+
+## Client portal demand forecast: filter the forecast lines by queue (#1986)
+
+The client portal demand forecast panel now filters its forecast lines to a proposal waiting for the planner, proposals all decided, no proposal yet, or all lines, with an N of M shown count and an empty-queue message; the filter row wraps on a phone with taller buttons there, and the table scrolls sideways there instead of squeezing. Filter buttons carry distinct accessible names (Queue: forecast lines with a proposal waiting for your planner / Queue: forecast lines whose proposals are all decided / Queue: forecast lines with no proposal yet / Queue: every forecast line) that do not substring-match the Comment or Send controls — the docmake lesson from #1963. The rule is defined once in `kernel/demand.ts` (`filterPortalLines`), using the same proposal status each line already states, so filter and rows never disagree; waiting, decided and no proposal partition the lines, and a line with a proposal still waiting is in the waiting queue even when an earlier proposal on it was decided. No `metrics.ts` or README change; no new events; sharing, proposal and decision rules unchanged, and nothing client-unsafe is shown.
+
+## What worked last time: filter the past-actions list by queue (#1984)
+
+The "What worked last time" panel beside an exception now filters its past actions to saved most deliveries, saved half or fewer, not yet delivered, or all actions, with an N of M shown count and an empty-queue message; the filter row wraps on a phone with taller buttons there, and the table scrolls sideways there instead of squeezing. Filter buttons carry distinct accessible names (Queue: past actions that saved most deliveries / Queue: past actions that saved half or fewer deliveries / Queue: past actions with no delivery yet / Queue: every past action) that do not substring-match the practice-history button or the case reference buttons — the docmake lesson from #1963. The rule is defined once in `kernel/precedent.ts` (`filterSuggestions`), using the same delivered and saved rate each row states, so filter and rows never disagree; saved most, saved half or fewer and not yet delivered partition the list, exactly half saved is in the half-or-fewer queue, and an action with nothing delivered yet is in neither saved queue. No `metrics.ts` or README change; no new events; matching, ranking, ranges and practice-history rules unchanged.
+
+## Cargo sensor limits: filter the client list by queue (#1982)
+
+The Cargo sensor limits by client list now filters to temperature judged, humidity judged, shock judged, door or light judged, or all clients, with an N of M shown count and an empty-queue message; the filter row wraps on a phone with taller buttons there, and the table scrolls sideways there instead of squeezing. Filter buttons carry distinct accessible names (Queue: clients whose temperature is judged / Queue: clients whose humidity is judged / Queue: clients whose shock is judged / Queue: clients whose door or light is judged / Queue: every client with sensor limits) that do not substring-match Change, Save limits, Clear, Cancel or the sample-readings controls — the docmake lesson. The rule is defined once in `kernel/sensors.ts` (`filterClientLimits`), using the same limit fields each row states, so filter and rows never disagree; a grace period on its own judges nothing and puts a client in no queue but all. No `metrics.ts` or README change; no new events; setting, clearing and judging limits unchanged.
+
+## Security and privacy: filter the AI-per-client list by queue (#1980)
+
+The AI-for-each-client switch list now filters to AI off, own switch off, AI on, or all clients, with an N of M shown count and an empty-queue message; the filter row wraps on a phone with taller buttons there, and the team-wide switch stays visible above the filtered list. Filter buttons carry distinct accessible names (Queue: clients with AI switched off / Queue: clients whose own switch is off / Queue: clients with AI still on / Queue: every client in the AI list) that do not substring-match the AI checkboxes or other controls on the screen — the docmake lesson. The rule is defined once in `kernel/aipolicy.ts` (`filterAiClients`), using the same own-switch and team-wide facts each row states, so filter and rows never disagree; AI off and AI on partition the list, and a client off only by the team-wide switch is not in the own-switch queue. No `metrics.ts` or README change; no new events; switching, guard and history rules unchanged.
+
+## Electric planner: filter the road legs by queue (#1978)
+
+The electric truck planner road-leg table now filters to needs attention (distance unavailable, not feasible, or no diesel price), feasible, saves money, saves carbon, or all legs, with an N of M shown count and an empty-queue message; the filter row wraps on a phone with taller buttons there and the table scrolls sideways. Filter buttons carry distinct accessible names (Queue: electric road legs …) that do not substring-match the Add stop, Save for this client or other controls on the screen — the docmake lesson. The rule is defined once in `kernel/electric.ts` (`filterElectricLanes`), using the same distance, feasibility, diesel price and saved figures each row states, so filter and rows never disagree; a leg saving exactly zero money or carbon is in neither savings queue. No metrics or README change; no new events; charging, cost and carbon rules unchanged.
+
+## IBP monthly cycle: filter the cycle picker by queue (#1976)
+
+The IBP monthly cycle picker now filters to needs attention (not signed yet), awaiting sign-off, no decision yet, signed, or all cycles, with an N of M shown count and an empty-queue message; the filter row wraps on a phone with taller buttons there. Filter buttons carry distinct accessible names (Queue: cycles not signed yet / Queue: cycles with an unsigned decision / Queue: cycles still to decide / Queue: cycles already signed / Queue: every monthly cycle) that do not substring-match the Open cycle or other controls on the screen — the docmake lesson. The rule is defined once in `kernel/ibpcycle.ts` (`filterCycles`), using the same decision and signed facts each cycle states, so picker and detail never disagree; a cycle with no decision yet is in neither the awaiting sign-off nor the signed queue, and needs attention and signed partition the list. No `metrics.ts` or README change; no new events; stages, assumptions, scenarios, decision and sign-off rules unchanged.
+
+## Exposure: filter the what-may-act-alone list by queue (#1974)
+
+The Exposure detail list now filters to not earned yet, spends money, spends nothing, earned acting alone, or all, with an N of M shown count and an empty-queue message; the filter row wraps on a phone with taller buttons there. Filter buttons carry distinct accessible names (Queue: …) that do not substring-match the How it adds up or Save the shared limit controls on the screen — the docmake lesson. The rule is defined once in `kernel/exposure.ts` (`filterChannels`), using the same per-day spend and earned-acting-alone facts each row states, so filter and rows never disagree; spends money and spends nothing partition the list, and so do earned and not earned yet. No metrics or README change; no new events; limits, worst-day and earning rules unchanged.
+
+## Month-end: filter the kept forecasts by queue (#1972)
+
+The Month-end Forecasts kept table now filters to missed a range, inside every range, month not over, or all kept, with an N of M shown count and an empty-queue message; the filter row wraps on a phone with taller buttons there and the table scrolls sideways instead of squeezing. Filter buttons carry distinct accessible names (Queue: …) that do not substring-match the Keep this forecast control on the screen. The rule is defined once in `kernel/monthend.ts` (`filterKeptForecasts`), using the same finished-month and inside-the-range facts each row states, so filter and rows never disagree; a forecast whose month is not over is never in a scored queue, and the three queues partition the list. No metrics or README change; no new events; keeping, scoring and forecast rules are unchanged, and measured and estimated figures stay separate.
+
+## Client webhooks: filter the webhook list by queue (#1970)
+
+The Client webhooks list now filters to needs attention, paused, failing, working, or all webhooks, with an N of M shown count and an empty-queue message; the filter row wraps on a phone with taller buttons there and the table scrolls sideways instead of squeezing. Filter buttons carry distinct accessible names that do not substring-match the existing Add webhook, Resume, Remove or Done controls in the same section. The rule is defined once in `kernel/webhooks.ts` (`filterWebhooks`), using the same hookState and failures facts each row states, so filter and rows never disagree; a paused webhook is never in the failing or working queues, and needs-attention and working partition the list. No metrics or README change; no new events; adding, resuming, removing and the attempts list are unchanged.
+
+## CBAM data pack: filter the pack rows by queue (#1968)
+
+The CBAM pack rows table now filters to needs attention, no covering answer, default values, not verified, no gaps, or all rows, with an N of M shown count and an empty-queue message; the filter row wraps on a phone with taller buttons there and the table scrolls sideways instead of squeezing. Filter buttons carry distinct accessible names (Queue: …) that do not substring-match the existing Download, Remove or Save controls on the screen. The rule is defined once in `kernel/cbam.ts` (`filterPackRows`), using the same answer, basis, verification and gaps facts each row states, so filter and rows never disagree; a row with no covering answer is never in the no-gaps queue, and needs-attention and no-gaps partition the rows. No metrics or README change; no new events; pack totals, downloads, goods-line and producer-answer rules are unchanged, and the filter changes only which rows are shown, never the pack itself.
+
+## Feed keys: filter the key list by queue (#1966)
+
+The Feed keys list now filters to working, expiring soon, never used, expired, revoked, or all keys, with an N of M shown count and an empty-queue message; the filter row wraps on a phone with taller buttons there and the table scrolls sideways instead of squeezing. Filter buttons carry distinct accessible names that do not substring-match the existing Make key, Copy or Revoke controls in the same section. The rule is defined once in `kernel/feedkeys.ts` (`filterFeedKeys`), using the same state, days-left and last-used facts each row states, so filter and rows never disagree; an expired or revoked key is never in the expiring-soon or never-used queues. No metrics or README change; no new events; key making, showing once and revoking are unchanged.
+
+## Documents made: filter the made list by queue (#1962)
+
+The shipment Documents made list now filters to fields left blank, complete, lorry receipts, delivery challans, shipping instructions, packing lists, or all documents, with an N of M shown count and an empty-queue message; the filter row wraps on a phone with taller buttons there and the table scrolls sideways instead of squeezing. The rule is defined once in `kernel/docmake.ts` (`filterMadeDocs`), using the same kind and missing-fields facts each row states, so filter and rows never disagree. No metrics or README change; no new events; making, printing and numbering documents are unchanged.
+
+## Lanes: filter the lane list by queue (#1964)
+
+The Master data lanes list now filters to added by the team, sample, for a client, any client, or all lanes, with an N of M shown count and an empty-queue message; the filter row wraps on a phone with taller buttons there and the table scrolls sideways instead of squeezing. The rule is defined once in `kernel/lanes.ts` (`filterLanes`), using the same source and client-scope facts each row states, so filter and rows never disagree; a lane naming clients is never in the any-client queue. No metrics or README change; no new events; lane adding, removing, routing and weather warnings are unchanged.
+
+## Sensor keys: filter the key list by queue (#1960)
+
+The cargo sensor keys list now filters to active, never used, revoked, or all keys, with an N of M shown count and an empty-queue message; the filter row wraps on a phone with taller buttons there and the table scrolls sideways instead of squeezing. The rule is defined once in `kernel/sensorlinks.ts` (`filterSensorKeys`), using the same revoked and last-used facts each key row states, so filter and rows never disagree; a revoked key is never in the never-used queue. No metrics or README change; no new events; key making, showing once and revoking are unchanged.
+
+## Decarbonisation: filter the levers table by queue (#1958)
+
+The decarbonisation levers table now filters to chosen, saves money, costs money, not priced, or all levers, with an N of M shown count and an empty-queue message; the filter row wraps on a phone with taller buttons there, and the lever assumptions follow the same queue. The rule is defined once in `kernel/decarbon.ts` (`filterLevers`), using the same chosen flag and internal cost a tonne each lever row states, so filter and rows never disagree. No metrics or README change; no new events; target, lever, cost-curve and measured/estimated rules are unchanged.
+
+## Practice stock age: filter the item list by queue (#1956)
+
+The practice stock-age list now filters to needs attention (91+ days or date unknown), 91+ days, date unknown, or all items, with an N of M shown count and an empty-queue message; the filter row wraps on a phone with taller buttons there and the table scrolls sideways. The rule is defined once in `kernel/wmsage.ts` (`filterAgeRows`), using the same 91+ band and unknown count each item row states, so filter and rows never disagree. No metrics or README change; no new events; stock-age bands, sandbox gating and putaway rules are unchanged.
+
+## Peers: filter the ranking list by queue (#1954)
+
+The Peers ranking list now filters to the bottom quarter, the middle half, the top quarter, or all rankings, with an N of M shown count and an empty-queue message; the filter row wraps on a phone with taller buttons there. The rule is defined once in `kernel/peers.ts` (`filterRankings`), using the same percentile each ranking row states, where 100 is the best of its group, so filter and rows never disagree. No metrics or README change; no new events; ranking, measure and peer-group rules are unchanged.
+
+## Branches: filter the branch list by queue (#1952)
+
+The Branches panel now filters to branches made from Live, branches made from Sandbox, or all branches, with an N of M shown count and an empty-queue message; the filter row wraps on a phone with taller buttons there, and the panel fits a phone width. The rule is defined once in `kernel/branches.ts` (`filterBranches`), using the same workspace each branch row states, so filter and rows never disagree. No metrics or README change; no new events; making, opening, comparing, moving on and throwing away branches are unchanged.
+
+## Team: filter the members list by queue (#1950)
+
+The Team members list now filters to admins, contributors, viewers, those not signed in yet, or all members, with an N of M shown count and an empty-queue message; the filter row wraps on a phone with taller buttons there, and the table scrolls sideways there instead of squeezing. The rule is defined once in `kernel/team.ts` (`filterMembers`), using the same role and last-signed-in facts each member row states, so filter and rows never disagree. No metrics or README change; no new events; invite, role-change and removal rules are unchanged.
+
+## Alerts inbox: filter the alert list by queue (#1948)
+
+The alerts inbox now filters to unread, read, or all alerts, with an N of M shown count and an empty-queue message; the filter row wraps on a phone with taller buttons there. The rule is defined once in `kernel/inbox.ts` (`filterInbox`), using the same read-set meaning as the unread count in the header, so queue and count never disagree. No metrics or README change; no new events; read state, marking read and opening plans, radar warnings and notes are unchanged.
+
+## Stock at risk: filter the site list by queue (#1946)
+
+The Stock at risk site list now filters to sites with a short line, sites at risk only, or all sites, with an N of M shown count and an empty-queue message; the filter row wraps on a phone with taller buttons there, and the table scrolls sideways there instead of squeezing. The rule is defined once in `kernel/stock.ts` (`filterSites`), using the same short and at-risk counts each site row states, so filter and rows never disagree. No metrics or README change; no new events; stock-at-risk, twin and line rules are unchanged.
+
+## Emission factors: filter the saved list by queue (#1944)
+
+The Emission factors list now filters to carrier figures, GLEC defaults, road, container ship, air, or all factors, with an N of M shown count and an empty-queue message; the filter row wraps on a phone with taller buttons there. The rule is defined once in `kernel/carbonfactors.ts` (`filterFactors`), using the same mode and party meanings each row already states — a carrier figure names its party and takes priority in estimates, a GLEC default has none — so filter and rows never disagree. No metrics or README change; no new events; factor entry, removal, matching and estimate rules are unchanged.
+
+## Slotting: filter the moves list by queue (#1942)
+
+The Slotting moves list (proposed or approved) now filters to not slotted yet, heavy or weight not known (floor only), ordered most with a partner, or all moves, with an N of M shown count and an empty-queue message; the filter row wraps on a phone with taller buttons there, and the table scrolls sideways there instead of squeezing. The rule is defined once in `kernel/slotting.ts` (`filterMoves`), using the same heavy and partner-share meanings each row already states, so filter and rows never disagree. No metrics or README change; no new events; proposal, approval and recording rules are unchanged, and nothing moves from the filter.
+
+## History integrity: filter verification results by queue (#1940)
+
+After “Verify every history”, the History integrity results now filter to needs attention, broken, never sealed, events recorded since the seal, fully covered, or all histories, with an N of M shown count and an empty-queue message; the filter row wraps on a phone with taller buttons there, and the first 25 histories in a queue are listed. The rule is defined once in `kernel/chain.ts` (`filterVerdicts`), using the verdict status and events-since-seal count each result already states, so the summary and queues never disagree. No metrics or README change; no new events; sealing, verification, proof export and log export rules are unchanged.
+
+## TDS on carrier payments: filter the carrier list by queue (#1938)
+
+The TDS carrier tax-details list now filters to needs attention, not recorded, no PAN held, declaration held, standard rate, or all carriers, with an N of M shown count and an empty-queue message; the filter row wraps on a phone with taller buttons there, and the table scrolls sideways there instead of squeezing. The rule is defined once in `kernel/tds.ts` (`filterTdsCarriers`), using the same `tdsRule` basis each row already states, so filter and rows never disagree. No metrics or README change; no new events; tax details, rates and deduction rules are unchanged, and nothing is changed or sent from the filter.
+
+## Freight budget: filter the month list by queue (#1936)
+
+The Freight budget month list now filters to needs attention, over budget, under or on budget, nothing invoiced yet, no budget, or all months, with an N of M shown count and an empty-queue message; the filter row wraps on a phone with taller buttons there, and the table already scrolls sideways there instead of squeezing. The rule is defined once in `kernel/budget.ts` (`filterBudgetMonths`), using the variance each row already states, so filter and rows never disagree; a budgeted month with nothing invoiced yet is waiting, neither over nor under. No metrics or README change; no new events; budget, actual, accrued and forecast rules are unchanged, and measured and estimated figures stay separate.
+
+## SLA budget: filter the client list by queue (#1934)
+
+The SLA budget client list now filters to needs attention, target out of reach, at risk, on track, or all clients, with an N of M shown count and an empty-queue message; the filter row wraps on a phone with taller buttons there, and the table scrolls sideways there instead of squeezing. The rule is defined once in `kernel/slabudget.ts` (`filterBudgets`), using the verdict each client row already states, so filter and rows never disagree. No metrics or README change; no new events; target, late-count and outlook rules are unchanged, and nothing is changed or sent from the filter.
+
+## Opportunities: filter the savings list by service-risk queue (#1932)
+
+The Opportunities savings list now filters to service not worse, service possibly worse, service unknown, or all, beside the existing kind filter, with an N of M shown count and an empty-queue message; the filter buttons are taller on a phone, as are the kind and rank controls. The rule is defined once in `kernel/opportunity.ts` (`filterOpportunities`), using the riskLevel each opportunity already states, so filter and rows never disagree. No metrics or README change; no new events; savings, ranking and evidence rules are unchanged, and nothing is changed or sent from the filter.
+
+## Client lifecycle: filter the clients-by-health list by queue (#1930)
+
+The Client lifecycle clients-by-health list now filters to needs attention, overdue governance, change requests waiting, clear, or all clients, with an N of M shown count and an empty-queue message; the filter row wraps on a phone with taller buttons there, and the detail below stays on the chosen client. The rule is defined once in `kernel/clientlife.ts` (`filterClients`), using the overdue review, waiting change and overdue commitment facts each client already states, so filter and rows never disagree. No metrics or README change; no new events; stage, review, change and commitment rules are unchanged, and nothing is recorded from the filter.
+
+## Radar: filter the disruption list by queue (#1928)
+
+The Radar disruption list now filters to needs attention, critical, no carrier word yet, would go late, none of ours heading in, or all disruptions, with an N of M shown count and an empty-queue message; the filter row wraps on a phone with taller buttons there, and the detail beside it follows the filtered list. The rule is defined once in `kernel/radar.ts` (`filterIncidents`), using the severity, unadvised, newlyLate and affected facts each incident already states, so filter and rows never disagree. No metrics or README change; no new events; sensing, matching, severity and client-contact rules are unchanged, and nothing is recorded or sent from the filter.
+
+## Weather warned ahead: filter the warning list by queue (#1926)
+
+The Weather warned ahead list now filters to warnings on our lanes, with shipments due, touching none, under way, to come, or all warnings, with an N of M shown count and an empty-queue message; the filter row wraps on a phone with taller buttons there, and the detail beside it follows the filtered list. The rule is defined once in `kernel/weather.ts` (`filterWarnings`), using the idle, due and started facts each row already states, so filter and rows never disagree. No metrics or README change; no new events; warning entry, matching and delay-assumption rules are unchanged, and nothing is recorded from the filter.
+
+## Re-planning: filter the decided list by queue (#1924)
+
+The Re-planning decided list now filters to approved, turned down, or all decided proposals, with an N of M shown count and an empty-queue message; the filter row wraps on a phone with taller buttons there, and the table scrolls sideways there. The rule is defined once in `kernel/replan.ts` (`filterDecided`), using the same status each row already states, so filter and rows never disagree. No metrics or README change; no new events; proposal, threshold and decision rules are unchanged, and nothing is recorded from the filter.
+
+## Connectors: filter the sync log by queue (#1922)
+
+Each Connectors sync log now filters to runs needing attention (failed, or with records refused), failed, records refused, test runs, real syncs, or all runs, with an N of M shown count and an empty-queue message; the filter row wraps on a phone with taller buttons there, and the table scrolls sideways there. The rule is defined once in `kernel/connectors.ts` (`filterSyncRuns`), using the error, refused and test facts each row already states, so filter and rows never disagree. No metrics or README change; no new events; sync, mapping and refusal rules are unchanged, and nothing is recorded from the filter.
+
+## Handling instructions: filter the in-force list by scope (#1920)
+
+The Handling instructions in-force list now filters to client, site, lane, item, or all instructions, with an N of M shown count and an empty-queue message; the filter row wraps on a phone with taller buttons there, and the table scrolls sideways there. The rule is defined once in `kernel/instructions.ts` (`filterInstructions`), using the same scope each row already states, so filter and rows never disagree. No metrics or README change; no new events; instruction recording, removal and ticking rules are unchanged, and nothing is recorded from the filter.
+
+## Carrier review: filter the agreed-actions list by queue (#1918)
+
+The Carrier review agreed-actions list on screen now filters to open, overdue, carried forward, done, or all actions, with an N of M shown count and an empty-queue message; the filter row wraps on a phone with taller buttons there. The rule is defined once in `kernel/carrierreview.ts` (`filterActions`), using the ticked, carried and due-date facts each row already states, so filter and rows never disagree. The printed and downloaded pack keeps every action. No metrics or README change; no new events; action recording and ticking rules are unchanged, and nothing is recorded from the filter.
+
+## Inventory policy: filter the target list by queue (#1916)
+
+The Inventory policy target-stock list now filters to targets needing attention (a shortfall or an excess), shortfall, excess, in range, or all targets, with an N of M shown count and an empty-queue message; the filter row wraps on a phone with taller buttons there, and the table scrolls sideways there. The rule is defined once in `kernel/stockpolicy.ts` (`filterTargets`), using the same flag each row already states, so filter and rows never disagree. No metrics or README change; no new events; target, service-level and adoption rules are unchanged, and nothing is recorded from the filter.
+
+## Forecast and space: filter the lane list by queue (#1914)
+
+The Forecast and space lane selector now filters to lanes with a minimum, lanes with space held, lanes with no space held yet, or all lanes, with an N of M shown count and an empty-queue message; the filter row wraps on a phone, its buttons are taller there, and the weeks table scrolls sideways there. The rule is defined once in `kernel/allocation.ts` (`filterAllocationLanes`), using the same space-held fact each lane option already states, so the queue and the options never disagree. No metrics or README change; no new events; forecast, allocation, minimum and penalty rules are unchanged, and nothing is recorded from the filter.
+
+## Sourcing calendar: filter the lane list by queue (#1912)
+
+The sourcing calendar on Analytics → Freight spend now filters to lanes needing action now (tender overdue or no contract in force), tender soon, tender open, planned, or all lanes, with an N of M shown count and an empty-queue message; the filter row wraps on a phone with taller buttons there, and the table scrolls sideways there. The rule is defined once in `kernel/category.ts` (`filterCalendarRows`), using the same statuses each row already states, so filter and rows never disagree. No metrics or README change; no new events; tender-by dates, lead times and savings rules are unchanged, and nothing is recorded from the filter.
+
+## Chase carriers: filter the chase list by queue (#1910)
+
+The Chase carriers list now filters to waiting for a person, approved but not sent, sent, dismissed, or all chases, with an N of M shown count and an empty-queue message; the filter buttons are taller on a phone. The rule is defined once in `kernel/outreach.ts` (`filterChases`), using the same statuses each card already states, so filter and cards never disagree. No metrics or README change; no new events; approval, alone-limit and sending rules are unchanged, and nothing is recorded from the filter.
+
+## Risk register: filter the risk list by queue (#1908)
+
+The Risk register now filters to risks needing attention (open high or extreme, or review overdue), high or extreme, review overdue, high with no playbook, open, or all risks, with an N of M shown count and an empty-queue message; the filter row wraps on a phone with taller buttons there, and the table scrolls sideways there. The rule is defined once in `kernel/risk.ts` (`filterRiskEntries`), and the register summary counts its overdue and uncovered queues through it, so queues and summary never disagree. No metrics or README change; no new events; risk scoring, playbook and stress-test rules are unchanged, and nothing is recorded from the filter.
+
+## Supplier risk: filter the concentration list by queue (#1906)
+
+The Supplier risk concentration list now filters to one tier 1 supplier, a chokepoint behind every tier 1 supplier, tier 1 suppliers all in one country, or all, with an N of M shown count and an empty-queue message; the filter buttons are taller on a phone and the table scrolls sideways there. The rule is defined once in `kernel/suppliers.ts` (`filterConcentration`), using the same meanings each row already states in its Depends on column, so filter and rows never disagree. No metrics or README change; no new events; supplier map, disruption and concentration rules are unchanged, and nothing is recorded from the filter.
+
+## Targets: filter the target list by queue (#1904)
+
+The Analytics Targets list now filters to targets needing attention (unlikely or uncertain), unlikely, uncertain, likely, not enough weeks to tell, or all targets, with an N of M shown count and an empty-queue message; the filter row wraps on a phone with taller buttons there, and the table scrolls sideways there. The rule is defined once in `kernel/mtargets.ts` (`filterTargets`), using the same standing meanings the summary already counts (the summary now counts through it), so queues and summary never disagree. No metrics or README change; no new events; target setting, standing and at-risk recording are unchanged, and nothing is recorded from the filter.
+
+## Partners: filter the carrier list by queue (#1902)
+
+The Partners carrier list now filters to blocked from new bookings, a document expiring, checklist incomplete, or all, with an N of M shown count and an empty-queue message; the filter buttons are taller on a phone. The rule is defined once in `kernel/onboarding.ts` (`filterPartners`), using the same blocked (a lift that still holds is not blocked) and expiring meanings the summary already counts through it, so filter and summary never disagree. No metrics or README change; no new events; document, block, lift and checklist rules are unchanged, and nothing is recorded from the filter.
+
+## Bills at arrival: filter the arrival list by queue (#1900)
+
+The Bills at arrival list now filters to arrivals waiting for a bill, those not surrendered, those with no bill recorded, clear arrivals, or all arrivals, with an N of M shown count and an empty-queue message; the filter row wraps on a phone with taller buttons there, and the table already scrolls sideways there. The rule is defined once in `kernel/etrade.ts` (`filterArrivalBills`), using the same waiting and clear meanings the stat line already counts (the stats now count through it), so queues and stats never disagree. No metrics or README change; no new events; bill recording, surrender and demurrage rules are unchanged, and nothing is recorded from the filter.
+
+## Docks: filter the book-or-move list by queue (#1898)
+
+The Docks “To book and to move” list now filters to to-book, to-move, moves needing their own approval at a client’s own site, or all, with an N of M shown count and an empty-queue message; the filter row wraps on a phone, its buttons are taller there, and the table scrolls sideways there. The rule is defined once in `kernel/docks.ts` (`filterProposals`), using the same kind and client-site meanings the bulk book/move actions already use (they now count through it), so queues and actions never disagree. No metrics or README change; no new events; booking, moving and gate rules are unchanged, and nothing is recorded from the filter.
+
+## Labour plan: filter the shift list by queue (#1896)
+
+The Labour plan shift list now filters to short shifts, those short even at the low end, covered shifts, or all shifts, with an N of M shown count and an empty-queue message; the filter row wraps on a phone with taller buttons there, and the table scrolls sideways there. The rule is defined once in `kernel/labour.ts` (`filterShifts`), using the same short and sure-short meanings the summary line already counts (the summary now counts through it), so queues and summary never disagree. No metrics or README change; no new events; planning, roster/entered people and rates rules are unchanged, and nothing is recorded from the filter.
+
+## Data quality: filter the score list by queue (#1894)
+
+The Data quality score list (by carrier, source or client) now filters to poor (under 80), not poor, not scored yet, or all, with an N of M shown count and an empty-queue message; the filter row wraps on a phone with taller buttons there, and the table scrolls sideways there instead of squeezing. The rule is defined once in `kernel/dataquality.ts` (`filterScores`), using the same POOR threshold the header count and row highlighting already use, so the queues and the stats never disagree; a score of exactly 80 is not poor, and a row with no score yet is never counted as poor. No metrics or README change; no new events; scoring is unchanged, and nothing is recorded from the filter.
+
+## Returns: filter the return list by queue (#1892)
+
+The Returns list now filters to open returns, those with a step overdue, finished ones, or all returns, with an N of M shown count and an empty-queue message; the filter row wraps on a phone, its buttons are taller there, and the table scrolls sideways there. The rule is defined once in `kernel/returns.ts` (`filterReturns`), using the same open and overdue meanings the header stats already use (the stats now count through it), so queues and stats never disagree. No metrics or README change; no new events; authorise, collect, inspect and dispose rules are unchanged, and nothing is recorded from the filter.
+
+## Demurrage & detention: filter running clocks by queue (#1890)
+
+The running demurrage/detention list now filters to already charging, free time ends within the warning window, still free, or all running, with an N of M shown count and an empty-queue message; the filter row wraps on a phone and its buttons are taller there. The rule is defined once in `kernel/dnd.ts` (`filterDndBoxes`), using the same daysToCharge and WARN_DAYS meanings the header stats already use, so the queues and the stats never disagree. No metrics or README change; no new events; clock, charge and empty-return rules are unchanged, and nothing is recorded from the filter.
+
+## Documents: filter the differences list by queue (#1888)
+
+The Differences list on a shipment's Documents now filters to differences still to settle, settled ones, or all differences, with an N of M shown count and an empty-queue message; the filter row wraps on a phone and its buttons are taller there. The rule is defined once in `kernel/docs.ts` (`filterMismatches`), using the same decided meaning the header count already uses. No metrics or README change; no new events; settling rules are unchanged, and nothing is settled or edited from the filter.
+
+## Counter-offers: filter the negotiation list by queue (#1886)
+
+The Counter-offers list now filters to needs a person, open, settled, stopped, ended or all talks, with an N of M shown count and an empty-queue message; the filter row wraps on a phone and its buttons are taller there. The rule is defined once in `kernel/negotiation.ts` (`filterNegotiations`), using the same status each talk already shows, so ended is every talk no longer open and the queues agree with the record counts above the list. Bids that can still be negotiated stay listed under All talks and Open. No metrics or README change; no new events; limits, rounds, the gate and award rules are unchanged, carriers stay simulated and nothing is sent.
+
+## Master data governance: filter change proposals by queue (#1884)
+
+The Change proposals list on Master data governance now filters to waiting for a decision, decided, approved, rejected or all proposals, with an N of M shown count and an empty-queue message; the filter row wraps on a phone. The rule is defined once in `kernel/masterdata.ts` (`filterProposals`), using the same proposed/approved/rejected status each row already shows. No metrics or README change; no new events; proposal, approval and merge rules are unchanged, and nothing is proposed, approved or rejected from the filter.
+
+## Customs tariff: filter exemption notifications by queue (#1882)
+
+The Exemption notifications list now filters to holding now, not yet holding, ended, no dates given or all notifications, with an N of M shown count and an empty-queue message; the filter row wraps on a phone and the table scrolls sideways there instead of squeezing. The rule is defined once in `kernel/tariff.ts` (`filterExemptions`), using the same from/to meanings `exemptionsFor` already uses, so a row with no dates holds now and also sits in the no-dates queue. No metrics or README change; no new events; exemption, claim and duty rules are unchanged, and nothing is added, removed or claimed from the filter.
+
+## Practice feed filter (#1875)
+
+In the sandbox, Feed health can show only sources marked simulated. The overall summary still includes every feed, and the page says when other feeds are hidden and that the label does not establish each run's provenance.
+
+## Compliance: filter the shipments-to-act-on list by queue (#1874)
+
+The Compliance list now filters to shipments needing action (on hold, road papers to fix, or a lower duty rate that still needs a certificate of origin), on hold, with road papers to fix, with a duty opportunity, with matches cleared, or all, with an N of M shown count and an empty-queue message; the filter row wraps on a phone and the table scrolls sideways there instead of squeezing. The rule is defined once in `kernel/compliance.ts` (`filterComplianceRows`), using the same held, road and origin meanings the screen already shows. No metrics or README change; no new events; screening, clearing, duty and road-paper rules are unchanged, and nothing is cleared or sent from the filter.
+
+## Eligible practice shipments for provider ratings (#1876)
+
+The sandbox trust picker offers only simulated shipments whose completed delivery was recorded by the current view time and has not already been linked. It rechecks eligibility before recording a link.
+
+## Practice EDI previews follow the sandbox clock (#1832)
+
+The simulated EDI page uses the viewed app time for its open-tender list and review of synthetic messages, including an earlier-day view. Nothing is sent to a partner.
+
+## Shared loads: filter approved loads by queue (#1872)
+
+The Approved shared loads list now filters to needs action, waiting to offer, waiting on carriers, ready to book, booked or all approved, with an N of M shown count and an empty-queue message; the filter row wraps on a phone. The rule is defined once in `kernel/sharedloads.ts` (`filterSharedPools`), using the same pool status meanings the screen already acts on. No metrics or README change; no new events; approval, offer, response, booking and cancellation rules are unchanged, and nothing is sent from the filter.
+
+## Inbound purchase orders: filter the list by queue (#1870)
+
+The Inbound purchase orders list now filters to purchase orders needing attention (a late line or a line with no word yet), with a late line, with no word yet, on track or shipped on every line, or all, with an N of M shown count and an empty-queue message; the filter row wraps on a phone. The rule is defined once in `kernel/inbound.ts` (`filterInboundPos`), reusing `lineStatus` so a purchase order is in a queue exactly when one of its lines shows that status. No metrics or README change; no new events; import, supplier-link and update rules are unchanged, and nothing is sent from the filter.
+
+## Stock by site: filter positions by queue (#1868)
+
+The Stock by site positions list now filters to needs attention, recount, out or under the minimum cover, covered, no rate yet or all positions, beside the existing site filter, with an N of M shown count and an empty-queue message; the filter row wraps on a phone. The rule is defined once in `kernel/inventory.ts` (`filterStockPositions`), using the same position state meanings each row already shows. No metrics or README change; no new events; counting, cover, suggestion and approval rules are unchanged, and nothing is ordered or moved from the filter.
+
+## Contracts: filter the register by queue (#1866)
+
+The Contracts register now filters to contracts needing action, with overdue obligations, with a renewal notice due or passed (or ended), with missed-value flags, or all, with an N of M shown count and an empty-queue message; the filter row wraps on a phone. The rule is defined once in `kernel/contractlife.ts` (`filterContracts`), using the same obligation, renewal and missed-value meanings each register row already shows. No metrics or README change; no new events; recording, obligation and missed-value rules are unchanged, and nothing is raised or sent from the filter.
+
+## Rate requests: filter the request list by queue (#1864)
+
+The Rate requests to transporters list now filters to requests waiting for answers this week, requests where every transporter answered this week, paused requests or all, with an N of M shown count and an empty-queue message; the filter row wraps on a phone. The rule is defined once in `kernel/raterequest.ts` (`filterRateRequests`), using the same `weekOf`/`weekSummary` split each request card shows, so queue and card agree. No metrics or README change; no new events; link-making, sending and answer rules are unchanged, and nothing is sent to a transporter from the filter.
+
+## Quotes: filter the quote list by queue (#1862)
+
+The Quotes list now filters to draft quotes, quotes out with clients, won, lost, withdrawn or all, with an N of M shown count and an empty-queue message; the filter row wraps on a phone. The rule is defined once in `kernel/quote.ts` (`filterQuotes`), and the page head’s out-with-clients count uses the same sent queue. No metrics or README change; no new events; pricing, approval, sending and outcome rules are unchanged, and nothing is sent to a client from the filter.
+
+## Client billing: filter the invoice list by queue (#1860)
+
+The Client invoices list now has a queue filter (needs approval, approved, void, all) with a shown count, wrapping on a phone, so an operator can work the approval queue without scanning approved and void invoices. The rule is defined once in `kernel/billing.ts` (`filterClientInvoices`); needs approval is draft, the status the page head counts. No metrics or README change; no new events; drafting, approval, void and credit-note rules unchanged.
+
+## Payables: filter payment runs by queue (#1858)
+
+The Payment runs list on Payables & cash now filters to draft runs needing approval, approved runs, void runs or all, with an N of M shown count and an empty-queue message; the filter row wraps on a phone. The rule is defined once in `kernel/payables.ts` (`filterPayRuns`). No metrics or README change; no new events; drafting, approval, void, TDS and payout rules are unchanged, and nothing is paid from the page.
+
+## Recoveries: filter the ledger by queue, including due a chase (#1856)
+
+The Recoveries ledger now has a queue filter (open, due a chase, finished, all) with a shown count, wrapping on a phone, so an operator can work the chase queue without scanning every open case. The filter rule is defined once in `kernel/recovery.ts` (`filterRecoveries`), reusing `isOpen` and `chaseDue` so the queue and the chase count never disagree. No metrics or README change; no new events; raise, chase, realise, reject, write-off and gainshare rules unchanged. Only money that comes back counts as recovered.
+
+## Claims desk: filter the claim list by queue, including finished (#1854)
+
+The Claims desk list now has a finished queue beside open, urgent and all, with an N of M shown count, so an operator can work one queue at a time. The filter rule is defined once in `kernel/claims.ts` (`filterClaims`), reusing `urgentClaims` for urgent so the queue and the deadline count never disagree; finished means settled, rejected or withdrawn, as in the claims summary. No metrics or README change; no new events; deadline, evidence, settlement and close rules are unchanged. A deadline here is the recorded reminder, not legal advice.
+
+## Cargo insurance: filter the policy list by queue (#1852)
+
+The cargo-insurance ledger on the claims desk now has a queue filter (all, in force, ended, claim sent) with a shown count, so an operator can work one queue at a time. The filter rule is defined once in `kernel/insurance.ts` (`filterInsurancePolicies`), using the same in-force/ended meanings as the cargo-insurance summary. No metrics or README change; no new events; quote, bind, claim and commission rules unchanged. Sandbox simulated partner only; the OS never underwrites, holds premium or settles a claim, and a claim sent is not a claim settled.
+
+## Early payment: filter the invoice list by queue (#1850)
+
+The Early payment panel now has a queue filter (all, simulated offer waiting, expiring within 24 hours, accepted awaiting repayment, finished) with a shown count, so an operator can work one queue at a time. The filter rule is defined once in `kernel/earlypayqueue.ts` (`filterEarlyPay`), using the same waiting, accepted and finished meanings as the early-payment summary and the same 24-hour expiry window as the practice expiry list, so the queue and the summary counts never disagree. No metrics or README change; no new events; request, decision and approval rules are unchanged. Sandbox simulated lender only; nothing is sent, borrowed or paid.
+
+## Duty financing: filter the assessment list by queue (#1848)
+
+The Duty financing panel now has a queue filter (all, waiting for a person, requested, no practice offer) with a shown count, so an operator can work one queue at a time. The filter rule is defined once in `kernel/dutyfin.ts` (`filterDutyFin`), using the same waiting/requested/no-offer meanings as the duty-financing summary. No metrics or README change; no new events; offer, request and limit rules unchanged. Sandbox simulated lender only; nothing sent, borrowed or paid.
+
+## Spot loads: filter the offer list by queue (#1844)
+
+The Spot loads list now has a queue filter (all, open, closing within 4 hours with no bid yet, finished) with a shown count, so an operator can work one queue at a time. The filter rule is defined once in `kernel/spot.ts` (`filterSpotOffers`), using the same closing-with-no-bid meaning as the spot summary, so the queue and the summary count never disagree. No metrics or README change; no new events; bidding, limits and award rules are unchanged.
+
+## Lane tenders: filter the tender list by queue (#1846)
+
+The Lane tenders screen now has a queue filter (all, open, lanes with no bid yet, due within 7 days still uncovered, finished) with a shown count, so an operator can work one queue at a time. The filter rule is defined once in `kernel/rfq.ts` (`filterTenders`), using the same uncovered and due-soon meanings as the lane-tender summary. No metrics or README change; no new events; bidding, ranking and award rules unchanged.
+
+## Quality/CAPA: filter the case list by queue (#1842)
+
+The Quality/CAPA screen now has a queue filter (all, awaiting an effectiveness check, overdue actions, reviewed) with a shown count, so an operator can work one queue at a time. The filter rule is defined once in `kernel/capa.ts` (`filterCapaCases`), using the same awaiting/overdue meanings as the CAPA summary. No metrics or README change; no new events; case, action and review rules unchanged.
+
+## Brand returns: filter the list by status (#1840)
+
+The Brand returns list now has a status filter — all returns, waiting for pickup, pickup booked, checked in, or lost or damaged — with a shown count, so an operator can work one queue at a time. The filter rule is defined once in `kernel/brandreturns.ts`. No new events; routing, pickup, check-in, held webhook and claim rules are unchanged. Part of #564.
+
+## Claims desk: operator summary of open, urgent and settled claims (#1833)
+
+The Claims desk summary is now defined once in `kernel/metrics.ts`: open claims with the urgent-deadline count reused from `urgentClaims` (so the summary and the urgent list never disagree), claimed and recovered totals in INR, and over finished claims the settled share, the recovered share of what settled claims asked, and the median days from opening to settlement. No new events; claim steps, deadlines and approval rules are unchanged. Part of #564.
+
+## Quality and CAPA operator summary (#1838)
+
+The Quality and improvement screen now opens with an operator summary defined once in `kernel/metrics.ts`: cases awaiting an effectiveness check, open actions overdue or due within 7 days, and over reviewed cases how many improved, showed no clear change or got worse by the same effectiveness verdict each case shows, with the median days to close the actions. No new events; case, action and review rules are unchanged, and simulated practice cases are counted as recorded.
+
+## Brand returns: operator summary of waiting, checked-in and lost or damaged returns (#1836)
+
+The Brand returns screen now opens with a summary defined once in `kernel/metrics.ts`: returns waiting for pickup, pickups booked but not checked in, checked-in returns with grade A share and median days from request to check-in, and lost or damaged returns with their item value and how many have a carrier claim opened. No new events; routing, pickup, check-in, held webhook and claim rules are unchanged. Part of #564.
+
+## Practice provider checks follow the sandbox clock (#1827)
+
+The simulated marketplace trust panel now times its made-up 30-day checks using the app clock, including when a sandbox date is set for replay. These checks do not verify real providers or documents.
+
+## Duty financing: operator summary of practice offers and requests (#1824)
+
+The Duty financing panel now opens with a summary defined once in `kernel/metrics.ts` (`dutyFinSummary`): how many simulated assessments have a practice offer, how many a person has requested with their simulated duty and illustrative fee totals, how many wait, and how many get no practice offer. Eligibility reuses `dutyOffer`, so the summary and the rows never disagree. Sandbox simulated lender only; no new events and nothing is sent, borrowed or paid.
+
+## Cargo insurance: operator summary of quotes, policies in force and claims sent (#1829)
+
+The cargo-insurance ledger on the claims desk now opens with an operator summary: live quotes still unbound, policies in force with their cover and premium totals, policies ended, and claims sent to the partner with their total. The measure is defined once in kernel/metrics.ts (`cargoInsuranceSummary`, with its catalogue definition). Sandbox simulated partner only; no new events, the OS never underwrites, holds premium or settles a claim, and commission recorded from the partner’s statement is not in the summary. Part of #564 (embedded finance) and #514.
+
+## Independent practice road-document checks (#1823)
+
+The sandbox road-document review reports each simulated vehicle or licence check independently. Missing or invalid inputs remain unconfirmed, and the view does not claim live compliance.
+
+## Recorded practice tracker sample bounds (#1784)
+
+The sandbox tracker history shows the first and last known sample reading times for each simulated device. These bounds describe recorded samples, not continuous coverage, device health or cargo condition.
+
+## Early payment: operator summary of offers waiting, accepted and settled (#1821)
+
+The Early payment panel now opens with a summary defined once in `kernel/metrics.ts`: simulated offers waiting (with the expiring-within-24-hours count reused from the #1785 practice expiry view, so the two never disagree), accepted requests awaiting repayment with their simulated advance total, and over finished requests the settled share and median lender fee as a share of the invoice net. Sandbox simulated lender only; no new events, no money moves, and decision and approval rules are unchanged. Part of #564 and #515; the live regulated-lender remainder stays open there.
+
+## Lane tenders: operator summary of open tenders, uncovered lanes and awards (#1819)
+
+Lane tenders now opens with a summary over every recorded tender, defined once in `kernel/metrics.ts` with a catalogue definition: open tenders, lanes with no bid yet, tenders due within 7 days still uncovered, and over finished tenders the awarded share, median distinct carriers bidding and median days to award. No new events; bidding, ranking and award rules are unchanged.
+
+## Spot pool operator summary (#1817)
+
+The Spot loads screen now summarises recorded offers: open count, offers closing within 4 hours with no bid yet, and over finished offers the awarded share, median bids per offer and median hours to award. One definition in kernel/metrics.ts; no events or award rules changed.
+
+## Zoho practice: synthetic purchase orders read beside sales orders (#1815)
+
+Part of #551, a #564 gap child. The sandbox-only Zoho Books practice reader now also reads synthetic purchase orders: explicit vendor, item and delivery-place mappings, refused records listed with reasons, closed orders refused. A candidate is for review only and proves nothing was ordered or received. No connection, credentials or writes; recorded/vendor fixtures and the live connector remain open on #551.
+
+## SAP practice: synthetic purchase orders read beside sales orders (#1813)
+
+Part of #551, a #564 gap child. The sandbox-only SAP S/4HANA practice reader now also reads synthetic OData purchase orders: explicit supplier, material and plant mappings, refused records listed with reasons, duplicates and multi-plant orders refused rather than merged. A candidate is for review only and proves nothing was ordered or received. No transport, credentials, writes or live provider; recorded/vendor fixtures and the live connector remain open on #551.
+
+## Morning round: thumb-sized controls on Ops and Shipments too (#1470)
+
+Jobs 2 and 3 of the morning round — approve or refuse a plan on Ops, find a shipment by number on Shipments — join Exceptions and My work under the phone-only rule: acting controls are at least 44px high at phone widths, desk widths unchanged. The morning-round browser test walks all four routes at 390px in light and dark and checks the page does not scroll sideways. Jobs 4 and 5 (record a delivery with proof, client billing as cards) remain on the issue.
+
+## Ask for a screen: everyday phrasings stop getting the wrong page (#1411)
+
+Twenty fresh everyday questions were probed against the rule-based page builder. Six were wrong and are fixed: "clients with the most shipments" answered with punctuality and now counts shipments by client; "lane with highest cost" now names the lane; "temperature excursions" was refused as weather and now shows the exceptions an excursion raises, as does reported damage; "reefer shipments at risk" was stopped as an unknown name and now shows at-risk shipments while saying "reefer" was not used, since no filter carries it; "proof of delivery missing" was answered with delivery figures and is now refused honestly, saying where proof sits. The rest already answered or refused honestly. Live-Claude scoring remains for the owner.
+
+## Checker: a look round can be reported without mistaking stand-in for live (#1448)
+
+The stand-in measurement harness now renders a round as a table: each planted kind and the total, rules alone, look alone and both together with their 95% ranges, false alarms on in-order cases, unreadable replies, and cost and time where supplied. The report must declare whether its replies were stand-in or live, in its first line, so a stand-in score cannot be quoted as a live one. Still no live calls; the live round remains for the owner or a session with a key.
+
+## Red marks get a shape in Digests and on demurrage clocks too (#1556)
+
+Two places still separated red from amber and green by colour alone: the warn dot beside a digest line, and the demurrage and detention clock bars. A warn line is now a red triangle beside green and muted circles, and a charging clock is marked with a red triangle beside its label while a clock with free time left keeps its circle, using the same shapes and meanings as the rest of #1556. The process flow still waits for the graphics engine in #1415.
+
+## Ask for a screen: a second fresh set of questions, and the rules it caught out (#1411)
+
+A fresh set of 24 questions written by somebody other than the author of the rules scored 12 of 24 on its first run. The misses were paraphrases: money to get back, carriers refusing loads and what is new since yesterday only matched their exact first wording; "summary of today" and "how are things today" did not get the daily picture; "anything critical" and "who is unhappy with us" got no page; "greenest carrier" charted by mode; and a client threatening to leave stopped as an unknown name. The rule-based fallback now reads those words, still with no model needed, and the three projection blocks still refuse a named scope they cannot carry rather than dropping it. Live-Claude scoring remains on #1411 for the owner.
+
+## Checker: the look harness reports cost and time (#1448)
+
+The stand-in measurement harness now aggregates what a look costs and how long it takes (total and per-case cost, mean and slowest time) from the replies it is given, so a live round can quote those beside the catch rates. Cases without cost or time are left out of those figures, never invented. Still no live Claude calls; checker.ts untouched. Part of #1448.
+
+## Morning round: thumb-sized controls on My work too (#1470)
+
+The 44px phone control rule from Exceptions now covers My work, the other half of job 1 (see what is late, take the worst). The morning-round browser test walks both routes at 390px in light and dark and checks no sideways scroll; desk widths are unchanged. Part of #1470; jobs 2–5 remain.
+
+## Morning round touch targets (#1470)
+
+On phone widths, Exceptions acting controls are at least 44px high; desk widths keep their compact height. A browser test checks Exceptions at 390px in light and dark with no sideways page scroll. Part of #1470; the five-job measurement and card layouts remain.
+
+## Checker look measurement harness (#1448)
+
+Stand-in replies are scored as a live round would be: rules alone, Claude's look alone and both together, per kind and in all, false alarms on in-order cases, 95% Wilson ranges, unreadable replies counted apart. No live Claude call is made; the live round still needs the owner or a session with a key and a budget. Part of #1448.
+
+## Practice EDI: synthetic EDIFACT IFTSAI forwarding schedule reader (#1800)
+
+Sandbox-only synthetic IFTSAI sample and narrow review-only reader, Part of #552. It returns a schedule candidate for a person and records nothing; unsupported segments, elements, components and codes are refused.
+
+## Practice EDI: preview synthetic X12 211 bill of lading sample in the panel (#1798)
+
+The Practice EDI panel previews the synthetic 211 sample for review only, Part of #552. The candidate is validated and discarded; nothing is recorded and no bill of lading or booking is recorded.
+
+## Practice EDI: preview synthetic EDIFACT IFCSUM consolidation summary sample in the panel (#1794)
+
+The Practice EDI panel previews the synthetic IFCSUM sample for review only, Part of #552. The candidate is validated and discarded; nothing is recorded and no consolidation or staging item is recorded.
+
+## Practice EDI: synthetic X12 211 bill of lading reader (#1796)
+
+Sandbox-only synthetic 211 sample and narrow review-only reader, Part of #552. It returns a bill-of-lading candidate for a person and records nothing; unsupported segments, elements and codes are refused.
+
+## Practice EDI: preview synthetic EDIFACT APERAK application error sample in the panel (#1790)
+
+The Practice EDI panel previews the synthetic APERAK sample for review only, Part of #552. The candidate is validated and discarded; nothing is recorded and no error or acknowledgement is recorded.
+
+## Practice EDI: synthetic EDIFACT IFCSUM consolidation summary reader (#1792)
+
+Sandbox-only synthetic IFCSUM sample and narrow review-only reader, Part of #552. It returns a consolidation-summary candidate for a person and records nothing; unsupported segments, elements, components and codes are refused.
+
+## Practice EDI: preview synthetic X12 315 ocean status sample in the panel (#1787)
+
+The Practice EDI panel previews the synthetic 315 sample for review only, Part of #552. The candidate is validated and discarded; nothing is recorded and no milestone or staging item is recorded.
+
+## Practice EDI: synthetic EDIFACT APERAK application error reader (#1788)
+
+Sandbox-only synthetic APERAK sample and narrow review-only reader, Part of #552. It returns an application-error candidate for a person and records nothing; unsupported segments, elements, components and codes are refused.
+
+## Practice EDI: preview synthetic X12 997 functional acknowledgement sample in the panel (#1780)
+
+The Practice EDI panel previews the synthetic 997 sample for review only, Part of #552. The candidate is validated and discarded; nothing is recorded and no acknowledgement is accepted or rejected.
+
+## Practice offers nearing expiry (#1777)
+
+The sandbox early-payment view highlights simulated offers expiring within 24 hours, including offers beyond the first invoice page. It is a read-only practice view and does not contact a lender or move money.
+
+## Practice EDI: synthetic X12 315 ocean status reader (#1782)
+
+Sandbox-only synthetic 315 sample and narrow review-only reader, Part of #552. It returns an ocean-status candidate for a person and records nothing; unsupported segments, elements and codes are refused.
+
+## Practice notices without an expected time (#1778)
+
+The sandbox warehouse customer view identifies still-expected simulated notices whose expected time is missing or unusable. Their timing cannot be checked; the list does not indicate whether goods or a truck are late.
+
+## Practice EDI: synthetic X12 997 functional acknowledgement reader (#1774)
+
+Sandbox-only synthetic 997 sample and narrow review-only reader, Part of #552. It returns a functional-acknowledgement candidate for a person and records nothing; unsupported segments, elements, codes and inconsistent counts are refused.
+
+## Practice warehouse request checks (#1753)
+
+The sandbox warehouse queue identifies simulated requests whose expected pick-list ID belongs to a different customer or a non-practice record. It asks for review without exposing the other record or claiming a dispatch.
+
+## Practice tracker reading counts (#1754)
+
+The sandbox shipment sensor view shows each simulated tracker's distinct known sample reading times, alongside its latest reading and upload. It makes no claim about device health, coverage or cargo condition.
+
+## Practice EDI panel previews the X12 210 and EDIFACT INVOIC invoice samples (#1772)
+
+The Practice EDI panel in Intake now previews the synthetic X12 210 and EDIFACT INVOIC freight invoice samples beside the 990 tender response, 945/856/940 warehouse, 214/IFTSTA status, 204 load tender, DESADV despatch advice and IFTMIN transport instruction previews. These were the only samples that could only be run, recording an invoice in Freight audit. The preview binds the built-in sample to the practice shipment chosen in the panel, runs it through the existing sandbox reader and shows the invoice candidate it reads — number, shipment reference, charge lines and total — for review only: nothing is recorded, and no invoice is added to Freight audit and no refusal is recorded. A sample that does not read as exactly one simulated invoice for that shipment, with sequential lines referring to it and a total matching the lines, is refused in the panel. Running the samples still records the invoice for review, as before. The panel stays hidden in the live workspace, where the reader still refuses. Files are disjoint from Codex #1753/#1754 and the open artifact, agent-team and Dependabot pull requests; the README overlap with #963 is a different row.
+
+## Practice EDI panel previews the EDIFACT IFTMIN transport instruction sample (#1770)
+
+The Practice EDI panel in Intake now previews the synthetic EDIFACT IFTMIN transport instruction sample beside the 990 tender response, 945/856/940 warehouse, 214/IFTSTA status, 204 load tender and DESADV despatch advice previews. The preview runs the built-in sample through the existing sandbox reader and shows the transport-instruction candidate it reads — instruction, purchase order and journey, shipment and delivery dates, consignor and consignee with their load and discharge places, equipment, goods lines and the package and weight totals — for review only: nothing is recorded, and no booking, award or staging item is recorded. A sample that does not read as exactly one simulated candidate with distinct ids, non-backwards dates, sequential goods lines and matching totals is refused in the panel. The panel stays hidden in the live workspace, where the reader still refuses. Files are disjoint from the GST e-invoice cancel pull request #1769, which merged during the build and touches the README GST practice row and the practice GST kernel seam; main was merged in and the README overlap is a different row.
+
+## Practice GST: synthetic e-invoice IRN cancel draft fails closed (#1768)
+
+The sandbox-only practice GST drafts now include cancelling a generated e-invoice IRN for review: bound to an approved GST-split practice invoice on simulated shipments, with the seller GSTIN matching the frozen invoice, a stated IRN and reason, and a request within 24 hours of generation. Anything else is refused. Nothing is filed and no provider is contacted.
+
+## Practice EDI panel previews the EDIFACT DESADV despatch advice sample (#1766)
+
+The Practice EDI panel in Intake now previews the synthetic EDIFACT DESADV despatch advice sample beside the 990 tender response, 945/856/940 warehouse, 214/IFTSTA status and 204 load tender previews. The preview runs the built-in sample through the existing sandbox reader and shows the despatch-advice candidate it reads — document, purchase order, despatch date, ship-from and ship-to parties, items and the total — for review only: nothing is recorded, and no receipt, stock movement, staging item or booking is recorded. A sample that does not read as exactly one simulated candidate with sequential, distinct item lines and a matching total is refused in the panel. The panel stays hidden in the live workspace, where the reader still refuses. Files are disjoint from the IFTMIN reader pull request #1765, which merged during the build and touches the practice reader and its logic test only.
+
+## Practice EDI: synthetic EDIFACT IFTMIN transport instruction (#1764)
+
+The sandbox practice EDI reader now has a synthetic EDIFACT IFTMIN sample and reads one narrow shape of it — BGM header, document, requested shipment and requested delivery DTM dates, RFF purchase order, TDT main carriage by road, NAD consignor and consignee, LOC load and discharge places, one EQD container, GID/MEA goods items and CNT line-item and gross-weight totals — returning a simulated transport-instruction candidate for human review, mirroring the X12 204 load-tender and DESADV readers. Extra or unknown segments, extra elements or components, unsupported codes or message version, impossible or backwards dates, duplicate or non-sequential goods lines, bad ids or quantities, and CNT totals that do not match the goods are refused with a reason. Nothing is written: no event, staging item, booking or award, and the live workspace cannot get the sample or read the file. Partner mappings, transport, authentication and live connections remain open on #552.
+
+## Practice EDI panel previews the X12 204 load tender sample (#1762)
+
+The Practice EDI panel in Intake now previews the synthetic X12 204 motor carrier load tender sample beside the 990 tender response, 945/856/940 warehouse and 214/IFTSTA status previews. The preview runs the built-in sample through the existing sandbox reader and shows the load-tender candidate it reads — load, purchase order, carrier, payment method, load and unload stops with dates, weights and pieces, and the totals — for review only: nothing is recorded, and no booking, award or staging item is recorded. A sample that does not read as exactly one simulated candidate with matching loaded and unloaded totals is refused in the panel. The panel stays hidden in the live workspace, where the reader still refuses. The IFTMIN reader waits for the open DESADV pull request #1761, which touches the same practice reader files.
+
+## Practice EDI: synthetic EDIFACT DESADV despatch advice (#1760)
+
+The sandbox practice EDI reader now has a synthetic EDIFACT DESADV sample and reads one narrow shape of it — BGM header, document and despatch DTM dates, RFF purchase order, NAD supplier and delivery party, one CPS level, LIN/QTY items and a CNT line-item count — returning a simulated despatch-advice candidate for human review, mirroring the X12 856 ship-notice reader. Extra or unknown segments, extra elements or components, unsupported codes or message version, impossible or backwards dates, duplicate or non-sequential lines, bad ids or quantities, and a CNT that does not count the line items are refused with a reason. Nothing is written: no event, staging item, receipt, stock movement or booking, and the live workspace cannot get the sample or read the file. Partner mappings, transport, authentication and live connections remain open on #552.
+
+## Practice EDI panel previews the 214 and IFTSTA status samples (#1758)
+
+The Practice EDI panel in Intake now previews the synthetic X12 214 and EDIFACT IFTSTA status samples beside the 990 tender and 945/856/940 warehouse previews. Each preview runs the built-in sample through the existing sandbox reader and shows the status it reads (reference, status and location) for review only: nothing is recorded, and no milestone or staging item is recorded, whichever candidate the reader returns. Refusals are shown in the panel. The panel stays hidden in the live workspace, where the reader still refuses. The DESADV and IFTMIN readers wait for the open X12 204 pull request #1757, which touches the same practice reader files.
+
+## Practice EDI: synthetic X12 204 motor carrier load tender (#1756)
+
+The sandbox practice EDI reader now has a synthetic X12 204 sample and reads one narrow shape of it — B2/B2A header, L11 purchase order, S5/G62/N1 load and unload stops and an L3 total — returning a simulated load-tender candidate for human review. Extra or unknown segments, extra or component elements, unsupported codes (including update and cancellation purposes), impossible or backwards stop dates, duplicate stops, non-sequential stops, bad ids, weights or pieces, and loaded/unloaded totals that do not match the L3 weight or each other are refused with a reason. Nothing is written: no event, staging item, booking or award, and the live workspace cannot get the sample or read the file. Partner mappings, transport, authentication and live connections remain open on #552.
+
+## Practice EDI panel previews the 945, 856 and 940 samples (#1752)
+
+The Practice EDI panel in Intake now previews the synthetic X12 945 warehouse shipping advice, 856 ship notice and 940 warehouse shipping order samples beside the 990 tender preview. Each preview runs the built-in sample through the existing sandbox reader and shows the candidate summary (ids, ship-to, items and total) for review only: nothing is recorded, and no stock movement, receipt or shipping order is recorded. Refusals are shown in the panel. The panel stays hidden in the live workspace, where the reader still refuses.
+
+## Practice e-way bill extension, vehicle-update and cancel drafts (#1750)
+
+The sandbox-only practice GST payload builders now also draft an e-way bill validity extension, a vehicle update and a cancellation for review, bound to one simulated road leg carrying that bill. They fail closed on unsupported fields, missing reasons or remarks, loose vehicle formats and invalid or ambiguous times. Ordinary generate and e-invoice drafts are unchanged; nothing is filed, no provider is contacted and no event is written.
+
+## Practice EDI: synthetic X12 940 warehouse shipping order (#1748)
+
+The sandbox practice EDI reader now has a synthetic X12 940 sample and reads one narrow shape of it — W05 header, N9 purchase order, G62 requested ship date, N1 ship-to, LX/W01 item lines and a W03 total — returning a simulated shipping-order candidate for human review. Extra or unknown segments, extra or component elements, unsupported codes, an impossible date, duplicate SKUs, non-sequential lines, bad quantities or ids, and a W03 that does not match the items ordered are refused with a reason. Nothing is written: no event, staging item, stock movement or booking, and the live workspace cannot get the sample or read the file. Partner mappings, transport, authentication and live connections remain open on #552.
+
+## Closed practice spot pools (#1741)
+
+An open simulated spot offer keeps its no-current-bid list after bidding closes and labels the window as closed. The list does not say whether a carrier replied, and no carrier is contacted.
+
+## Recorded robots: battery and error health (#1745)
+
+The sandbox recorded-robot observations now summarise each robot’s recorded health beside its movement rates: first, last and lowest valid battery readings, charging and paused message counts, and warning/fatal error episodes with consecutive repeats counted once. Invalid battery readings are ignored. Sandbox only and nothing is written; the live broker remains open on #281.
+
+## Practice awards outside an approved statement (#1736)
+
+An approved simulated referral statement now identifies the practice awards excluded from its snapshot, alongside their estimated values. The approved statement itself stays unchanged and no payment is made.
+
+## Practice EDI: synthetic X12 856 ship notice (#1742)
+
+The sandbox practice EDI reader now has a synthetic X12 856 sample and reads one narrow shape of it — BSN header, shipment HL with ship-from and ship-to, one order HL with its purchase order, HL/LIN/SN1 item lines and a CTT count of the HL segments — returning a simulated ship-notice candidate for human review. Extra or unknown segments, a broken hierarchy, incomplete header, party, order or item detail, and a CTT that does not count the HL segments are refused with a reason. Nothing is written: no event, staging item, receipt or booking, and the live workspace cannot get the sample or read the file. Partner mappings, transport, authentication and live connections remain open on #552.
+
+## Practice tracker upload times (#1734)
+
+The sandbox tracker history shows the recorded time of each device's latest sample upload alongside its latest known reading time. Delayed sample data can therefore be distinguished from its upload; neither time claims device health or cargo condition.
+
+## Learned-ETA replay anchors on the planned delivery (#1738)
+
+Part of #1447. The learned arrival model's training and check examples were replayed 72h and 24h before each shipment's actual delivery — moments nobody knew then, and not the leads a live prediction stands at (it picks its lead from the planned hours left). Examples now stand at the same leads before the planned delivery, as #1727 did for the older OS replay and #1735 for conformal calibration; shipments with no usable planned delivery give no examples. Features, target, training, check and may-replace rules are unchanged.
+
+## Arrival-range calibration replays at planned-journey points (#1735)
+
+Part of #1447. `calibrationErrors` replayed each delivered shipment at 20/40/60/80% of the way from creation to its actual delivery — moments nobody could know then, so the arrival ranges were calibrated on a back-test anchored on the outcome. The replay moments are now the same fractions of the planned journey (creation to planned delivery), as #1727 did for the older OS replay; shipments with no usable planned delivery give no calibration errors. Error definition, buckets, held-out coverage check and adaptive walk are unchanged. On the seeded 2,000-shipment log: same 7,992 errors, held-out coverage 74.5% to 74.3%, adaptive 79.8% to 79.9%.
+
+## Retry expired practice early-payment offers (#1706)
+
+The sandbox now replays an expired simulated lender offer before a later request for the same invoice. The earlier offer remains in the history, and accepted offers still hold the invoice. No money moves and no live lender is connected.
+
+## Practice GST payloads fail closed on unmodelled tax cases (#1731)
+
+The sandbox-only practice GST payload builders now refuse cess, exempt, zero-rated and reverse-charge cases instead of silently dropping them. Ordinary simulated drafts are unchanged; nothing is filed and no provider is contacted.
+
+## Practice warehouse requests past their wanted time (#1707)
+
+Practice warehouse and customer views flag simulated dispatch requests whose recorded wanted time has passed without a warehouse answer. This is a record follow-up, not a claim that goods are physically late. Answered requests and invalid dates are excluded.
+
+## Practice EDI: synthetic X12 945 warehouse shipping advice (#1728)
+
+The sandbox practice EDI reader now has a synthetic X12 945 sample and reads one narrow shape of it — ST, W06, N1 ship-to, LX/W12 item lines, W03 total, SE — returning a simulated dispatch candidate for human review. Extra or unknown segments, incomplete header or item detail, and totals that do not match the items are refused with a reason. Nothing is written: no event, staging item, stock movement or booking, and the live workspace cannot get the sample or read the file. Partner mappings, transport, authentication and live warehouse connections remain open on #552.
+
+## Older OS predictions replayed at the planned date (#1447)
+
+Prediction quality replayed the OS's predicted delivery as it stood 3 days and 1 day before each shipment actually delivered. For a late delivery that moment is later than the one a kept prediction is written at — 3 days and 1 day before the planned delivery (`predkeep.ts`) — so the replay judged the OS with information it would not have had when the prediction was said, and an early delivery was judged from before its plan by more than the lead claimed. `osErrors` in `kernel/quality.ts` now anchors on the planned delivery, the same moments as the kept predictions, still scoring the error against the actual delivery. A shipment with no finite planned date is skipped, as are moments at or before its creation and moments by which it had already delivered. The Quality tab says planned delivery, and labels the arrival-range coverage and learned-model scores below it as a past check replayed from deliveries that have already happened, not predictions kept as they were said; those two replays themselves are unchanged.
+
+On the seeded 2,000-shipment log (seed 1472) the OS figures move by design: 3,987 errors to 3,979 (1,989 to 1,982 at 3 days, 1,998 to 1,997 at 1 day), typical miss at 3 days 4.53 h to 4.90 h with the share within 12 h 86% to 81% and median error +1.52 h to +0.75 h, and at 1 day 4.50 h to 4.53 h, 87% to 85%, +1.46 h to +1.17 h — the hindsight the old anchor gave a late delivery taken away. The pinned OS hashes in `scale1472predtest` and `scale1472weeklytest` are updated for this reason; `qualitytest` plants planned far from actual, an early delivery already delivered by the 1-day moment, a non-finite planned date, and a moment at creation.
+
+#1447 stays open for its remaining halves.
+
+## Process map, round two: step names stop being rebuilt for every shipment (#1472)
+
+Profiling current main offline at 10,000 simulated shipments (seed 1472, 180 days, 105,332 events) after #1725 ranked what remains: `scoreClaims` about 195–275 ms, the decarbonisation programme about 152–171 ms, the Process map fold about 126–146 ms and `flatten` about 108–115 ms (minima to medians on a busy machine). Inside the fold, interning step names was about a tenth of the profile: the names are a small closed set — a handful of leg groups by a handful of milestone codes, disruption and action kinds — but the fold built the name string for every milestone of every shipment and hashed it into the intern map twice over, once for the trace and once for the planned path, and `checkLegs` built two count maps per shipment.
+
+Step names now come from a capped cache in `kernel/process.ts`, keyed by the group and code strings already in hand, so a repeat is two map reads on short strings and the intern map sees the same string object every time; a log inventing endless groups or codes stops adding to the cache at 8,192 names and gets the same strings built fresh. The planned sequence is interned straight off the legs instead of building the plan’s name list and a flat milestone list first, and the leg delay/event counts sit in parallel lists searched by leg seq, with a NaN leg seq counted apart as the maps keyed it before.
+
+Thirty folds interleaved old against new at 10,000 shipments took about 4.5–5.8 s before and about 4.1–4.8 s after on the same busy machine, roughly a tenth to a sixth less, and interning fell from about a tenth of the CPU profile to about 1.5%. Every figure is identical: the seeded process-map and layout hashes captured from the old code at 2,000 shipments still hold and the 10,000-shipment map hash (`e4319638`) matches the old code’s offline; planted cases pin the step names, a repeated leg seq sharing its counts, a NaN leg seq, and names past the cache cap, in `scale1472process2test`.
+
+#1472 stays open: browser re-measure, Network idle (map lane), scale.spec.ts limits at 1,000.
+
+## Weekly summary and OS errors stop building rows and states nobody reads (#1472)
+
+The ranking after #1722 put the client weekly summary for the four clients at about 136 ms and OS errors over all delivered at about 283 ms, at 10,000 simulated shipments; the Quality tab windows OS errors to the selected range (30 days by default), so both were profiled on the paths their tabs use. The weekly summary built a tracking row — milestones sorted, emissions worked out — for every shipment the client has ever had, though the week names a handful; it now makes one pass for its three lists and builds rows only for the shipments they name (a repeated shipment id keeps the old whole-list rows). OS errors replayed each delivered shipment twice, 3 days and 1 day before delivery, through a whole folded state to read the predicted delivery and whether it had already delivered; the new `predictedEtaAsOf` in `kernel/projector.ts` walks the same events keeping only each milestone's act/est in force, with the fold's order and recorded-at guards, the plan's layout kept beside the plan object, and a log holding another shipment's events going through `project` itself as before. `quality.ts` and `analytics.ts` are untouched, so this does not collide with #1723.
+
+Interleaved old against new offline at 10,000 shipments (seed 1472, 180 days, 105,332 events), the four weekly summaries went from about 71 ms to about 5 ms median, OS errors over all delivered from about 65 ms to about 46–53 ms, and the tab's 30-day window from about 8.9 ms to about 7.8–8.6 ms. Every figure is identical: seeded hashes captured from the old code at 2,000 shipments for each client's weekly summary and for OS errors all-delivered and in the 30-day window still hold and were checked identical at 10,000 offline; planted cases pin the weekly lists against the old whole-list rows (window edges, another client, a repeated id) and the light replay against the fold (withdrawn, another shipment in the log, preset act/est, a repeated leg seq whose last leg lacks the code, NaN act/est, the learned lane prior), in `scale1472weeklytest`.
+
+#1472 stays open: browser re-measure, Network idle (map lane), scale.spec.ts limits at 1,000.
+
+## Prediction quality, round four: the projections stop scanning every shipment’s story (#1472)
+
+Profiling current main offline at 10,000 simulated shipments (seed 1472, 180 days, 105,332 events) put `scoreClaims` at about 300 ms (best of seven), still the top-ranked remainder on the Prediction quality tab. About 77 ms of that was the six projections the scoring calls — kept predictions, ops plans, the agents’ book, recovery cases, judged invoices and bookings — each scanning the whole log, though none of them reads a shipment’s own story: its milestones (83,524 of the events), its creation, lines received and its POD. That story is already gathered by shipment in the one pass `scoreClaims` makes over the log.
+
+The pass now also gathers the rest of the log, in recorded order, and hands that to the six projections, so each scan is over what it can act on. A log that is not in recorded order is still sorted and gathered again, so nothing below can tell the difference. The arrival loop also stops copying a leg’s milestones to find the last one, building a kept-prediction key when nothing was kept, and asking which predictor was in use when no learned or evolved predictor ever turned.
+
+Thirty scorings of the seeded 10,000 log took 14.4 s before and 7.9 s after (seeding included; best single scoring about 300 ms to about 175 ms). Every figure is unchanged: the claims hash is identical at 10,000 (`8df62056`) and at 2,000 (`fecc5349`, pinned in `scale1472predtest`, which also pins that a shipment’s story interleaved through the log changes no claim), and `predscoretest` still scores every row the projections feed — desk, plans, moves, disputes, findings, flagged lines and bookings — as before.
+
+## Carrier errors and analytics compute stop rebuilding maps and allowances per shipment (#1472)
+
+Carrier errors (about 105 ms) and analytics compute (about 92 ms) were the next two in the ranking after inventory and the intake index (#1722), at 10,000 simulated shipments. `carrierErrors` built a map with a string key per estimate and per milestone for shipments carrying a handful of estimates, and a lane name for every leg; it now scans the few estimates directly (the map stays for a shipment with many), caches lane names by the leg's two ends, and builds one only for a leg that yields an error. Analytics `compute` walked the delivered shipments five times, built every carrier's week buckets for every leg (the fallback object was constructed even when the carrier was already seen), set aside an in-scope id set even unfiltered, and rebuilt each SLA drift allowance's lane key per shipment and per leg; it now makes one delivered pass for on-time, delays, week buckets and lane variance, creates week buckets once per carrier, builds the id set only under a filter, and caches drift allowances by client and lane for the pass, with `shipSla`/`legSla` still defining each value. Exceptions and invoices are also one pass each.
+
+Interleaved old against new offline at 10,000 shipments (seed 1472, 180 days, 105,332 events), carrier errors went from about 17.5 ms to about 13.5 ms median and analytics compute with rich inputs (exceptions, invoices, orders/loads, contracts) from about 30.4 ms to about 20.8 ms median, minima about 15.7 to 11.9 ms and 25.6 to 17.5 ms. Every figure is identical: seeded hashes captured from the old code at 2,000 shipments for carrier errors and analytics under no filter, client, mode and both still hold and were checked identical at 10,000 offline; planted rows pin estimate order on both the scanned and mapped paths, the day's-lead rule, and required dates that resolve to nothing or zero leaving the drift rule in charge, in `scale1472carrieranalyticstest`.
+
+#1472 stays open: browser re-measure, Network idle (map lane), scale.spec.ts limits at 1,000.
+
+## Inventory and the intake index stop rebuilding maps per shipment (#1472)
+
+Inventory was about 119 ms and intake `buildIndex` about 89 ms offline at 10,000 simulated shipments in the next-slowest ranking, ahead of carrier errors (about 105 ms) and analytics compute (about 92 ms) in the same list. Inventory built a receipt map for every delivered shipment to answer for its two order lines, built each position key string per line, and grouped every move after collecting it; it now matches a delivered shipment's lines against its latest receipt directly (the map stays for many lines, and where a PO or SKU holds the line-key separator), caches each site/SKU position key, groups moves as they are found, and reads the weekly dispatch buckets in the same scan as the totals. `buildIndex` read nine reference-key lookups per shipment through an entries list and normalised every reference with a regex; it now reads the nine fields directly in their old order and skips the regex when a reference is already upper-case with nothing to strip. Offline at 10,000, inventory falls from about 42 ms to about 20 ms and `buildIndex` from about 64 ms to about 45 ms on this machine. Figures and index order are identical, pinned by seeded hashes captured from the old code and checked at 10,000.
+
+## Process map fold and decarbonisation programme stop rebuilding the same indexes (#1472)
+
+The main tabs' kernel work was profiled again offline at 10,000 simulated shipments (seed 1472, 180 days, 105,332 events) after the rounds to #1719, ranking what remains over about 50 ms outside the projector, audit/payables and prospect lanes other builders hold. On a busy machine, fresh-process minima put `scoreClaims` first (the Prediction quality tab, three rounds in), then the Process map's own fold of 9,786 traces into nodes, edges and variants at about 570 ms, then the decarbonisation programme the Process map and Emissions tabs both run at about 280–400 ms; behind those, OS errors over every delivered shipment (the tab windows it), weekly reports for all four clients, inventory, carrier errors, analytics, the intake index and recovery candidates, with the idle tick's projector refold at about 16 ms.
+
+The fold built a string key for every planned pair, step and edge, a plan-gap map and a roughly 250-character variant key per shipment, and hashed the shipment id into a set for every node and edge it passed — for 26 nodes, 52 edges and 252 variants. It now aggregates by interned step number: edges key on the pair of numbers, planned gaps are parallel lists searched from the end, a variant is found by a hash of its step numbers checked against the stored sequence, and a shipment joins an id list when its number last seen there changes (a shipment listed twice keeps the set check, so its id is still listed once). Leg groups are shared between the trace and the planned path, and leg checks count delays and events in one walk. The programme built the same lane index — shipments by lane, first carrier, carriers with a delivered leg — once per client in both `pathway` and `modalShift`; it is now built once per programme and shared, and each pathway walks only its own client's delivered shipments.
+
+On the same busy machine the fold went from about 570 ms to about 200–300 ms at best and the programme from about 280–400 ms to about 180 ms, one client's pathway from about 132 ms to about 69 ms and modal shift from about 58 ms to about 35 ms. Every figure is identical: seeded hashes captured from the old code at 2,000 shipments for the process map, its layout, the programme, the pathways and the modal shifts still hold and were checked identical at 10,000 offline, a shared-index pathway and modal shift match the per-client ones exactly, and planted rows pin the twice-listed shipment and the empty view in `scale1472nextslowtest`.
+
+## Accruals sum expected charges in place, and the pay projection reads the log once (#1472)
+
+Profiled offline at 10,000 simulated shipments (seed 1472, 180 days, sample rate cards published, a simulated invoice for every leg — 20,819 invoices, 126,201 events): accruals was 23–45 ms and `projectPay` 21–28 ms, with `boxes` at 10–30 ms beside them and left alone. Apart, accruals' largest cost was summing every leg's expected charges through `conv` — 75,634 charges, two FX lookups per non-rupee charge — then the contract cache key, then writing the same month word out per row; `projectPay` scanned the whole log about six times (terms, merges, TDS, tax markets, what was owed, the runs) for the handful of event types it reads, and built an invoice index over all 20,819 invoices whether or not an event asked for it.
+
+Accruals now takes the FX rates once for the call and sums in place with `conv`'s own arithmetic in the same order, keeps each month word for the length of the call, and builds no approved key when nothing is approved. `projectPay` reads the log once, collecting only the types terms, TDS, owed and the runs need — each reader still gets its own list in log order — and builds its invoice index only when an approval or run event asks for it. On a busy machine, interleaved old/new minima at 10,000 were about 41 → 31 ms for accruals and about 39–51 → 14–17 ms for `projectPay`. Every figure is unchanged: seeded accruals and pay hashes captured from the old code at 2,000 shipments still hold (checked identical at 10,000 offline), accruals with approved invoices and at finance's FX rates are hashed too, and planted pay events name every type the one pass collects, so dropping one changes a figure in `scale1472accrualstest`.
+
+## Reading the whole log orders and folds with less work (#1472)
+
+The full log read — `flatten` over the stored documents, then a full `project` of the 105,332-event log — was profiled offline at 10,000 simulated shipments (seed 1472, 180 days). Simulated times carry a fraction of a millisecond, which is what the old ordering spent its passes on: four 16-bit radix passes over the float64 bits of `recordedAt`, moving the low word, the high word and the index on every pass. `flatten` now orders by the whole-millisecond part of each time from the earliest in three 12-bit radix passes over the integer key (more only for a span wider than about 2.2 years, the plain sort kept for a time that is not finite), moving only the index array; events inside one whole millisecond then order by exact time and id, as the comparator did. De-duplication by `eventKey`, last copy winning, is unchanged and is now the larger half of `flatten`.
+
+The fold behind `project` sizes its leg and milestone lists once from the plan instead of growing them, keeps the estimate-in-force times in one typed array, walks legs and milestones written out where they are used instead of through lookup closures and a leg-start list, takes the milestone branch first (most of a log is milestones), and settles each leg's status, the last acted milestone and the open-milestone count in one walk instead of three scans and a fourth inside the status reading. Grouping a full log no longer tests every event against an infinite `asOf`.
+
+On a busy machine, interleaved A/B minima at 10,000 shipments: `flatten` about 105 ms to about 81 ms, a full `project` about 128 ms to about 105 ms. Every figure and the order are unchanged: the seeded flatten and shipment hashes captured from the old code at 2,000 shipments still hold, the 10,000-shipment order and projection are element- and figure-for-figure identical offline, and planted fractional ties, live/sandbox pairs, duplicates, wide spans, negative times and divergent logs are checked against a plain dedup-and-comparator reference (`scale1472flattentest`).
+
+## Before paying: the board stops keying every invoice to find a copy (#1472)
+
+The Before paying board (`payBoard`) took 60–101 ms offline at 10,000 simulated shipments (seed 1472, 180 days, 105,332 events, the sample rate cards published and a simulated invoice for every leg — 20,819 invoices). Profiling it apart: the EU carbon scan was about 1 ms of that, because the simulated invoices carry no ETS or FuelEU line and it only walks 82,698 matches; the largest single cost was building a copy key — carrier, number upper-cased and stripped, total to two places — for every invoice, although a key is only ever looked up for a staged invoice that has not been entered, and a copy shares its carrier. Next was judging each invoice, which walked its lines twice and wrote the same money amounts out again for every flagged line.
+
+Copy keys are now worked out only for a staged candidate's carrier (and a number already in plain capitals is kept as it stands), judging walks the lines once and keeps each money word for the length of the board, and the board takes only the carbon questions from a new `carbonQuestions` in `eucarbon.ts`: the same judge and the same words in the same order as `carbonLines`, but no contract asked for, no estimate worked out where the verdict does not rest on it, and no full carbon line built or sorted for the board to throw away. Interleaved old and new on a busy machine at 10,000, the board went from about 123 ms to about 61 ms at best (medians about 176 ms to 103 ms). Every figure and reason is identical, pinned by a seeded board hash captured from the old code at 2,000 shipments, with planted carbon lines of every verdict and a staged copy whose number is spaced, hyphenated and lower-cased checking the paths the seeded log lacks.
+
+## Appends fingerprint and group only what was appended (#1472)
+
+#1715 left two per-append scans behind, profiled offline at 10,000 simulated shipments (seed 1472, 180 days, 105,332 events): `eventVersions` about 25 ms on every append, fingerprinting every event to move one type’s version, and snapshot reuse through `projectWith` about 45 ms, regrouping and re-fingerprinting the whole log on every call. The identity check that now guards both — every kept event standing identical at the head of the new array — is under 1 ms.
+
+An append lands as a new array holding the very same event objects with the new ones after them, so `eventVersions` now keeps the last log and its versions and fingerprints only the appended tail, copying a touched type’s entry before it moves so a map handed out earlier keeps the versions it was handed out with; an untouched type keeps its entry and an unchanged log keeps the whole map. `projectWith` keeps the grouping a snapshot was projected from beside the snapshot and groups only the tail the same way, continuing each touched shipment’s fingerprint from its stored value and copying its entry before its events grow. Anything that is not the kept log plus a tail — a shorter log, a same-length replacement, an event written into the middle, a divergent tail, an older snapshot reused after its grouping was extended — fails the check and is scanned or grouped in full, so a divergent log can never read the previous versions or grouping. On a busy machine the minima at 10,000 were about 2 ms for an `eventVersions` append (the array spread included) and about 26 ms for a `projectWith` append, against about 96 ms and 125 ms for the same calls before; what remains in `projectWith` is walking every shipment to build the result, cache and folded maps. Every figure is unchanged: the seeded versions and shipment hashes captured from the old code at 2,000 still hold, and each append, replacement, regroup and branching step is checked against a full scan or full replay, order included (`scale1472appendtest`). The tail is grouped by the same helper the incremental projector uses, #1715 having merged while this was building.
+
+## Stock by site stops repricing every delivered leg, and money words are kept (#1472)
+
+The remaining Orders tabs (Marketplace, Carrier desk, Stock by site) and the Freight audit tabs beside EU carbon and the invoice tax check were profiled offline at 10,000 simulated shipments (seed 1472, 180 days, 105,332 events), with the sample rate cards published and a simulated invoice for every leg (20,819 invoices). Marketplace's projections are about 5–12 ms, Carrier desk's bookings about 5–7 ms, and most Freight audit tabs are under about 10 ms of their own kernel work (Finance desk, Recoveries ledger, Claims, Compliance, Customs papers, Bills at arrival, Accounting export, Client billing); the larger ones were Before paying's board (about 60–101 ms over 20,819 invoices), Recoveries' candidates (about 50–63 ms), Accruals (about 23–45 ms), Payables (about 21–28 ms) and Demurrage boxes (about 10–30 ms). The dominant tab cost was Stock by site's route costs at about 256–308 ms: pricing 9,786 delivered shipments' legs through `legContract`, whose working strings formatted the same few dozen card rates with Intl about 97,000 times, and the whole pricing ran again as the clock moved.
+
+`exactMoney` now keeps its answers by value, currency and places (a value rounding to zero is not kept, since −0 and 0 write differently), a card's allowed-charges words are kept per card, Stock's leg prices are remembered per shipment while the cards and loads stand, route percentiles sort once in a typed array, and Carrier desk scores group invoices and tenders by carrier instead of rescanning both for every carrier. Route costs fall to about 147 ms on first pricing and about 13 ms when the clock moves and the leg prices stand; pricing every leg falls from about 292 ms to about 106 ms, and carrier scores from about 41 ms to about 33 ms. Figures are identical, pinned by seeded hashes captured from the old code at 2,000 shipments and checked at 10,000.
+
+## The incremental projector groups only what was appended (#1472)
+
+The projection paths around the shipment fold were profiled offline at 10,000 simulated shipments (seed 1472, 180 days, 105,332 events, 9,995 delivered): a full projection about 100 ms (the fold itself, made map-free in #1714, which merged while this was building), `flatten` about 100 ms, a one-event append through the incremental projector about 45 ms, snapshot reuse about 45 ms (it regroups on every call), `eventVersions` about 25 ms, the analytics compute about 20 ms (about the same with 10,000 exceptions and invoices planted), and the incremental projector over an unchanged array — same clock or the next coarse slot — about 6 ms. Of the append’s 45 ms, about 33 ms was regrouping and re-fingerprinting all 105,332 events to refold one shipment.
+
+An append lands as a new array holding the very same event objects with the new ones after them, so the projector now checks that every kept event stands identical at the head of the new array and then groups and fingerprints only the appended tail, continuing each touched shipment’s fingerprint from its stored value. A touched shipment’s entry is copied before its events grow, so a state folded earlier keeps the `events` list it was folded from, and a new shipment joins at the end, where a full grouping would first meet it. Anything that is not the kept log plus a tail — a shorter log, a same-length replacement, an event written into the middle — fails the check and is regrouped in full. The one-event append is about 9 ms offline at 10,000, and every figure is unchanged: the seeded hash captured from the old code at 2,000 still holds, and each append, replacement and regroup step is checked against a full replay, order included (`scale1472incrementaltest`).
+
+## Prediction quality, round three: scoring gathers the log once, the fold builds no maps (#1472)
+
+`scoreClaims` was 421 ms of the offline profile before round two, and round two's fixes to it were not measured on their own. Profiling current main offline at 10,000 simulated shipments (seed 1472, 180 days, 105,332 events, 9,995 delivered) put the Prediction quality tab's kernel work at roughly: `scoreClaims` about 295 ms, the calibration replay about 107 ms, `oneLog` of an ordered log about 57 ms, the adaptive walk about 34 ms, held-out coverage about 31 ms, grouping about 25 ms, carrier errors about 21 ms, OS errors in a 30-day window about 7 ms and the scorecard about 3 ms — about 580 ms in all, with `scoreClaims` still dominant and the shipment fold behind most of the rest (about 30,000 folds in scoring, about 40,000 in calibration).
+
+`scoreClaims` now gathers everything it asks of the log by kind — a shipment's events and plan, the first radar warning about it, predictor turns, ops plans, invoices and what settled them, recovery cases, bookings — in the one pass that cuts the log to its workspace and checks its order, where each used to be a scan of its own; a log that is not in recorded order is sorted and gathered again, and when nothing is cut the log itself is handed to the projections instead of a copy. The shipment fold in `kernel/projector.ts`, which every replay runs, finds its handful of legs and milestones by walking them (from the end, so a repeated seq or code keeps the last, as the maps did) and keeps the estimate in force in a list beside the milestones, instead of building three maps per fold; a withdrawal is noticed in the same pass. `inWorkspace` checks the workspace stamp before the shared-types set, which most events never reach.
+
+Interleaved old/new offline at 10,000 (busy machine, minima of twenty, two cycles): `scoreClaims` about 293–298 ms to about 219–251 ms, calibration replay about 105–108 ms to about 68–70 ms. Every figure is unchanged: claims (`8df62056`), scorecard, carrier and OS errors, calibration errors, the adaptive walk and held-out coverage hash identically at 10,000, the seeded hashes in `scale1472predtest` still hold at 2,000, a reversed or shuffled log and one with live and future events interleaved score exactly as the ordered log (`predscoretest`), and a planted fold pins repeated legs and steps, a stale estimate, unknown legs and steps, and withdrawal (`scale1472predtest`).
+
+## Numeric sorts stop paying for a comparator (#1472)
+
+The kernel was swept for `.sort(` inside per-shipment, per-leg and per-row loops and for the same array sorted repeatedly, profiling the main tab computations offline at 10,000 simulated shipments (seed 1472). The dominant cost was the process map: each edge's hours, planned hours and overrun — thousands of numbers per edge — were sorted with a comparator for their medians and quartiles, and every shipment's trace sorted its handful of steps twice. Numbers behind a median or quantile now sort in a typed array (`sortedNums` in `kernel/stats`, used by the process map, metrics, analytics, radar and workload), with anything non-finite keeping the comparator sort exactly, and a trace already in time order is checked instead of sorted. The process map went from about 256 ms to about 221 ms offline at 10,000 (best of seven); every figure is identical, pinned by seeded hashes captured from the old code at 2,000 and checked at 10,000.
+
+## Analytics tables draw their first 50 rows, and a hidden table is not drawn at all (#1472)
+
+The Prediction quality, Process map and Emissions tabs were audited for unbounded first draws at 10,000 simulated shipments. Most tables were already capped (lanes and carriers at 8 or 9, process paths at 8 with Show all, prediction outcomes at 8). Three were not: the Emissions lane table rendered every client, mode and lane row even while hidden, the Process map connections table and the client modal-shift table rendered every row once opened. The lane table now renders only when opened, and all three draw their first 50 rows with Show all for the rest; totals and counts are unchanged. The arrival-range sweep on Prediction quality is memoised by the hour instead of re-ranging every shipment in transit on each clock tick.
+
+## Process map and Emissions: the decarbonisation programme stops repricing the same lanes (#1472)
+
+The Process map tab was 1,675–1,709 ms and Emissions 1,079–1,224 ms in the browser at 10,000 simulated shipments after the first round of fixes, and both tabs run the decarbonisation programme. Offline that programme was the dominant kernel cost: each client's pathway asked for lane figures the other clients had already worked out — 103 asks over 43 distinct lanes, pricing 93,679 legs — the modal-shift tool priced every alternative over all shipments, and progress against the target re-priced every leg's CO2e once per window. Lane figures are now shared across one programme, with only the weight-dependent CO2e worked out again for each typical weight; modal shift indexes shipments by lane and remembers each lane's first carrier; lane figures sort their transit times and costs once instead of four times; and progress buckets its trailing year and calendar years in one pass. Legs priced per programme fall from 93,679 to 28,943, and the programme takes about half as long offline at 10,000 shipments. Figures are identical, pinned by seeded hashes captured from the old code.
+
+## Prediction quality, round two: the adaptive range walk keeps its window sorted (#1472)
+
+Prediction quality still took 4,145–5,083 ms in the browser at 10,000 simulated shipments after the day-label cache. Profiling the whole tab offline on the seeded 10,000-shipment log (seed 1472, 105,332 events, 9,995 delivered) put about 2,188 ms of about 3,086 ms of kernel time in the adaptive conformal walk: for each of 39,980 replayed prediction errors it filtered the last 400 errors of the mode by bucket and sorted the pool twice. The walk now keeps each mode's window sorted, whole and by bucket, as it slides, so a band is two picks from a sorted window and sliding is one insert and at most one removal; offline the walk fell to under 100 ms. The kept-predictions log read no longer rebuilds a log that is already one workspace, each event once, in recorded order through a map and a comparator sort, `scoreClaims` no longer resorts an ordered log or rescans a shipment's plan, moves and outcome per claim, cases are indexed by invoice instead of rescanned per disputed invoice and flagged line, and the scorecard counts each row in one pass. Every figure is unchanged: claims, scorecard, carrier and OS errors, calibration errors, the adaptive walk's bands, levels and tallies, and held-out coverage all hash identically to the code before this change on the seeded log, and the sorted-window walk is checked figure for figure against the sorting walk on repeated errors, shared delivery times and sliding windows.
+
+## Date cells in a sheet are read by arithmetic, not a regex chain (#1472)
+
+A date/parse sweep of the kernel outside the Intl sweep’s files (#1708) and the other builders’ lanes, profiled offline at 10,000 simulated shipments (seed 1472, 180 days, 105,332 events). On the analytics side no per-row date work came near 30 ms — the pick-up weekday factor key is about 1 ms over 9,995 delivered rows, week starts over every leg about 4 ms, S&OE week keys about 7 ms. The dominant cost was intake: `readDate` in `kernel/sheetclean.ts` ran a regex chain at about 0.9 µs a cell, and a 10,000-row sheet’s date cells are read again by the column check, the order check and the cleaning — 20,000 date cells took about 18 ms, the column check over all eight columns about 113 ms, and cleaning with two date columns about 43 ms. The shapes a sheet writes most (`yyyy-mm-dd`, `dd/mm/yyyy`, `d Mon yyyy`, those with a plain time, and Excel day numbers) are now read by arithmetic, a word that cannot start a date is refused at once, and day validity is arithmetic instead of a fresh `Date`; anything else falls through to the same chain as before. Offline the same 20,000 cells now take about 5 ms, the column check about 42 ms and the cleaning about 27 ms, with every cell reading exactly as before, pinned by seeded and edge-sweep hashes captured from the old code.
+
+## Dates and amounts keep their Intl formatters (#1472)
+
+Following the EU carbon finding that `toLocaleString` with options costs about 24 µs a call, the kernel was swept for formatters built per shipment, leg or row. A date with options costs about 62 µs a call and a number with options about 27 µs, against under 1 µs for a kept formatter, while plain `toLocaleString('en-IN')` with no options is already cheap and is left alone. The dominant cost was intake date parsing: `zonedToUtc` built two `DateTimeFormat`s per row, so 10,000 dated rows took about 2.1 s offline at 10,000 simulated shipments (seed 1472); it now takes about 0.13 s. Every per-call date or number-with-options formatter in the kernel outside the EU carbon, sensor/rule, warehouse and invoice-check lanes now goes through the kept formatters in `kernel/intl.ts`, so the same formatter object formats the same value and every date, amount and working string is byte-identical, pinned by a seeded hash test captured from the old code.
+
+## Shipments idle: the radar stops rebuilding every slot (#1472)
+
+The Shipments screen opened in 111 ms at 10,000 simulated shipments but cost 1,234 ms of long tasks over 45 idle seconds. Its own rows are not the cause: offline at 10,000 shipments the list sort, the rows filter and sort, and the exception badges each take a few ms. The shared cost is the disruption radar re-sensing every couple of minutes, where building its observation index rebuilt every shipment’s slots from its events and legs although the shipment objects had not changed. A shipment’s slots are now cached per shipment object, checked against every event, leg and milestone object they were built from, so a log that grew or a same-length log of different events rebuilds; copies go into each index, so changing a slot in one index cannot reach the cache. The Sunday check in the radar baseline is arithmetic now instead of a fresh Date per slot. Offline at 10,000 shipments (seed 1472, busy machine, minima) the index rebuild fell from about 95–114 ms to about 37–40 ms and the radar pass from about 23–35 ms to about 8–11 ms, with the radar figures byte-identical, pinned by a seeded hash test.
+
+## Idle tick: the minute clock no longer rebuilds the fleet’s clocks (#1472)
+
+Idle long tasks at 10,000 simulated shipments were 1,234 ms per 45 s on Shipments, 723 ms on Exceptions, 750 ms on Radar, 1,760 ms on Client billing and 1,919 ms on Analytics. The heavy projections already sat on the five-minute coarse clock, but demurrage and detention boxes, partner onboarding and the supply hits sat on the minute clock: every idle minute rebuilt every container box, rescanned the whole log for partner documents, and their fresh identities re-ran the exceptions projection — with its worker copy of the whole fleet — although its own key already sat on the coarse slot. Those three now sit on the coarse clock with the rest, so a document lapsing or a box crossing into charge inside a slot is picked up at the next slot, at most five minutes later. Recorded empty returns are folded once per return event instead of being rescanned from the log on every box rebuild, boxes read their milestones in one scan, and the projector keeps the log’s grouping and per-shipment fingerprints by array identity, so a coarse tick over an unchanged log refolds only the shipments still moving instead of regrouping every event (about 94 ms to about 13 ms offline at 10,000 shipments, busy machine). Figures are identical at the coarse clock, pinned by a seeded hash test with planted edge cases: a recorded return, a document expiring inside the slot and one already lapsed, and a same-length divergent log that must not read the kept grouping.
+
+## EU carbon leg estimates no longer format tonnes through Intl (#1472)
+
+The Freight audit EU carbon tab was 497 ms at 10,000 simulated shipments. Its leg estimates formatted tonnes with `toLocaleString('en-IN')` about five times per leg, and rescanned every allowance price for every leg. Tonnes are now grouped by hand in the same Indian style with the same rounding, and one pass over the legs shares each departure day's price window, rules and day text. Figures and working strings are identical, pinned by a seeded hash test. The other second-tier tabs profiled (Marketplace, Carrier desk, Stock by site) had no kernel cost over about 40 ms offline at 10,000.
+
+## Practice spot carriers without a current bid (#1697)
+
+For an open practice spot offer on a simulated load, the sandbox lists invited carriers without a current recorded bid. A bid may have been withdrawn; the list does not assert that the carrier never replied.
+
+## Exceptions pass stops rescanning every shipment (#1472)
+
+Deriving exceptions at 10,000 shipments no longer rescans each shipment’s events four times for its sensor limits and readings, and the milestone rules count in place instead of flattening every leg. The exceptions raised are unchanged.
+
+## Digests: data quality skips shipments outside its window (#1472)
+
+The Analytics Digests tab was 1,014 ms at 10,000 simulated shipments. Its largest share was the data-quality scores, which built event maps and ran every check for every shipment although the window is 28 days. A shipment with no step time, actual report or silent open step that can land in the window is now skipped, the previous reported step is tracked instead of slicing and reversing the milestone list per step, and an unmerged reference id no longer builds a set to prove it is its own canonical id. Offline at 10,000 shipments the data-quality pass fell from about 99 ms to about 28 ms (median) and the whole digest pipeline from about 256 ms to about 192 ms, with the scores and all three role digests byte-identical, pinned by a seeded hash test.
+
+## My work opens faster: the event log no longer re-sorts by comparison (#1472)
+
+My work's own work at 10,000 simulated shipments is near zero (the assigned queue is empty in that seed; `myWork`, mentions, feed health and the agent book together measure under a millisecond offline). Its first-open and idle long tasks were shared projections, and the largest was `flatten()`: every docs change re-sorted the whole 105,332-event log with a comparator over event objects of many shapes (min 152 ms, median 201 ms offline on a busy machine, interleaved A/B; the next shared costs were the radar index at about 135 ms, in the map lane, and everything else under 30 ms). The log now orders by four radix passes over the float64 bits of `recordedAt` — exact for the non-negative finite times events carry, with the plain sort kept for anything else — and same-millisecond ties still order by id. Min 51 ms, median 89 ms in the same A/B. The order is unchanged: a seeded hash captured from the old code, with planted duplicates, ties and a live/sandbox pair sharing an id and a millisecond, matches in `scale1472myworktest`, and the full 10,000-shipment order is element-for-element identical offline. Nothing in `src/kernel/company/` or the map lane was touched. Remainder for #1472: browser re-measurement of My work open/idle, Network idle (map lane), and tightening `scale.spec.ts` limits at 1,000.
+
+## Three more projections no longer sort the whole log (#1472)
+
+A sweep of every kernel project* function outside src/kernel/company/ at 10,000 simulated shipments (105,332 events) found three still sorting the entire event log before reading only their own event types: the document reader choice (~169 ms), CBAM (~142 ms) and client life (~120 ms); the next slowest projection was ~10 ms. They now filter to the types they read first (~2–4 ms each), which keeps the order among those events — including same-millisecond ties — and so gives identical figures, pinned by a seeded hash test with planted ties.
+
+## Latest practice reading by tracker (#1694)
+
+A simulated shipment's sandbox sensor view shows the last known sample reading time for each practice tracker, so one device cannot hide another's older record. It makes no claim about device health or cargo condition and excludes live feeds.
+
+## Emissions pathway: no per-lane rescan of every shipment (#1472)
+
+The Emissions tab was 2,363 ms at 10,000 simulated shipments, with the decarbonisation programme about 670 ms offline. Each client's pathway rescanned every shipment once per lane to find the lane's top carrier, and lane option stats rescanned all shipments per lane. Carrier legs are now counted while the lanes are built, and option stats receive only shipments with a leg on that lane. Figures are identical, pinned by a seeded hash test.
+
+## Answer practice warehouse dispatch requests (#1692)
+
+The sandbox warehouse can make a pick list or decline a simulated dispatch request from a simulated customer using the existing warehouse rules. The customer view follows the recorded answer. No real customer requests or live integration are added.
+
+## Process map cards no longer sort the whole log (#1472)
+
+The Process map tab was 2,867 ms at 10,000 simulated shipments. Three hub-card projections — master data governance, CAPA and contract life — each sorted the entire event log before reading only their own event types (~150 ms each offline at 10,000 shipments, 105,332 events). They now filter to the types they read first, which keeps the order among those events and so gives identical figures, pinned by a seeded hash test with planted same-millisecond ties.
+
+## Reach more practice early-payment invoices (#1689)
+
+The simulated early-payment panel can show additional eligible or previously requested invoices instead of silently stopping after the first 25. The existing screening and approval rules are unchanged; no real lender is connected.
+
+## Practice customer dispatch requests (#1686)
+
+A practice warehouse customer can see its own simulated dispatch requests, wanted dates, items and recorded status. A request is not a dispatch; mismatched pick records need checking. Two practice requests are appended to the sample warehouse.
+
+## Prediction quality opens faster at 10,000 shipments (#1472)
+
+The Prediction quality tab was the slowest Analytics tab at 10,000 simulated shipments (7,853 ms long task). Profiling `scoreClaims` offline put most of the cost in formatting a day label for every claim with `toLocaleDateString`; labels are now cached per UTC day, since the label depends only on the date. The scorecard's week buckets also push into their arrays instead of spread-copying them per claim. Offline on the seeded 10,000-shipment log, `scoreClaims` went from about 2,005 ms to about 523 ms, with the claims hash identical to the old code's.
+
+## Tab timings at 10,000 shipments, and the lane book indexed (#1472)
+
+Every tab of Orders, Freight audit and Analytics was measured at 10,000 simulated shipments, with My work and Network opening and idle. The slowest tab outside the map lane was Orders → Trips: it asked the lane book for every open order, and each ask scanned every lane. Lanes are now indexed by their two ends, so Trips' long task fell from 1,261 ms to 58 ms with the same lanes in the same order. Prediction quality's grouping and carrier-estimate lookup no longer rescan or recopy per row. Figures are unchanged; a test checks the index against a full scan for every pair of ends.
+
+## Practice early-payment offers follow the clock (#1684)
+
+The sandbox early-payment page refreshes offer expiry and repayment status as the workspace clock advances, and gives the offer's expiry time. A simulated offer is no longer left actionable on screen after its recorded expiry. No live lender or money movement is added.
+
+## Practice warehouse notices needing a receipt check (#1679)
+
+A practice customer's warehouse view lists its simulated notices whose recorded expected time has passed and for which no receipt is recorded. It is a follow-up on records, not a claim that goods or a truck are late. The count and list exclude other customers, received notices and invalid times, and are available in the sandbox only.
+
+## Browser tests are divided by how long they take (#879)
+
+CI dealt the browser tests out in turn, so one of the six parts could get several slow ones and everyone waited for it.
+The 40 slowest now go to the parts first, by their measured time (`scripts/browser-slow.json`). Every test still runs once.
+
+## Extraction evidence is checked against the text (#818)
+
+The after-merge checks keep flagging `status.emails` extraction below its usual score. The prompt already asks the model to leave out anything it cannot support with an exact quote, but nothing checked that quote. Now, when the document or email words are in hand, `toExtraction` locates each event's evidence quote in the source text (spacing and case aside, via `kernel/locate.ts`): a candidate whose quote is invented or missing is not included by default and carries a warning for the person checking, instead of riding on its confidence alone. Image extraction has no words to check against and is unchanged. Stand-in tests in `aitest`; no live model calls. Part of #818 — the nightly score itself is the free model's noise and stays watched there.
+
+## Rule-written fallbacks for the remaining AI tasks (#413)
+
+Every AI task in `kernel/aitasks.ts` was audited for what answers when Claude is unavailable (rule 3). Most already fell back to rules at the caller. The five page-used gaps now have rule-written answers, each labelled as such on its page with a test: the client report summary (`ruleReportSummary`, headline figures copied exactly), taught-routine reading (`ruleReadRoutine`, fixed words into the same lists, hours as written, forbidden asks named), booking advice (`ruleAdvice`, the ranking's first choice with its figures; only preselects), tender highlights (`ruleTenderHighlights`, risk and trade-off facts copied exactly), and document/email extraction (`ruleExtraction` over the words in hand, OCR first for images, candidates to the inbox for a person). Nothing is sent, posted or booked by a fallback. Live-model CI, its key, spend cap and routing stay open on #413 for the code session/owner.
+
+## CI keeps the evidence of a second try (#879)
+
+When a browser test failed and then passed on its second try, GitHub threw away the picture and the page's state from the
+first one. They are now kept for 14 days as `playwright-report-<part>`, as for a failed part.
+
+## Practice warehouse stock age
+
+A practice customer’s warehouse view now counts pallets in locations by item and completed days since recorded putaway. Picked and dock pallets are excluded; missing or future dates are shown separately. This is simulated stock age, not product expiry or shelf life, and no sampling range applies to the counted stock.
+
+## Ask for a screen: learn and find kept pages
+
+An Academy lesson practises keeping and removing a page, with each step checked against the learner's own events. The Tower tour and glossary explain page parts, filters and kept pages. The command bar finds the current person's kept pages and reopens the chosen page with current workspace data.
+
+## Sim and data: the section list marks the right section (#879)
+
+A section chosen while its content was still loading was marked as the one after it, and stayed so until the page was
+scrolled. The list now looks again when a section changes height. This was also why `jumplist` needed a second try on GitHub.
+
+## Two more tests steadied for January (#879)
+
+The browser tests were also run with the clock at 14 and 31 January 2027. Two failed there only because of the date: the
+radar's marks test now sets its own day, and the engraved Tower's test allows for days with more open exceptions.
+
+## Rule-read tender replies when Claude is unavailable (#413)
+
+A carrier's tender reply can now be read by rules alone: clear acceptance or decline wording is read as such, a counter-rate is a decline carrying the counter, and conditional, questioning or mixed replies stay unclear for a person to judge. The reply dialog offers "Read without Claude" and falls back to the rule-read when a Claude read fails, with the error still shown. Nothing is recorded until a person confirms, as today. Live-model CI, its key, spend cap and routing remain open on #413.
+
+## Ask for a screen: recorded recovery, tender and shipment changes
+
+The no-AI page rules can show the amount asked in open recovery cases, carrier tender refusals in the last 90 days and shipment changes from the same time yesterday. The recovery projection applies recorded dispute settlements; historical comparison includes archived shipment events. Counts and sums cover the recorded data and say that no sampling range applies. The pages are read-only and respect the person's access and workspace.
+
+## Tests and practice data that would have failed in January (#879)
+
+Every browser test was run with the clock moved to six dates up to 5 January 2027, and the ones that failed were fixed.
+
+- Practice ERP connection: the simulated ERP wrote dates such as 03-01-2027, which can be read two ways, so on the first
+  days of a month the import refused nearly every order. It now writes the year first.
+- Practice warehouse: from the 4th to the 19th of a month the monthly bill of Kiran Foods (practice) had no storage on it. The oldest
+  receipt now always falls inside the billed month.
+- Risk cascade in 3D: the names no longer show piled up in a corner before the first frame is drawn.
+- Tests: the Academy's road lesson enters dates counted from today; the long horizon expects 13 quarters when the plan
+  starts partway through one; the map's radar rings are looked at with no shipment over them.
+
+## Page speed at 10,000 shipments (#1665)
+
+Measured in Playwright Chromium on main e08620f with 10,000 simulated shipments (105,201 events): long-task sums on opening / idle 45 s were My work 9,500 ms / 0, Exceptions 199 / 723 ms, Shipments 111 / 1,234 ms, Client billing 3,107 / 1,760 ms, Analytics 1,068 / 1,919 ms, Network (Map) 69 / 6,488 ms, Radar 242 / 750 ms. Network's idle cost is the map lane and is left to that builder. Three fixes: My work draws the first 50 assigned exceptions with a show-all (counts unchanged); Client billing draws the first 50 delivered-not-billed rows and waiting-for-proof entries, and its queue days and period bounds move on the coarse 5-minute clock; Analytics' date window moves on the same coarse clock instead of every 20-second tick, and emissions are only computed on the emissions tab. Figures are the same within each coarse slot (`pagespeedtest`); the window can lag the wall clock by under five minutes, as the projections already do. Nothing in `src/kernel/company/`, the audit/checker/findings/prospect files, or the Ask page was touched.
+
+## Ask for a screen: daily triage by rule
+
+The no-AI page rules recognise a daily picture, urgent exceptions and where to start a call. The daily figures use today’s period; a person decides whom to contact. A best-client comparison says it means on-time delivery. Tests cover the Chennai clarification retaining its client and flagging an unrecognised product. Recovery balances, declined tenders and changes since yesterday still need data the page builder does not receive.
+
+## A candidate reader must beat the current one on every document type (#1370)
+
+Part 3's promotion rule is now code: `readerPromotion` in `kernel/readerpromotion.ts` decides, from supplied scores only, whether a candidate document reader may replace the current one. Both runs must name the same held-out made-up set, cover the same document types with the same pages and expected rows, and add up; the candidate must be no worse on any type or measure (amounts right, rows missed, rows invented, totals right) and strictly better overall on at least one measure. Missing types, mismatched sets, real-document scores and impossible counts are refused with reasons, and every decision carries the caveat that made-up pages flatter every reader. It runs no reader, calls no model, collects nothing and deploys nothing (`deploys: false`); a person still decides. Seeded tests score both readers with the harness's own `scorePage` over the 100 held-out pages. Collection, consent, training, any model and the legal wording remain open on #1370 for the owner and legal review.
+
+## The Ask page's map test no longer fails by the hour (#879)
+
+- `askpage` read the corner of the map as sea. Around 05:40 UTC the demo's shipments frame the map so that the corner is
+  land. The test now finds a point at sea first.
+
+## Rule-written escalation draft (#413)
+
+The escalation dialog now has a labelled no-AI answer: `ruleEscalation` in `kernel/aitasks.ts` writes the draft from the exception and shipment facts alone (references for that leg only, what is late or missing with planned versus actual or estimated times, the SLA deadline or a plain few-working-hours ask when it has passed, and only an urgent tone saying URGENT). "Write without Claude" fills it in directly, and a failed Claude draft falls back to it with the error still shown, instead of leaving only editable fields. Seeded tests in `aimanualdisputegoldentest` grade it with the same golden grader as the stand-in reply. No live Claude calls, and nothing in `server/`, `supabase/` or migrations: live-model CI, its key, spend cap and routing remain open on #413.
+
+## Radar observation index regression coverage
+
+Added an offline test that checks mixed, made-up shipment reports produce the same radar observations whether indexed together or separately, in different shipment orders. It also checks due-date range boundaries.
+
+## Map and 3D tests use a small computer's window (#879)
+
+- `WITH_3D` in `tests/browser/fixtures.ts` sets a 1120 by 720 window. The test machines draw maps and 3D views in
+  software, where every pixel costs time. A test that sets its own size keeps it; `maps` and `scenelook` keep 1440 by 1000.
+
+## Kernel speed at 10,000 shipments, second half (#1472)
+
+The other three from the measured list (10,000 simulated shipments, 180 days, seed 1472), figures identical (seeded hashes in `scale1472moretest`, captured from the old code): radar ObsIndex (127 ms median before) now builds with plain loops and scratch buffers reused across shipments instead of a map and flatMap objects per shipment (min of five 117 ms to about 92 ms on a busy machine; the 36,332 slots and 48,604 observations themselves still have to be allocated); analytics rows (84 ms) bucket delivered shipments into weeks in one pass with an on-time set, instead of filtering every week and scanning the on-time list per shipment, group lanes by push and sort once for the three quantiles, and cache canonical carrier refs (min 78 ms to about 32 ms); emissions (75 ms) cache the pure carrier index and leg kilometres and label lanes once per profile (min 65 ms to about 49 ms). Nothing in `src/kernel/company/` was touched. Browser screen timings at 10,000 and tightening `scale.spec.ts` limits remain for a session with Playwright Chromium.
+
+## Cost-to-serve tour
+
+The Analytics tour opens cost to serve and explains that estimated activity time stays separate from measured figures.
+
+## Decarbonisation tour
+
+The Analytics tour opens the decarbonisation programme on Emissions, with a note when there are no deliveries to show.
+
+## Shipment status shapes
+
+Shipment milestones and journey exceptions use different shapes as well as colours for overdue and urgent states.
+
+## Kernel speed at 10,000 shipments (#1472)
+
+Measured offline on 10,000 simulated shipments (180 days, seed 1472, 105,332 events; median of five runs): shipment projection 183 ms, radar ObsIndex 127 ms, inventory 111 ms, invoice matching 85 ms, analytics rows 84 ms, emissions 75 ms, exceptions 34 ms, twin fit 33 ms, analytics compute 18 ms. Three fixes, figures identical (seeded hashes in `scale1472test`, captured from the old code): the projector indexes legs and milestones once instead of finding them per event (min 144 ms to about 100 ms); inventory groups moves and open actions once instead of filtering every move per position (76 ms to about 48 ms); invoice matching hoists the reference-key entries out of `buildIndex`'s per-shipment loop (80 ms to about 64 ms). ObsIndex was tried two ways and did not move: its cost is allocating 36,332 slots and 48,604 observations, so it is named here rather than changed. Nothing in `src/kernel/company/` was touched. Browser screen timings at 10,000 and tightening `scale.spec.ts` limits remain for a session with Playwright Chromium, as the issue describes.
+
+## The guide answers sooner on a screen with no data (#879)
+
+- Where a tour step's screen has no data yet, the guide shows its note after about a second. It looked for each part in
+  turn first, 3 to 6 seconds in all.
+- The two tests that walk every tour go on as soon as the guide has its answer.
+
+## The slowest map tests draw a smaller picture (#879)
+
+- `moreshapes` (every look, on a computer) and `markshapes` (live flows by status) use a 1120 by 720 window, which still has
+  the computer's layout, and search their pictures without making an array for every pixel. The checks are the same.
+
+## The radar baseline no longer holds the page at 10,000 shipments (#1612)
+
+The baseline spread worked out the same sorted median once for every residual, so its cost grew with the square of the list and the two-minute radar pass blocked the page for seconds. The centre is now worked out once (`robustSd` in `kernel/radar.ts`), and party groups are built by pushing instead of copying. Every figure is identical by construction, proved against the old formula on seeded residuals in `radarbaselinetest`.
+
+## The keyboard goes back to the list when an exception closes by itself (#879)
+
+- Exceptions: when the exception being read was resolved, by a person or by itself, or the row in use left the list, the
+  keyboard was left on nothing. It now goes to the selected row of the list.
+- The map shape test checks two looks on a phone and all five on a computer, since the colours do not depend on the
+  width.
+- `waterscene` measures a whole box: at some hours the demo is drawn two shipments to a box, and it measured a half one.
+
+## Carrier status imports
+
+Short place names suggest recorded sites for a person to confirm. Carrier files use an order shown by their date column or ask for one; the offline score reports rows awaiting confirmation separately from wrong alarms.
+
+## Client quote requests
+
+When no routes are available, the client portal asks the client to contact the logistics team. The team form retains its setup path.
+
+## Known carriers
+
+Live loads recognise a carrier the team has booked or has a real rate card with, even when there is no rate for the current lane.
+
+## Client portal next step
+
+The next step identifies its date as planned or expected, and says when a past step has not been reported yet.
+
+## Make number wording clear
+
+Negative rupee amounts put the minus sign before the symbol, scale notes no longer say zero is not zero, and accruals use “leg” for one.
+
+## A taught routine offered from your own pattern (#1600)
+
+When a person's own closed exceptions show a pattern — at least eight cases of one kind over at least three days in the last 180 days, nearly all handled the same way by that person — the Teach a routine screen offers that handling as a routine. It is only a suggestion inside the existing six safe actions: nothing is written or run until the person checks the steps, tests it on past cases and starts it in shadow mode, and anything to a carrier still waits for a person. Saying no, opting out of being an example, or already teaching it ends the offer. Sandbox and Live both read the person's own log, labelled simulated in the sandbox; what an agent has earned does not read the pattern.
+
+## Shorter waits and two steadier browser tests (#879)
+
+- `replan` and `optimise` move the page's clock on where they waited 18 and 12 seconds in real time. On a Mac `replan`
+  went from 34 to 8 seconds. Both were checked to fail on builds broken on purpose. `optimise` now also checks that
+  events arrived while the proof stayed on screen.
+- `lanemapphone` reads the map's zoom only once the map has reported it; `branches` takes its first count only once the
+  workspace's own late events (radar warnings, sample rate cards, diesel prices) are saved.
+
+## Check prices without matching timestamps
+
+The Live price regression checks monetary fields and currency amounts instead of matching price digits inside unrelated timestamps.
+
+## A choice of document reader: Private, or With Claude (#1368)
+
+One reader seam (`kernel/readers.ts`): Private is the rules and OCR in the browser, the default and the fallback. An admin can choose With Claude for the team (`DOC_READER_SET`, in Sim & data → Security and privacy); Private still runs first, the page asks before a file first leaves the browser, and Claude Haiku then returns corrections and missing rows through `kernel/ai.ts` only, so the daily budget, call log and AI-off guard apply. Each row says which reader produced it, an amount Claude gives that is not in the words read is refused, and a person still confirms every row. With Private chosen, or Claude unavailable or the budget spent, nothing leaves the browser and the Private reading stands.
+
+Left for the code session: the standalone proxy maps the quick tier to its simple model, so `AI_MODEL_SIMPLE` must name a Haiku model in `server/` for Haiku to serve it there, and the database rule for `DOC_READER_SET` (admin only on the page meanwhile).
+
+## Review rules for document-reader training data
+
+The kernel can assess proposed training-data metadata: origin, human review, separate consent, sensitive-data removal, retention and held-out provenance. Collection and training remain disabled; the owner and a lawyer must approve the real-data program.
+
+## Try the standalone site without an account (#1625)
+
+The sign-in card has a "Try it without an account" button, and `/?try` goes straight there: the whole app on practice data kept
+in that browser, with nothing asked of the server. The bar says "Practice copy" and offers sign-in, and Simulator & data says
+what needs an account. It keeps to storage of its own, so it never meets a team's work in the same browser, and somebody
+already signed in always gets their team. A link to the site now carries a title, a description and a share picture.
+On a screen about 1280 wide, the Look menu no longer opens off the left edge.
+
+## Finance state worked out once per log (#1627)
+
+Third slice of #1543, from a 365-day profile posted there: the three biggest costs sit inside src/kernel/company/ (the practice year team's, untouched), and the biggest outside it was the finance state being rebuilt for every new facts object. It now stands while only events the audit never reads are appended, and carrying a step out works out only its own invoice. Same proposals, effects and ids as a full rebuild, proved in financeaudittest; timings on the pull request.
+
 ## A price per kg is shown as agreed, and reminders add up (#1591, #1589)
 
 Published artifact version: `1798448468-7a09`. A card at ₹6.35 a kg was listed as "₹6 per kg", and an exchange rate of 84.255 as ₹84.25.

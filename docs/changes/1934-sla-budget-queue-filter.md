@@ -1,3 +1,0 @@
-## SLA budget: filter the client list by queue (#1934)
-
-The SLA budget client list now filters to needs attention, target out of reach, at risk, on track, or all clients, with an N of M shown count and an empty-queue message; the filter row wraps on a phone with taller buttons there, and the table scrolls sideways there instead of squeezing. The rule is defined once in `kernel/slabudget.ts` (`filterBudgets`), using the verdict each client row already states, so filter and rows never disagree. No metrics or README change; no new events; target, late-count and outlook rules are unchanged, and nothing is changed or sent from the filter.

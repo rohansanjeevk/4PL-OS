@@ -135,7 +135,7 @@ export const ADMIN_ONLY = new Set<string>([
   'APP_VERSION_ADDED',
   'APP_VERSION_USED',
   'APP_REMOVED',
-  'AGENT_SHARED_LIMIT_SET', // the daily limit all agents share (#1459, database rule #1464); live once `SHARED_ON_LIVE` is turned on
+  'AGENT_SHARED_LIMIT_SET', // the daily limit all agents share (#1459, database rule #1464); live only where the store checks it (`sharedOn`)
 ]);
 /**
  * Admin-only types the page enforces before the database knows them. A type moves into ADMIN_ONLY in the pull request

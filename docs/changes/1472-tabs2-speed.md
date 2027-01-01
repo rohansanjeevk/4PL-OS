@@ -1,3 +1,0 @@
-## EU carbon leg estimates no longer format tonnes through Intl (#1472)
-
-The Freight audit EU carbon tab was 497 ms at 10,000 simulated shipments. Its leg estimates formatted tonnes with `toLocaleString('en-IN')` about five times per leg, and rescanned every allowance price for every leg. Tonnes are now grouped by hand in the same Indian style with the same rounding, and one pass over the legs shares each departure day's price window, rules and day text. Figures and working strings are identical, pinned by a seeded hash test. The other second-tier tabs profiled (Marketplace, Carrier desk, Stock by site) had no kernel cost over about 40 ms offline at 10,000.
