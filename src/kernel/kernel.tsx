@@ -2248,12 +2248,13 @@ export function KernelProvider({ children, backend: prepared }: { children: Reac
     if (!ship?.plan.sim || ship.events.some(e => e.ws === 'live')) throw new Error('Choose a sandbox practice shipment.');
     const ref = ship.plan.ref.trim();
     if (!/^[A-Za-z0-9-]{1,80}$/.test(ref)) throw new Error('This sample needs an alphanumeric shipment reference.');
-    const sample = sources.practiceEdi.sample('sandbox', kind);
+    const edi = await sources.practiceEdi.load();
+    const sample = edi.practiceEdiSample('sandbox', kind);
     const invoiceNo = `SIM${hash(`${kind}:${shipmentId}`)}`;
     let text = sample.text.replaceAll('SAMPLE-REF', ref).replace('SIMINV210', invoiceNo).replace('SIMINV001', invoiceNo);
     if (broken) text = text.slice(0, -12);
     const now = clock.now();
-    const result = sources.practiceEdi.read('sandbox', sample.name, text, shipments, now);
+    const result = edi.readPracticeEdi('sandbox', sample.name, text, shipments, now);
     if (result.status === 'rejected') {
       const reason = result.reason ?? 'The practice message could not be read.';
       const id = evtId('sim', 'practice-edi-rejected', kind, shipmentId, now);
