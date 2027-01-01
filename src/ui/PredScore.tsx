@@ -2,7 +2,7 @@ import { Fragment, useMemo, useState } from 'react';
 import { useKernel } from '@/kernel/kernel';
 import type { Filter } from '@/kernel/analytics';
 import { ETA_MISS, MIN_N, SAID_DEFINITIONS, type HeldUp } from '@/kernel/metrics';
-import { KIND_LABEL, NOT_SCORED, oneLog, scoreClaims, scorecard, type RowScore, type State, type Week } from '@/kernel/predscore';
+import { KIND_LABEL, NOT_SCORED, filterScoreRows, oneLog, scoreClaims, scorecard, type RowScore, type ScoreQueue, type State, type Week } from '@/kernel/predscore';
 import { Btn, Chevron, cx, Intro } from './bits';
 
 const GRID = 'grid grid-cols-[minmax(0,1fr)_124px] gap-x-3 sm:grid-cols-[minmax(0,1fr)_250px] md:grid-cols-[minmax(0,1fr)_230px_110px_140px] lg:grid-cols-[minmax(0,1fr)_250px_120px_150px_190px]';
@@ -48,8 +48,10 @@ export function PredScore({ f }: { f: Filter }) {
   const rows = useMemo(() => scorecard(claims, f), [claims, f.from, f.to, f.client, f.mode]); // eslint-disable-line react-hooks/exhaustive-deps
   const [open, setOpen] = useState<string | null>(null);
   const [gaps, setGaps] = useState(false);
+  const [queue, setQueue] = useState<ScoreQueue>('all');
   const rated = rows.filter((r) => r.score.value != null);
   const some = rows.filter((r) => r.claims.length);
+  const shown = filterScoreRows(some, queue);
   const none = rows.filter((r) => !r.claims.length);
   const known = rows.reduce((a, r) => a + r.score.n, 0);
   const ranges = rated.filter((r) => r.row.claims != null);
@@ -72,6 +74,26 @@ export function PredScore({ f }: { f: Filter }) {
             : 'Nothing said in this period has a known outcome yet. '}
         {k.workspace === 'sandbox' ? 'Practice data: every shipment here is simulated.' : 'Your team’s own live shipments only.'}
       </Intro>
+      <div className="mb-2 flex flex-wrap items-center gap-1">
+        {(
+          [
+            ['attention', 'Needs attention', 'Queue: scorecard lines needing a look'],
+            ['rated', 'With a rate', 'Queue: scorecard lines with a rate'],
+            ['unrated', 'No rate yet', 'Queue: scorecard lines with no rate yet'],
+            ['waiting', 'Outcome not known', 'Queue: scorecard lines with outcomes not known'],
+            ['refused', 'Refused', 'Queue: scorecard lines with refusals by a person'],
+            ['all', 'All lines', 'Queue: every scorecard line'],
+          ] as const
+        ).map(([v, label, aria]) => (
+          <button key={v} aria-label={aria} aria-pressed={queue === v} onClick={() => setQueue(v)} className={cx('min-h-[36px] rounded-[4px] px-2.5 text-[12px] sm:min-h-[26px]', queue === v ? 'bg-ink text-bg' : 'hover:bg-hover')}>
+            {label}
+          </button>
+        ))}
+        <span className="ml-auto text-[12px] text-muted">
+          {shown.length} of {some.length} shown
+        </span>
+      </div>
+      {!shown.length && <p className="mb-2 text-[12.5px] text-muted">No lines in this queue.</p>}
       <div role="table" aria-label="Predictions and suggestions against what happened" className="text-body">
         <div role="row" className={cx(GRID, 'border-b border-line py-1.5 text-small font-medium text-muted')}>
           <span role="columnheader">What it said</span>
@@ -80,12 +102,12 @@ export function PredScore({ f }: { f: Filter }) {
           <span role="columnheader" className="hidden text-right md:block">Outcome not known</span>
           <span role="columnheader" className="hidden text-right lg:block">Refused by a person</span>
         </div>
-        {some.map((r, i) => {
+        {shown.map((r, i) => {
           const on = open === r.row.id;
           const waiting = r.open + r.unknown;
           return (
             <Fragment key={r.row.id}>
-              {some[i - 1]?.row.kind !== r.row.kind && <div role="row"><h3 role="cell" className="pb-1 pt-3 text-small font-semibold text-muted">{KIND_LABEL[r.row.kind]}</h3></div>}
+              {shown[i - 1]?.row.kind !== r.row.kind && <div role="row"><h3 role="cell" className="pb-1 pt-3 text-small font-semibold text-muted">{KIND_LABEL[r.row.kind]}</h3></div>}
               <div role="row" className={cx(GRID, 'border-b border-line2 py-2', on && 'bg-hover')} data-testid={`said-${r.row.id}`}>
                 <div role="cell" className="min-w-0">
                   <button type="button" aria-expanded={on} onClick={() => setOpen(on ? null : r.row.id)} className="flex w-full items-start gap-1.5 text-left hover:underline">

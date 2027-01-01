@@ -578,6 +578,30 @@ export interface RowScore {
   weeks: Week[];
   claims: Scored[];
 }
+export type ScoreQueue = 'attention' | 'rated' | 'unrated' | 'waiting' | 'refused' | 'all';
+/**
+ * The scorecard lines in one queue (#2098), by the same facts each line states: whether it has a
+ * rate yet, whether a stated range’s held range sits below what it claims, whether any outcome is
+ * not known, and whether a person refused any. With a rate and no rate yet partition the lines.
+ */
+export function filterScoreRows<T extends { row: Pick<RowInfo, 'claims'>; score: Pick<HeldUp, 'value' | 'hi'>; open: number; unknown: number; refused: { n: number } }>(rows: readonly T[], queue: ScoreQueue): T[] {
+  if (queue === 'all') return [...rows];
+  return rows.filter((r) => {
+    const belowClaim = r.row.claims != null && r.score.hi != null && r.score.hi < r.row.claims;
+    switch (queue) {
+      case 'attention':
+        return r.score.value == null || belowClaim;
+      case 'rated':
+        return r.score.value != null;
+      case 'unrated':
+        return r.score.value == null;
+      case 'waiting':
+        return r.open + r.unknown > 0;
+      case 'refused':
+        return r.refused.n > 0;
+    }
+  });
+}
 export interface ScoreFilter {
   from: number;
   to: number;
