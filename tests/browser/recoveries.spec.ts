@@ -23,7 +23,6 @@ test('a recovery realised, the gainshare statement and the share invoice', async
   await expect(detail).toContainText('Raised');
   await detail.getByLabel('Money back reference').fill('CN-778');
   await detail.getByRole('button', { name: 'Record money back' }).click();
-  await rec.getByRole('button', { name: 'All', exact: true }).click();
   await expect(detail).toContainText('Realised: ₹10,000, credit note received, reference CN-778');
 
   // the statement: terms set by the admin, the share of what came back

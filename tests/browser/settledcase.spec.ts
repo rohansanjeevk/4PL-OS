@@ -44,7 +44,6 @@ test('a part credit on the invoice leaves the case open for the rest', async ({ 
   await expect(kase.getByTestId('case-settled')).toContainText('credit note number not recorded. This case is for the rest.');
   const num = (v: number) => v.toLocaleString('en-IN', { maximumFractionDigits: 2 });
   await expect(kase).toContainText(`Asked ${num(+(asked - part).toFixed(2))} INR`);
-  await main.getByRole('button', { name: 'All', exact: true }).click();
   await expect(main.getByRole('listitem').filter({ hasText: 'Realised' })).toHaveCount(1);
   expect(app.errors).toEqual([]);
 });
