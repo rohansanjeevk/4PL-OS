@@ -415,6 +415,18 @@ export interface EftiRow {
   source: string | null;
   note?: string;
 }
+/** The queues the EU freight data set element list can be filtered to (#2080, part of #564): needs
+ *  attention is every element nobody holds yet (value null, as each row states and the missing list
+ *  counts), noted is a missing element with the reason said, present is every element with a value,
+ *  all is every element. Needs attention and present partition the list, so filter and rows never
+ *  disagree. Filtering changes only what is shown; the preparation file stays the whole data set. */
+export type EftiQueue = 'attention' | 'noted' | 'present' | 'all';
+export function filterEftiRows<T extends Pick<EftiRow, 'value' | 'note'>>(list: readonly T[], queue: EftiQueue): T[] {
+  if (queue === 'all') return [...list];
+  if (queue === 'present') return list.filter((r) => r.value != null);
+  if (queue === 'noted') return list.filter((r) => r.value == null && !!r.note);
+  return list.filter((r) => r.value == null);
+}
 export interface EftiSet {
   ref: string;
   leg: number;
@@ -464,8 +476,8 @@ export function eftiDataSet(s: ShipmentState, leg: LegState, docs: Doc[], decisi
     row('eFTI620', 'Means of transport', 'Registration country code', null, { note: 'Not recorded with the vehicle' }),
     ...(road && oceanLeg(s) ? [row('eFTI374', 'Transport equipment', 'ID', get('Container', s.plan.refs.Container))] : []),
   ];
-  const missing = rows.filter((r) => r.value == null);
-  return { ref: s.plan.ref, leg: leg.seq, mode: road ? 'road' : 'air', from: from?.name ?? leg.from, to: LOC[leg.to]?.name ?? leg.to, rows, present: rows.length - missing.length, missing };
+  const missing = filterEftiRows(rows, 'attention');
+  return { ref: s.plan.ref, leg: leg.seq, mode: road ? 'road' : 'air', from: from?.name ?? leg.from, to: LOC[leg.to]?.name ?? leg.to, rows, present: filterEftiRows(rows, 'present').length, missing };
 }
 /** The file to keep or hand on: it says first what it is not. */
 export function eftiFile(d: EftiSet, now: number, simulated: boolean): string {
@@ -478,7 +490,7 @@ export function eftiFile(d: EftiSet, now: number, simulated: boolean): string {
       prepared: new Date(now).toISOString(),
       shipment: d.ref,
       leg: { number: d.leg, mode: d.mode, from: d.from, to: d.to },
-      present: d.rows.filter((r) => r.value != null).map(({ note: _, ...r }) => r),
+      present: filterEftiRows(d.rows, 'present').map(({ note: _, ...r }) => r),
       missing: d.missing.map((r) => ({ id: r.id, object: r.object, name: r.name, ...(r.note ? { note: r.note } : {}) })),
     },
     null,

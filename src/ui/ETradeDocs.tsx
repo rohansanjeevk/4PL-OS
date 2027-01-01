@@ -4,8 +4,8 @@ import { useMemo, useState } from 'react';
 import { useKernel } from '@/kernel/kernel';
 import type { LegState, ShipmentState } from '@/kernel/types';
 import {
-  billKey, draftBill, eftiDataSet, eftiFile, eftiLegs, filterBillFields, FORM_LABEL, issueEvent, NOT_CERTIFIED, NOT_TITLE, oceanLeg, practicePapers, projectBills, STANDARDS, stepEvent,
-  type BillField, type BillFieldQueue, type BillForm, type BillState, type ETradeEvent, type Standard,
+  billKey, draftBill, eftiDataSet, eftiFile, eftiLegs, filterBillFields, filterEftiRows, FORM_LABEL, issueEvent, NOT_CERTIFIED, NOT_TITLE, oceanLeg, practicePapers, projectBills, STANDARDS, stepEvent,
+  type BillField, type BillFieldQueue, type BillForm, type BillState, type EftiQueue, type ETradeEvent, type Standard,
 } from '@/kernel/etrade';
 import { PARTY } from '@/kernel/ref';
 import { Btn, cx } from './bits';
@@ -293,8 +293,12 @@ function Efti({ s, legs }: { s: ShipmentState; legs: LegState[] }) {
   const k = useKernel();
   const [seq, setSeq] = useState(legs[legs.length - 1].seq);
   const [msg, setMsg] = useState('');
+  const [queue, setQueue] = useState<EftiQueue>('all');
   const leg = legs.find((l) => l.seq === seq) ?? legs[0];
   const d = eftiDataSet(s, leg, k.docs.get(s.id) ?? [], k.docDecisions, (id) => PARTY[id]?.name);
+  const shown = filterEftiRows(d.rows, queue);
+  const missing = filterEftiRows(shown, 'attention');
+  const present = filterEftiRows(shown, 'present');
   return (
     <section aria-label="eFTI-style data set" data-testid="efti-set" className="space-y-2 rounded-card border border-line bg-raise p-3 text-body">
       <h3 className="font-semibold">
@@ -316,20 +320,39 @@ function Efti({ s, legs }: { s: ShipmentState; legs: LegState[] }) {
       <p className="text-small">
         {d.present} of {d.rows.length} elements present.
       </p>
-      <ul className="space-y-0.5 text-small" data-testid="efti-missing">
-        {d.missing.map((r) => (
-          <li key={r.id}>
-            <span className="text-amber">Missing</span> · {r.object}, {r.name} <span className="mono text-label text-muted">{r.id}</span>
-            {r.note ? `. ${r.note}` : ''}
-          </li>
+      <div className="flex flex-wrap items-center gap-1">
+        {(
+          [
+            ['attention', 'Needs attention', 'Queue: eFTI elements needing a look'],
+            ['noted', 'Missing, with a reason', 'Queue: missing eFTI elements with a reason said'],
+            ['present', 'Present', 'Queue: eFTI elements present'],
+            ['all', 'All elements', 'Queue: every eFTI element'],
+          ] as const
+        ).map(([v, label, aria]) => (
+          <button key={v} aria-label={aria} aria-pressed={queue === v} onClick={() => setQueue(v)} className={cx('min-h-[36px] rounded-[4px] px-2.5 text-[12px] sm:min-h-[26px]', queue === v ? 'bg-ink text-bg' : 'hover:bg-hover')}>
+            {label}
+          </button>
         ))}
-      </ul>
-      <details className="text-small">
-        <summary className="cursor-pointer">What is present</summary>
-        <ul className="mt-1 space-y-0.5">
-          {d.rows
-            .filter((r) => r.value != null)
-            .map((r) => (
+        <span className="ml-auto text-[12px] text-muted">
+          {shown.length} of {d.rows.length} shown
+        </span>
+      </div>
+      {shown.length === 0 && <p className="text-small text-muted">No elements in this queue.</p>}
+      {missing.length > 0 && (
+        <ul className="space-y-0.5 text-small" data-testid="efti-missing">
+          {missing.map((r) => (
+            <li key={r.id}>
+              <span className="text-amber">Missing</span> · {r.object}, {r.name} <span className="mono text-label text-muted">{r.id}</span>
+              {r.note ? `. ${r.note}` : ''}
+            </li>
+          ))}
+        </ul>
+      )}
+      {present.length > 0 && (
+        <details key={queue} open={queue === 'present'} className="text-small">
+          <summary className="cursor-pointer">What is present</summary>
+          <ul className="mt-1 space-y-0.5">
+            {present.map((r) => (
               <li key={r.id} className="break-words">
                 {r.object}, {r.name}: {r.value}
                 {r.unit ? ` ${r.unit}` : ''} <span className="text-label text-muted">
@@ -337,8 +360,9 @@ function Efti({ s, legs }: { s: ShipmentState; legs: LegState[] }) {
                 </span>
               </li>
             ))}
-        </ul>
-      </details>
+          </ul>
+        </details>
+      )}
       <Btn kind="line" onClick={async () => setMsg(await saveFile(`efti-preparation-${d.ref}-leg${d.leg}.json`, eftiFile(d, Date.now(), true), 'application/json'))}>
         Save the preparation file
       </Btn>
