@@ -620,5 +620,15 @@ export function projectScenarios(events: { type: string; recordedAt: number; act
   return [...m.values()].sort((a, b) => b.at - a.at);
 }
 
+/** Which saved scenarios the list shows (#1996, part of #564). */
+export type SavedScenarioQueue = 'late' | 'no-late' | 'moves' | 'no-moves' | 'all';
+/** The saved scenarios in one queue, from the same extra-late and moves facts each row states:
+ *  makes-late and no-extra-late partition the list, as do with-moves and no-moves. A run that adds
+ *  no late delivery is never in makes-late, however many moves it has. The order given is kept. */
+export function filterSavedScenarios<T extends { summary: Pick<ScenarioSummary, 'extraLate' | 'moves'> }>(saved: readonly T[], queue: SavedScenarioQueue): T[] {
+  if (queue === 'all') return [...saved];
+  return saved.filter((h) => (queue === 'late' ? h.summary.extraLate > 0 : queue === 'no-late' ? h.summary.extraLate <= 0 : queue === 'moves' ? h.summary.moves.length > 0 : h.summary.moves.length === 0));
+}
+
 /** A client's name for the screen; the room is internal, so cost figures may appear beside it. */
 export const clientShort = (id: string) => CLIENT[id]?.short ?? id;
