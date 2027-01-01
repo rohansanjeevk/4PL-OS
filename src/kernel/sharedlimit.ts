@@ -83,18 +83,21 @@ export function sharedWaits(costInr: number, events: Log, t: number, desk?: numb
 }
 const overShared = (most: number, spent: number) => `Agents have spent ${Number.isFinite(spent) ? inr(spent) : 'an unknown amount'} alone in the last 24 hours. With this they would pass the ${inr(most)} they may spend together.`;
 
-/** A record of money spent, or decided on, with no person behind it. */
-const alone = (e: KernelEvent) =>
+/** A record of money spent, or decided on, with no person behind it. The database's `alone_step` (migration
+ *  `20270101090000_shared_limit_check.sql`) names the same steps: keep the two in step. */
+export const alone = (e: KernelEvent) =>
   (SPENDS.has(e.type) && (e.actor === 'system' || isDesk(e.actor))) || ((e.type === 'AGENT_DONE' || e.type === 'AGENT_BOOKING_MADE') && e.alone) || (e.type === 'OPS_ACTED_ALONE' && e.approved.length > 0) || (e.type === 'OPS_PLAN_DECIDED' && e.auto && e.approved.length > 0);
-/** The kernel's last check on a document, whoever wrote it. `log` holds everything written here and not back yet. */
-export function guardShared(written: Log, log: () => Log, t: number, workspace: 'live' | 'sandbox'): void {
+/** The kernel's last check on a document, whoever wrote it. `log` holds everything written here and not back yet.
+ *  Returns what the document adds to what agents spent alone in the last 24 hours (zero when nothing), which `put`
+ *  stamps on a live document for the database's own check (`stampShared`, #1464). */
+export function guardShared(written: Log, log: () => Log, t: number, workspace: 'live' | 'sandbox'): number {
   const set = written.find((e) => e.type === 'AGENT_SHARED_LIMIT_SET') as Extract<KernelEvent, { type: 'AGENT_SHARED_LIMIT_SET' }> | undefined;
   if (set) {
     if (workspace === 'live' && !SHARED_ON_LIVE) throw new Error('The limit all agents share cannot be set in the live workspace yet, so nothing there spends money alone.');
     if (written.length !== 1 || set.actor === 'system' || isDesk(set.actor) || !amount(set.perDayInr)) throw new Error('The limit all agents share is an amount of zero or more, set on its own by an admin.');
   }
   const steps = written.filter(alone);
-  if (!steps.length) return;
+  if (!steps.length) return 0;
   const before = log();
   // a step dated outside the present would escape the 24 hours; one already on record is only being written again
   if (steps.some((e) => Math.abs(e.recordedAt - t) > 5 * 60_000 && !before.some((x) => x.id === e.id))) throw new Error('A step taken alone must carry the present time.');
@@ -102,8 +105,26 @@ export function guardShared(written: Log, log: () => Log, t: number, workspace: 
   if (steps.some((e) => SPENDS.has(e.type) && e.type !== 'TENDER_SENT' && e.type !== 'MITIGATION') && !written.some((e) => e.type === 'AGENT_DONE' && e.alone)) throw new Error('What this spends is not counted for any agent, so a person must do it.');
   const was = sharedSpent(before, t);
   const now = sharedSpent([...before, ...written], t);
-  if (now === was && Number.isFinite(was)) return; // it costs nothing, or is counted already
+  if (now === was && Number.isFinite(was)) return 0; // it costs nothing, or is counted already
   const { perDayInr } = sharedLimit(before);
   if (!(perDayInr > 0)) throw new Error('No limit shared by all agents is set, so a person must approve what spends money.');
   if (!(now <= perDayInr)) throw new Error(`${overShared(perDayInr, was)} A person must approve it.`);
+  return now - was;
+}
+
+/**
+ * The database adds up what agents spent alone from a stamp on each live document that holds such a step (#1464):
+ * `aloneInr`, beside `kind`. A batch too big for one document goes as parts (`fitDoc`), so the whole amount goes on the
+ * first part that holds a step taken alone and zero on the others, and it is counted once.
+ */
+export function stampShared<D extends { path: string; data: Record<string, unknown> }>(parts: D[], aloneInr: number): D[] {
+  let left = aloneInr;
+  return parts.map((p) => {
+    const d = p.data as { kind?: string; event?: KernelEvent; events?: KernelEvent[] };
+    const evs = d.kind === 'event' && d.event ? [d.event] : d.kind === 'batch' && Array.isArray(d.events) ? d.events : [];
+    if (!evs.some(alone)) return p;
+    const here = left;
+    left = 0;
+    return { ...p, data: { ...p.data, aloneInr: here } };
+  });
 }

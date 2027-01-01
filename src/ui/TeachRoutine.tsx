@@ -12,7 +12,7 @@ import { rateText } from '@/kernel/metrics';
 import { knowHow } from '@/kernel/knowhow';
 import { REASON_LABEL } from '@/kernel/precedent';
 import { MODE_LABEL } from '@/kernel/agents/contract';
-import { isStopped, modeOf } from '@/kernel/agents/book';
+import { filterTaughtRoutines, isStopped, modeOf, type TaughtRoutineQueue } from '@/kernel/agents/book';
 import { actionText, backtest, didAbout, FEW_CASES, MODE_WORD, pastCases, stepText, teachErrors, type Backtest } from '@/kernel/agents/taught';
 import { fromCases, readReply, routinePrompt, ruleReadRoutine } from '@/kernel/agents/taughtread';
 import { patternOffers } from '@/kernel/taughtpattern';
@@ -46,6 +46,11 @@ export function TeachRoutine({ onDesk }: { onDesk: () => void }) {
   const taught = useMemo(() => [...projectRoutines(k.events).values()].reverse(), [k.events]);
   const offers = useMemo(() => (k.role === 'viewer' ? [] : patternOffers(k.me, k.agentFacts(), k.now, people.map((p) => p.id))), [k.events, k.exceptions, k.me, k.now, k.role, people]); // eslint-disable-line react-hooks/exhaustive-deps
   const used = taught.filter((t) => !t.retired);
+  const [queue, setQueue] = useState<TaughtRoutineQueue>('all');
+  const shownUsed = filterTaughtRoutines(
+    used.map((t) => ({ t, stopped: isStopped(k.agentBook, t.id), mode: modeOf(k.agentBook, t.id) })),
+    queue,
+  ).map((r) => r.t);
   const key = stable([form.on, form.steps]);
   const tested = test?.key === key ? test.b : null;
   const can = k.role !== 'viewer';
@@ -212,8 +217,29 @@ export function TeachRoutine({ onDesk }: { onDesk: () => void }) {
         {!used.length ? (
           <p className="px-5 text-body text-muted">No routine yet. Once started it appears here, and in Everyday work under the desk whose work it is.</p>
         ) : (
-          <ul className="space-y-2 px-5">
-            {used.map((t) => (
+          <>
+            <div className="flex flex-wrap items-center gap-1.5 px-5 pb-2">
+              {(
+                [
+                  ['attention', 'Needs attention', 'Queue: in-use routines needing a look'],
+                  ['stopped', 'Stopped', 'Queue: in-use routines that are stopped'],
+                  ['alone', 'Acts alone', 'Queue: in-use routines set to act alone'],
+                  ['propose', 'Proposes', 'Queue: in-use routines that propose'],
+                  ['shadow', 'Shadow or off', 'Queue: in-use routines in shadow or off'],
+                  ['all', 'All in use', 'Queue: every routine in use'],
+                ] as [TaughtRoutineQueue, string, string][]
+              ).map(([q, label, aria]) => (
+                <button key={q} aria-label={aria} aria-pressed={queue === q} onClick={() => setQueue(q)} className={cx('min-h-[44px] rounded-[4px] border px-2.5 py-1 text-[12px] sm:min-h-0', queue === q ? 'border-ink bg-ink text-bg' : 'border-line bg-raise text-muted hover:bg-hover')}>
+                  {label}
+                </button>
+              ))}
+              <span className="text-[12px] text-muted">
+                {shownUsed.length} of {used.length} shown
+              </span>
+            </div>
+            {!shownUsed.length && <p className="px-5 pb-2 text-body text-muted">No routines in this queue.</p>}
+            <ul className="space-y-2 px-5">
+              {shownUsed.map((t) => (
               <li key={t.id} className="max-w-[920px] rounded-card border border-line bg-raise p-3 shadow-rest" aria-label={t.routine.name}>
                 <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1">
                   <h3 className="text-body font-semibold">{t.routine.name}</h3>
@@ -232,8 +258,9 @@ export function TeachRoutine({ onDesk }: { onDesk: () => void }) {
                   </div>
                 )}
               </li>
-            ))}
-          </ul>
+              ))}
+            </ul>
+          </>
         )}
         {taught.length > used.length && <p className="px-5 pt-2 text-small text-muted">Out of use: {taught.filter((t) => t.retired).slice(0, 8).map((t) => `${t.routine.name} (${rel(t.retired!.at, k.now)}${t.retired!.replacedBy ? ', replaced' : ''})`).join(', ')}.</p>}
       </section>

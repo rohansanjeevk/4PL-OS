@@ -11,3 +11,7 @@
 - When one kind of finding comes up on more than three bills and more than a quarter of them, no amount is given for it: the report asks whether the columns were read rightly.
 - The notes give exchange rates only when a line is in another currency, and count agreed rates.
 - A file that is not a list of invoices is refused in plain words.
+- **The drop-downs hold the file's own headings, unchanged.** Headings on two rows are joined, short forms and the field names of SAP and Tally are known, and a currency column is known by what it holds.
+- An estimate, a ledger with no bill numbers and a statement are named for what they are, with the export to bring instead. A file's own total rows are left out with a note, and nothing is asked of the person.
+- When no price could be checked and nothing was found, the first line says so, and does not read as a clean bill of health.
+- Worth a look, and never claimed: one number written two ways at one amount, a tax that is not the rate its own row names, and a credit note entered as a plus. Quantity times rate is held against the amount where the two columns give it on most rows.

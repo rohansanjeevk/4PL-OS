@@ -4,6 +4,8 @@ import type { RowError } from '../kernel/sheets';
 export function prospectErrorText(error: RowError): string {
   const { row, msg } = error;
   const at = `Row ${row}: `;
+  // what the whole file is, and not a fault in a row
+  if (/^This (?:looks like|doesn’t look like)/.test(msg)) return msg;
   if (/^Missing columns: /.test(msg)) return `Column headings: The file is missing these column headings: ${msg.slice('Missing columns: '.length)}. Add the headings to the file or choose the matching columns below.`;
   if (/^no /i.test(msg)) return `${at}The ${msg.slice(3)} is missing. Add it to this row in the file.`;
   const date = /^unreadable (service )?date "(.*)"$/i.exec(msg);
