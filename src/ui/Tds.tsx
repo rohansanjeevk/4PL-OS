@@ -7,6 +7,7 @@ import { PARTY } from '@/kernel/ref';
 import { tdsSummary, type PayState } from '@/kernel/payables';
 import { BASIS_LABEL, DEFAULT_TDS_RATES, QUARTER_LABEL, filterTdsCarriers, fyOf, tdsRule, validFy, type CarrierTax, type TdsQueue, type TdsRates } from '@/kernel/tds';
 import { Btn, cx, Intro } from './bits';
+import { QueueFilter, queueShown, type QueueOption } from './QueueFilter';
 import { ExportXlsx } from './xlsx';
 
 const inr = (v: number) => `₹${Math.round(v).toLocaleString('en-IN')}`;
@@ -71,35 +72,23 @@ export function TdsPanel({ st }: { st: PayState }) {
   const ratesOk = (Object.values(r) as string[]).every((x) => x !== '' && Number(x) >= 0 && Number(x) <= 50);
   const notRecorded = st.payables.filter((p) => !p.paid && p.tdsBasis === 'not recorded').length;
   const [queue, setQueue] = useState<TdsQueue>('all');
-  const shown = filterTdsCarriers(
-    carriers.map((id) => ({ id, basis: tdsRule(st.tds.carriers.get(id), st.tds.rates, now).basis })),
-    queue,
-  );
+  const tdsRows = carriers.map((id) => ({ id, basis: tdsRule(st.tds.carriers.get(id), st.tds.rates, now).basis }));
+  const queueOptions: readonly QueueOption<TdsQueue>[] = [
+    ['attention', 'Needs attention', 'Queue: carriers needing tax attention', filterTdsCarriers(tdsRows, 'attention').length],
+    ['not recorded', 'Not recorded', 'Queue: carriers with no tax details recorded', filterTdsCarriers(tdsRows, 'not recorded').length],
+    ['no PAN', 'No PAN held', 'Queue: carriers with no PAN held', filterTdsCarriers(tdsRows, 'no PAN').length],
+    ['declaration', 'Declaration held', 'Queue: carriers with a declaration held', filterTdsCarriers(tdsRows, 'declaration').length],
+    ['standard', 'Standard rate', 'Queue: carriers on the standard TDS rate', filterTdsCarriers(tdsRows, 'standard').length],
+    ['all', 'All carriers', 'Queue: every carrier for TDS', filterTdsCarriers(tdsRows, 'all').length],
+  ];
+  const shown = queueShown(tdsRows, filterTdsCarriers(tdsRows, queue), queueOptions.map(([, , , count]) => count));
   return (
     <section aria-label="TDS on carrier payments" className="mt-6">
       <h2 className="text-section font-semibold">TDS on carrier payments</h2>
       <Intro className="mt-1 max-w-[960px] text-muted" more={<>A transporter declaration for the year, with the PAN, means no deduction. A run fixes each invoice’s TDS when it is drafted; changing details or rates later does not rewrite it. A carrier with nothing recorded (a shipping line based abroad, say) gets no deduction until an admin records its details.</>}>
         Tax deducted at source under section 194C, on each invoice before GST. {notRecorded > 0 && <span className="text-amber"> {notRecorded} open payable{notRecorded === 1 ? ' has' : 's have'} a carrier with no tax details recorded.</span>}
       </Intro>
-      <div className="mt-2 flex flex-wrap items-center gap-1">
-        {(
-          [
-            ['attention', 'Needs attention'],
-            ['not recorded', 'Not recorded'],
-            ['no PAN', 'No PAN held'],
-            ['declaration', 'Declaration held'],
-            ['standard', 'Standard rate'],
-            ['all', 'All carriers'],
-          ] as const
-        ).map(([val, label]) => (
-          <button key={val} aria-pressed={queue === val} onClick={() => setQueue(val)} className={cx('min-h-[36px] rounded-[4px] px-2.5 text-[12px] sm:min-h-[26px]', queue === val ? 'bg-ink text-bg' : 'hover:bg-hover')}>
-            {label}
-          </button>
-        ))}
-        <span className="ml-auto text-[12px] text-muted" data-testid="tds-queue-count">
-          {shown.length} of {carriers.length} shown
-        </span>
-      </div>
+      <QueueFilter options={queueOptions} value={queue} onChange={setQueue} total={tdsRows.length} shown={shown.length} groupLabel="Carrier tax details queue" countTestId="tds-queue-count" className="mt-2" />
       {!!carriers.length && !shown.length && <p className="mt-1 text-muted">No carriers in this queue.</p>}
       <div className="overflow-x-auto">
       <table className="mt-1 w-full min-w-[720px] max-w-[1080px]" aria-label="Carrier tax details">

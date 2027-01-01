@@ -9,6 +9,7 @@ import { PayoutSteps } from './PayoutSteps';
 import { EarlyPayPanel } from './EarlyPay';
 import { DutyFinPanel } from './DutyFin';
 import { Btn, cx, Intro, PageHead } from './bits';
+import { QueueFilter, queueShown, type QueueOption } from './QueueFilter';
 import { day } from './format';
 
 const D = 864e5;
@@ -51,7 +52,13 @@ export function PayablesView() {
     await k.record({ type: 'PAYRUN_DRAFTED', run }, 'pay', run.id);
   };
   const open = openPayables(st);
-  const shownRuns = filterPayRuns(st.runs, runQueue);
+  const queueOptions: readonly QueueOption<PayRunQueue>[] = ([
+    ['draft', 'Needs approval', 'Queue: payment runs needing approval'],
+    ['approved', 'Approved', 'Queue: approved payment runs'],
+    ['void', 'Voided', 'Queue: voided payment runs'],
+    ['all', 'All runs', 'Queue: every payment run'],
+  ] as const).map(([v, label, aria]) => [v, label, aria, filterPayRuns(st.runs, v).length]);
+  const shownRuns = queueShown(st.runs, filterPayRuns(st.runs, runQueue), queueOptions.map((o) => o[3]));
   return (
     <div className="scroll-y h-full text-body" aria-label="Payables and cash">
       <PageHead
@@ -134,16 +141,7 @@ export function PayablesView() {
         </Btn>
       </div>
       {st.runs.length > 0 && (
-        <div className="mt-2 flex flex-wrap items-center gap-1">
-          {([['draft', 'Needs approval'], ['approved', 'Approved'], ['void', 'Voided'], ['all', 'All runs']] as const).map(([v, label]) => (
-            <button key={v} aria-pressed={runQueue === v} onClick={() => setRunQueue(v)} className={cx('h-[26px] rounded-[4px] px-2.5 text-[12px]', runQueue === v ? 'bg-ink text-bg' : 'hover:bg-hover')}>
-              {label}
-            </button>
-          ))}
-          <span className="ml-auto self-center text-[12px] text-muted" data-testid="pay-run-queue-count">
-            {shownRuns.length} of {st.runs.length} shown
-          </span>
-        </div>
+        <QueueFilter options={queueOptions} value={runQueue} onChange={setRunQueue} total={st.runs.length} shown={shownRuns.length} groupLabel="Show payment runs" countTestId="pay-run-queue-count" />
       )}
       {shownRuns.map((r) => (
         <div key={r.id} className="mt-2 rounded-[5px] border border-line" data-testid="pay-run">

@@ -5,6 +5,7 @@ import { filterVerdicts, logExport, proofOf, verify, verifyProof, type Verdict, 
 import type { KernelEvent, ShipmentState } from '@/kernel/types';
 import { useUi } from './Shell';
 import { Btn, cx } from './bits';
+import { QueueFilter, queueShown, type QueueOption } from './QueueFilter';
 import { abs } from './format';
 import { saveFile } from './savefile';
 
@@ -37,7 +38,15 @@ export function HistoryIntegrity() {
   const intact = res?.filter((v) => v.status === 'intact') ?? [];
   const unsealed = res ? filterVerdicts(res, 'unsealed') : [];
   const pending = res?.reduce((a, v) => a + v.since, 0) ?? 0;
-  const shown = res ? filterVerdicts(res, queue) : [];
+  const queueOptions: readonly QueueOption<VerdictQueue>[] = [
+    ['attention', 'Needs attention', 'Queue: histories needing attention', filterVerdicts(res ?? [], 'attention').length],
+    ['broken', 'Broken', 'Queue: broken histories', filterVerdicts(res ?? [], 'broken').length],
+    ['unsealed', 'Never sealed', 'Queue: histories never sealed', filterVerdicts(res ?? [], 'unsealed').length],
+    ['since', 'Events since seal', 'Queue: histories with events since their seal', filterVerdicts(res ?? [], 'since').length],
+    ['covered', 'Fully covered', 'Queue: histories fully covered', filterVerdicts(res ?? [], 'covered').length],
+    ['all', 'All histories', 'Queue: every history', filterVerdicts(res ?? [], 'all').length],
+  ];
+  const shown = queueShown(res ?? [], filterVerdicts(res ?? [], queue), queueOptions.map(([, , , count]) => count));
   return (
     <section className="space-y-3 bg-bg p-5" aria-label="History integrity">
       <h2 className="text-[14px] font-semibold">History integrity</h2>
@@ -72,25 +81,7 @@ export function HistoryIntegrity() {
           <p>
             <span className={cx(broken.length ? 'font-medium text-red' : 'text-ok')}>{broken.length ? `${broken.length} broken` : 'None broken'}</span> · {intact.length} intact · {unsealed.length} never sealed{pending ? ` · ${pending} events recorded since their last seal, not yet covered` : ''}.
           </p>
-          <div className="mt-2 flex flex-wrap items-center gap-1">
-            {(
-              [
-                ['attention', 'Needs attention'],
-                ['broken', 'Broken'],
-                ['unsealed', 'Never sealed'],
-                ['since', 'Events since seal'],
-                ['covered', 'Fully covered'],
-                ['all', 'All histories'],
-              ] as const
-            ).map(([val, label]) => (
-              <button key={val} aria-pressed={queue === val} onClick={() => setQueue(val)} className={cx('min-h-[36px] rounded-[4px] px-2.5 text-[12px] sm:min-h-[26px]', queue === val ? 'bg-ink text-bg' : 'hover:bg-hover')}>
-                {label}
-              </button>
-            ))}
-            <span className="ml-auto text-[12px] text-muted" data-testid="history-integrity-queue-count">
-              {shown.length} of {res.length} shown
-            </span>
-          </div>
+          <QueueFilter options={queueOptions} value={queue} onChange={setQueue} total={res.length} shown={shown.length} groupLabel="History integrity queue" countTestId="history-integrity-queue-count" className="mt-2" />
           {!shown.length && <p className="mt-2 text-muted">No histories in this queue.</p>}
           {shown.length > 0 && (
             <ul className="mt-1 space-y-1">

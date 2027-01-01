@@ -5,6 +5,7 @@ import { CLIENT, PARTY } from '@/kernel/ref';
 import { OTHER_DEFINITIONS } from '@/kernel/metrics';
 import { CHECKS, CHECK_LABEL, POOR, dataQuality, filterScores, type Score, type ScoreQueue } from '@/kernel/dataquality';
 import { cx, Empty, Intro, PageHead } from './bits';
+import { QueueFilter, queueShown, type QueueOption } from './QueueFilter';
 import { Def } from './Explore';
 
 const pct = (v: number) => `${(v * 100).toFixed(v < 0.1 ? 1 : 0)}%`;
@@ -18,7 +19,13 @@ export function DataQualityView({ ships }: { ships: Map<string, ShipmentState> }
   const [queue, setQueue] = useState<ScoreQueue>('all');
   const [open, setOpen] = useState<string | null>(null);
   const all = dq[by];
-  const rows = filterScores(all, queue);
+  const queueOptions: QueueOption<ScoreQueue>[] = ([
+    ['poor', `Poor, under ${POOR}`, 'Queue: poor data-quality scores'],
+    ['ok', 'Not poor', 'Queue: data-quality scores that are not poor'],
+    ['unscored', 'Not scored yet', 'Queue: data-quality scores not scored yet'],
+    ['all', 'All', 'Queue: every data-quality score'],
+  ] as const).map(([v, label, aria]) => [v, label, aria, filterScores(all, v).length]);
+  const rows = queueShown(all, filterScores(all, queue), queueOptions.map((o) => o[3]));
   const name = (key: string) => (by === 'carrier' ? (PARTY[key]?.name ?? key) : by === 'client' ? (CLIENT[key]?.short ?? key) : (SOURCE_WORD[key] ?? key));
   const poor = filterScores(dq.carrier, 'poor');
   const sim = k.workspace === 'sandbox';
@@ -93,25 +100,7 @@ export function DataQualityView({ ships }: { ships: Map<string, ShipmentState> }
           </button>
         ))}
       </div>
-      {all.length > 0 && (
-        <div className="mt-2 flex flex-wrap items-center gap-1">
-          {(
-            [
-              ['poor', `Poor, under ${POOR}`],
-              ['ok', 'Not poor'],
-              ['unscored', 'Not scored yet'],
-              ['all', 'All'],
-            ] as const
-          ).map(([v, label]) => (
-            <button key={v} aria-pressed={queue === v} onClick={() => setQueue(v)} className={cx('min-h-[36px] rounded-[4px] px-2.5 text-[12.5px] sm:min-h-[28px]', queue === v ? 'bg-ink text-bg' : 'hover:bg-hover')}>
-              {label}
-            </button>
-          ))}
-          <span className="ml-auto text-[12px] text-muted" data-testid="dq-queue-count">
-            {rows.length} of {all.length} shown
-          </span>
-        </div>
-      )}
+      {all.length > 0 && <QueueFilter options={queueOptions} value={queue} onChange={setQueue} total={all.length} shown={rows.length} groupLabel="Filter data-quality scores by queue" countTestId="dq-queue-count" className="mt-2" />}
       {all.length === 0 ? (
         <div className="mt-3">
           <Empty title="Nothing to check yet">No steps or status messages in the last 28 days.</Empty>

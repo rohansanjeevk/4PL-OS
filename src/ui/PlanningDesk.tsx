@@ -7,7 +7,7 @@ import { useKernel } from '@/kernel/kernel';
 import { modeOf, projectAgents, type BookedProposal } from '@/kernel/agents/book';
 import { MODE_LABEL } from '@/kernel/agents/contract';
 import { deskInputs } from '@/kernel/agents/planning';
-import { planningDesk, practicePlanning, decisionScenarios, HORIZON_D, type Band3, type DeskOption, type DeskView, type PlanningDecision, type WeekSeen } from '@/kernel/planningdesk';
+import { filterWatched, planningDesk, practicePlanning, decisionScenarios, HORIZON_D, type Band3, type DeskOption, type DeskView, type PlanningDecision, type WatchedQueue, type WeekSeen } from '@/kernel/planningdesk';
 import { projectInventory } from '@/kernel/inventory';
 import { projectIbpCycles } from '@/kernel/ibpcycle';
 import { PERIOD_LABEL } from '@/kernel/demand';
@@ -16,6 +16,7 @@ import { LOC } from '@/kernel/ref';
 import type { KernelEvent } from '@/kernel/types';
 import { Btn, cx, Empty, Intro, PageHead, SectionHead } from './bits';
 import { Def } from './Explore';
+import { QueueFilter, queueShown, type QueueOption } from './QueueFilter';
 
 const n0 = (v: number) => Math.round(v).toLocaleString('en-IN');
 const inr = (v: number) => `₹${n0(v)}`;
@@ -304,9 +305,25 @@ function Watching({ view, full }: { view: DeskView; full: boolean }) {
 }
 function WatchedTable({ view }: { view: DeskView }) {
   const order = { decision: 0, 'left its range, no decision needed': 1, 'not judged': 2, 'in range': 3 } as const;
-  const rows = [...view.watched].sort((a, b) => order[a.state] - order[b.state]);
+  const all = [...view.watched].sort((a, b) => order[a.state] - order[b.state]);
+  const [queue, setQueue] = useState<WatchedQueue>('all');
+  const queueOptions: QueueOption<WatchedQueue>[] = (
+    [
+      ['attention', 'Needs attention', 'Queue: watched items needing a look'],
+      ['decision', 'Decision raised', 'Queue: watched items with a decision raised'],
+      ['covered', 'Out of range, covered', 'Queue: watched items out of range but covered'],
+      ['notjudged', 'Not judged', 'Queue: watched items not judged'],
+      ['inrange', 'In range', 'Queue: watched items in range'],
+      ['all', 'All watched', 'Queue: every watched item'],
+    ] as const
+  ).map(([v, label, aria]) => [v, label, aria, filterWatched(all, v).length]);
+  const rows = queueShown(all, filterWatched(all, queue), queueOptions.map((o) => o[3]));
   const LABEL = { decision: 'Decision raised', 'left its range, no decision needed': 'Out of range, covered', 'not judged': 'Not judged', 'in range': 'In range' };
   return (
+    <>
+      <QueueFilter options={queueOptions} value={queue} onChange={setQueue} total={all.length} shown={rows.length} groupLabel="Filter watched items by queue" className="mb-2" />
+      {!rows.length && <p className="pb-2 text-muted">No watched items in this queue.</p>}
+      <div className="overflow-x-auto">
     <table className="tnum w-full text-left">
       <thead className="text-small text-muted">
         <tr>
@@ -330,6 +347,8 @@ function WatchedTable({ view }: { view: DeskView }) {
         })}
       </tbody>
     </table>
+      </div>
+    </>
   );
 }
 

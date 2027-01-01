@@ -9,9 +9,9 @@
 // page into rows (kernel/prospectpdf.ts) that a person confirms (ProspectPdf.tsx) before they count as the invoice file.
 // It takes no kernel and no store, so it cannot write to them.
 import { lazy, Suspense, useEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from 'react';
-import { auditProspect, FINDING_LABEL, headline, PROSPECT_FIELDS, prospectTable, readProspectInvoices, readProspectRates, readProspectShipments, reportSheets, type ProspectFile, type ProspectLeg, type ProspectLine, type ProspectPack, type ProspectRate, type ProspectRead, type ProspectReport } from '@/kernel/prospect';
+import { auditProspect, FINDING_LABEL, headline, PROSPECT_FIELDS, prospectColumns, prospectMissing, readProspectInvoices, readProspectRates, readProspectShipments, reportSheets, type ProspectFile, type ProspectLeg, type ProspectLine, type ProspectPack, type ProspectRate, type ProspectRead, type ProspectReport } from '@/kernel/prospect';
 import { SAMPLE_PROSPECT, sampleProspect } from '@/kernel/prospectsample';
-import { guessMapping, missingFields, toWorkbook, type SheetMapping } from '@/kernel/sheets';
+import { toWorkbook, type SheetMapping } from '@/kernel/sheets';
 import { money } from '@/kernel/audit';
 import type { PdfFile } from '@/kernel/prospectpdf';
 import type { PdfAgreement } from '@/kernel/prospectratespdf';
@@ -19,8 +19,9 @@ import { Btn, cx, Stat, Waiting } from './bits';
 import { loadXlsx, readFileRows, saveFile } from './xlsx';
 import { day } from './format';
 import { prospectErrorText } from './prospectErrorText';
-import { askHeadline, asking, askKinds, askLines, askSheets, askTitle } from './asking';
-import { ColumnsNeeded, ColumnSelect, Held, ListsAllQuestion, oneAmount, ReadAsLine, sentTwice, withoutRefusal, type ListsAll } from './checkreads';
+import { askHeadline, asking, looked, nothingFound, tested, testedOn, testedShort, withoutRates, askKinds, askLines, askSheets, askTitle } from './asking';
+import { ColumnsNeeded, ColumnSelect, GaveWayNote, Held, ListsAllQuestion, oneAmount, ReadAsLine, sentTwice, withoutRefusal, type ListsAll } from './checkreads';
+import { chooseColumn, type GaveWay } from './columnchoice';
 import { FILE_HELP, labelOf, plainly, termsIn } from './freightwords';
 
 // only a prospect with PDFs needs the reader and its table
@@ -33,6 +34,11 @@ type Slot = {
   examples?: number;
   rows: string[][];
   map: SheetMapping;
+  /** the columns the visitor chose, and the page's guesses that gave way to them (columnchoice.ts) */
+  chosen?: string[];
+  gave?: GaveWay[];
+  /** the visitor says it is a list of bills, whatever it looks like */
+  bills?: true;
   /** invoices confirmed from PDFs: the files, to look at again, and where each row came from */
   pdf?: { files: PdfFile[]; from: Record<number, string> };
   /** rates confirmed from PDFs: the agreements, to look at again (#1402) */
@@ -105,7 +111,7 @@ type Reads = { invoices: ProspectRead<ProspectLine> | null; rates: ProspectRead<
 export interface CheckParts {
   reads: Reads;
   /** the file chosen for each, with how many example rows of the blank sheet were in it; `rows` is another object for each choice */
-  files: Partial<Record<ProspectFile, { name: string; examples: number; rows: unknown }>>;
+  files: Partial<Record<ProspectFile, { name: string; examples: number; rows: unknown; gave?: GaveWay[] }>>;
   simulated: boolean;
   /** something is loaded, or being looked at */
   loaded: boolean;
@@ -151,7 +157,7 @@ export function InvoiceCheck({ now, samples, ratesOptional = false, words, runSa
 
   const reads: Reads = useMemo(() => {
     const { invoices, rates, shipments } = st.files;
-    return { invoices: invoices ? readProspectInvoices(invoices.rows, invoices.map) : null, rates: rates ? readProspectRates(rates.rows, rates.map) : null, shipments: shipments ? readProspectShipments(shipments.rows, shipments.map) : null };
+    return { invoices: invoices ? readProspectInvoices(invoices.rows, invoices.map, { bills: invoices.bills }) : null, rates: rates ? readProspectRates(rates.rows, rates.map) : null, shipments: shipments ? readProspectShipments(shipments.rows, shipments.map) : null };
   }, [st.files]);
   // with one amount for a whole bill there is no charge the answer could matter to
   const asksAll = !!reads.rates?.askListsAll && !oneAmount(reads.invoices);
@@ -240,14 +246,14 @@ export function InvoiceCheck({ now, samples, ratesOptional = false, words, runSa
       const rows = all.map((x) => (EXAMPLE.test(x[0] ?? '') ? [] : x));
       const examples = all.filter((x) => EXAMPLE.test(x[0] ?? '')).length;
       own();
-      set({ ...kept, files: { ...kept.files, [f]: { name: file.name, ...(examples ? { examples } : {}), rows, map: guessMapping(prospectTable(rows, f).headers, PROSPECT_FIELDS[f].fields) } }, simulated: false, report: null, ...(f === 'invoices' ? { review: undefined } : f === 'rates' ? { rateReview: undefined, listsAll: undefined } : {}) });
+      set({ ...kept, files: { ...kept.files, [f]: { name: file.name, ...(examples ? { examples } : {}), rows, map: prospectColumns(rows, f).map } }, simulated: false, report: null, ...(f === 'invoices' ? { review: undefined } : f === 'rates' ? { rateReview: undefined, listsAll: undefined } : {}) });
     } catch {
       setErr('This file could not be read. Save it as an Excel (.xlsx) or CSV file, then choose it again.');
     }
   };
   const sample = () => {
     const p = sampleProspect(now);
-    const slot = (name: string, rows: string[][], f: ProspectFile): Slot => ({ name, rows, map: guessMapping(prospectTable(rows, f).headers, PROSPECT_FIELDS[f].fields) });
+    const slot = (name: string, rows: string[][], f: ProspectFile): Slot => ({ name, rows, map: prospectColumns(rows, f).map });
     set({ who: SAMPLE_PROSPECT, files: { invoices: slot('sample-invoices.xlsx', p.invoices, 'invoices'), rates: slot('sample-rate-sheet.xlsx', p.rates, 'rates'), shipments: slot('sample-shipments.xlsx', p.shipments, 'shipments') }, simulated: true, report: null });
   };
   // the made-up company in one press: its files are chosen, and the audit runs once they have been read
@@ -276,7 +282,7 @@ export function InvoiceCheck({ now, samples, ratesOptional = false, words, runSa
     const bad = new Set(p.planted.filter((x) => ['base_overcharge', 'no_basis', 'total_mismatch', 'duplicate_line'].includes(x.kind)).map((x) => x.invoice));
     const pick = samplePdfInvoices(now).filter((x) => bad.has(x.invoice));
     const one = ['BHL', 'SAC', 'KRW'].flatMap((c) => pick.filter((x) => x.invoice.startsWith(c)).slice(0, c === 'KRW' ? 1 : 2));
-    const slot = (name: string, rows: string[][], f: ProspectFile): Slot => ({ name, rows, map: guessMapping(prospectTable(rows, f).headers, PROSPECT_FIELDS[f].fields) });
+    const slot = (name: string, rows: string[][], f: ProspectFile): Slot => ({ name, rows, map: prospectColumns(rows, f).map });
     set({ who: SAMPLE_PROSPECT, files: { rates: slot('sample-rate-sheet.xlsx', p.rates, 'rates'), shipments: slot('sample-shipments.xlsx', p.shipments, 'shipments') }, simulated: true, report: null });
     await openPdfs(one.map((x) => ({ name: x.name, blob: new Blob([x.bytes as BlobPart], { type: 'application/pdf' }) })), true);
   };
@@ -286,7 +292,7 @@ export function InvoiceCheck({ now, samples, ratesOptional = false, words, runSa
     setStep('Making the sample PDFs…');
     const { sampleRatePdfs } = await import('@/kernel/prospectratespdfsample');
     const p = sampleProspect(now);
-    const slot = (name: string, rows: string[][], f: ProspectFile): Slot => ({ name, rows, map: guessMapping(prospectTable(rows, f).headers, PROSPECT_FIELDS[f].fields) });
+    const slot = (name: string, rows: string[][], f: ProspectFile): Slot => ({ name, rows, map: prospectColumns(rows, f).map });
     set({ who: SAMPLE_PROSPECT, files: { invoices: slot('sample-invoices.xlsx', p.invoices, 'invoices'), shipments: slot('sample-shipments.xlsx', p.shipments, 'shipments') }, simulated: true, report: null });
     await openPdfs(sampleRatePdfs(now).map((x) => ({ name: x.name, blob: new Blob([x.bytes as BlobPart], { type: 'application/pdf' }) })), true, 'rates');
   };
@@ -297,7 +303,8 @@ export function InvoiceCheck({ now, samples, ratesOptional = false, words, runSa
     setTimeout(() => {
       try {
         const pack: ProspectPack = { lines: reads.invoices?.items ?? [], rates: reads.rates?.items ?? [], legs: reads.shipments?.items ?? [], simulated: st.simulated, files: ORDER.map((f) => st.files[f]?.name).filter(Boolean) as string[], ...(asksAll ? { listsAll: st.listsAll } : {}) };
-        const report = auditProspect(pack, Date.now());
+        const audited = auditProspect(pack, Date.now());
+        const report = words.ask && !st.files.rates ? withoutRates(audited) : audited;
         const say = (s: string) => {
           const t = plainly(words.rateSheet ? s.replaceAll('Prospect rate sheet', words.rateSheet) : s);
           return words.ask ? asking(t) : t;
@@ -330,29 +337,34 @@ export function InvoiceCheck({ now, samples, ratesOptional = false, words, runSa
   const clear = () => set({ who: '', files: {}, simulated: false, report: null });
 
   // the columns asked for stay on the page until the file can be read, so the one being chosen does not go from under the hand
-  const columnsAsked = useRef<Partial<Record<ProspectFile, { rows: unknown; keys: string[] }>>>({});
+  const columnsAsked = useRef<Partial<Record<ProspectFile, { rows: unknown; keys: string[]; strange: boolean }>>>({});
   const columnsFor = (f: ProspectFile): string[] => {
     const [file, read] = [st.files[f], reads[f]];
     if (!file || !read || read.items.length) return delete columnsAsked.current[f], [];
     const before = columnsAsked.current[f];
     const keys = new Set(before?.rows === file.rows ? before.keys : []);
     // two heading rows, or one heading twice, are put right in the file and not by choosing
-    if (!keys.size && !read.refused && !read.errors.some((e) => e.msg.startsWith('Missing columns'))) return [];
-    for (const x of PROSPECT_FIELDS[f].fields) if ((x.required && !file.map[x.key]) || (read.refused && (read.refused.field === x.key || file.map[x.key] === read.refused.column))) keys.add(x.key);
-    columnsAsked.current[f] = { rows: file.rows, keys: [...keys] };
+    if (read.errors.some((e) => /^(More than one possible header|Repeated column heading)/.test(e.msg))) return [];
+    const missing = prospectMissing(file.rows, f, file.map);
+    for (const x of PROSPECT_FIELDS[f].fields) if (missing.includes(x.label) || (read.refused && (read.refused.field === x.key || file.map[x.key] === read.refused.column))) keys.add(x.key);
+    // not one heading was known when the file came: it is likely the wrong file
+    const strange = file.bills ? false : before?.rows === file.rows ? before.strange : !!read.notBills || !Object.values(file.map).some(Boolean);
+    columnsAsked.current[f] = { rows: file.rows, keys: [...keys], strange };
     return [...keys];
   };
-  const onMap = (f: ProspectFile) => (map: SheetMapping) => set({ ...st, files: { ...st.files, [f]: { ...st.files[f]!, map } }, report: null, ...(f === 'rates' ? { listsAll: undefined } : {}) });
+  const onMap = (f: ProspectFile) => (map: SheetMapping) => set({ ...st, files: { ...st.files, [f]: { ...st.files[f]!, ...chooseColumn(st.files[f]!, map) } }, report: null, ...(f === 'rates' ? { listsAll: undefined } : {}) });
+  const onRemove = (f: ProspectFile) => set({ ...st, files: { ...st.files, [f]: undefined }, report: null });
   const onListsAll = (listsAll: ListsAll) => set({ ...st, listsAll, report: null });
   const need: CheckParts['need'] = (f) => {
     const keys = columnsFor(f);
     const file = st.files[f];
-    if (file && keys.length) return { open: true, columns: true, body: <ColumnsNeeded key={file.name} f={f} name={file.name} rows={file.rows} map={file.map} keys={keys} refused={reads[f]?.refused} onMap={onMap(f)} /> };
+    if (file && (keys.length || reads[f]?.notBills)) return { open: true, columns: true, body: <ColumnsNeeded key={file.name} f={f} name={file.name} rows={file.rows} map={file.map} keys={keys} gave={file.gave} not={reads[f]?.notBills} onBills={() => set({ ...st, files: { ...st.files, [f]: { ...file, bills: true } }, report: null })} refused={reads[f]?.refused} onMap={onMap(f)} another={columnsAsked.current[f]?.strange && <ChooseFile f={f} bare chosen fromPdf={false} busy={!!step} onOpen={(files) => openAll(f, files)} onRemove={() => onRemove(f)} />} /> };
     if (f === 'rates' && asksAll && !reads.rates?.refused) return { open: !st.listsAll, columns: false, body: <ListsAllQuestion value={st.listsAll} onAnswer={onListsAll} /> };
     return null;
   };
-  const slot = (f: ProspectFile, bare = false) => (
-    <FileSlot key={f} f={f} bare={bare} asked={bare && !!need(f)?.columns} help={f === 'shipments' ? words.shipments : undefined} slot={st.files[f]} result={reads[f]} asksAll={f === 'rates' && asksAll} listsAll={st.listsAll} onListsAll={onListsAll} busy={!!step} onOpen={(files) => openAll(f, files)} onReview={() => set({ ...st, ...(f === 'rates' ? { rateReview: st.files.rates?.agreements } : { review: st.files[f]?.pdf?.files }) })} onMap={onMap(f)} onRemove={() => set({ ...st, files: { ...st.files, [f]: undefined }, report: null })} />
+  // a file that is likely the wrong one is offered its button above the columns, and not a second time here
+  const slot = (f: ProspectFile, bare = false) => bare && need(f)?.columns && columnsAsked.current[f]?.strange ? null : (
+    <FileSlot key={f} f={f} bare={bare} onBills={() => set({ ...st, files: { ...st.files, [f]: { ...st.files[f]!, bills: true } }, report: null })} asked={bare && !!need(f)?.columns} help={f === 'shipments' ? words.shipments : undefined} slot={st.files[f]} result={reads[f]} asksAll={f === 'rates' && asksAll} listsAll={st.listsAll} onListsAll={onListsAll} busy={!!step} onOpen={(files) => openAll(f, files)} onReview={() => set({ ...st, ...(f === 'rates' ? { rateReview: st.files.rates?.agreements } : { review: st.files[f]?.pdf?.files }) })} onMap={onMap(f)} onRemove={() => onRemove(f)} />
   );
   const review = st.review && (
         <Suspense fallback={<Waiting className="p-5">Opening the rows…</Waiting>}>
@@ -388,7 +400,7 @@ export function InvoiceCheck({ now, samples, ratesOptional = false, words, runSa
       <>
         {layout({
           reads,
-          files: Object.fromEntries(ORDER.flatMap((f) => (st.files[f] ? [[f, { name: st.files[f]!.name, examples: st.files[f]!.examples ?? 0, rows: st.files[f]!.rows }]] : []))),
+          files: Object.fromEntries(ORDER.flatMap((f) => (st.files[f] ? [[f, { name: st.files[f]!.name, examples: st.files[f]!.examples ?? 0, rows: st.files[f]!.rows, gave: st.files[f]!.gave }]] : []))),
           simulated: st.simulated,
           loaded,
           review,
@@ -457,11 +469,40 @@ export function InvoiceCheck({ now, samples, ratesOptional = false, words, runSa
   );
 }
 
-function FileSlot({ f, bare, asked, help, slot, result: read, asksAll, listsAll, onListsAll, busy, onOpen, onReview, onMap, onRemove }: { /** the page asks for its columns itself, above */ asked: boolean; asksAll: boolean; listsAll?: ListsAll; onListsAll: (a: ListsAll) => void; f: ProspectFile; bare?: boolean; help?: string; slot?: Slot; result: ProspectRead<unknown> | null; busy: boolean; onOpen: (files: File[]) => void; onReview: () => void; onMap: (m: SheetMapping) => void; onRemove: () => void }) {
+/** The button for one file, and the way to take it out again. */
+function ChooseFile({ f, bare, chosen, fromPdf, busy, onOpen, onRemove }: { f: ProspectFile; bare?: boolean; chosen: boolean; fromPdf: boolean; busy: boolean; onOpen: (files: File[]) => void; onRemove: () => void }) {
   const spec = PROSPECT_FIELDS[f];
-  const headers = useMemo(() => (slot ? prospectTable(slot.rows, f).headers.filter(Boolean) : []), [slot, f]);
-  const missing = slot ? missingFields(slot.map, spec.fields) : [];
   const takesPdf = f !== 'shipments';
+  return (
+    <div className="flex flex-wrap items-center gap-2">
+      <label className={cx('inline-flex cursor-pointer items-center rounded-[4px] border border-line bg-raise font-medium hover:bg-hover', bare ? 'min-h-11 px-4 text-body focus-within:ring-2 focus-within:ring-ai' : 'h-7 px-2.5 text-[12.5px]')}>
+        {fromPdf ? 'Add PDFs or choose another file' : chosen ? 'Choose another file' : takesPdf ? 'Choose PDFs, or an Excel or CSV file' : 'Choose a file'}
+        <input
+          type="file"
+          accept={takesPdf ? '.pdf,.xlsx,.xls,.csv,application/pdf' : '.xlsx,.xls,.csv'}
+          multiple={takesPdf}
+          disabled={busy}
+          className="sr-only"
+          aria-label={`${spec.label} file`}
+          onChange={(e) => {
+            const files = [...(e.target.files ?? [])];
+            e.target.value = ''; // the same file can be chosen again after it was left out
+            if (files.length) onOpen(files);
+          }}
+        />
+      </label>
+      {chosen && (
+        <button className="text-[12px] text-muted underline" onClick={onRemove}>
+          Remove
+        </button>
+      )}
+    </div>
+  );
+}
+function FileSlot({ f, bare, onBills, asked, help, slot, result: read, asksAll, listsAll, onListsAll, busy, onOpen, onReview, onMap, onRemove }: { onBills: () => void; /** the page asks for its columns itself, above */ asked: boolean; asksAll: boolean; listsAll?: ListsAll; onListsAll: (a: ListsAll) => void; f: ProspectFile; bare?: boolean; help?: string; slot?: Slot; result: ProspectRead<unknown> | null; busy: boolean; onOpen: (files: File[]) => void; onReview: () => void; onMap: (m: SheetMapping) => void; onRemove: () => void }) {
+  const spec = PROSPECT_FIELDS[f];
+  const headers = useMemo(() => (slot ? prospectColumns(slot.rows, f).headers : []), [slot, f]);
+  const missing = slot ? prospectMissing(slot.rows, f, slot.map) : [];
   const fromPdf = !!slot?.pdf || !!slot?.agreements;
   const refused = read?.refused;
   const readAs = read?.readAs;
@@ -471,29 +512,7 @@ function FileSlot({ f, bare, asked, help, slot, result: read, asksAll, listsAll,
     <section className={cx('space-y-2', !bare && 'bg-bg p-5')} aria-label={spec.label}>
       {!bare && <h2 className="text-section font-semibold">{spec.label}</h2>}
       {!bare && <p className="text-[12px] text-muted">{help ?? (f === 'shipments' ? spec.help : FILE_HELP[f])}</p>}
-      <div className="flex flex-wrap items-center gap-2">
-        <label className={cx('inline-flex cursor-pointer items-center rounded-[4px] border border-line bg-raise font-medium hover:bg-hover', bare ? 'min-h-11 px-4 text-body focus-within:ring-2 focus-within:ring-ai' : 'h-7 px-2.5 text-[12.5px]')}>
-          {fromPdf ? 'Add PDFs or choose another file' : slot ? 'Choose another file' : takesPdf ? 'Choose PDFs, or an Excel or CSV file' : 'Choose a file'}
-          <input
-            type="file"
-            accept={takesPdf ? '.pdf,.xlsx,.xls,.csv,application/pdf' : '.xlsx,.xls,.csv'}
-            multiple={takesPdf}
-            disabled={busy}
-            className="sr-only"
-            aria-label={`${spec.label} file`}
-            onChange={(e) => {
-              const files = [...(e.target.files ?? [])];
-              e.target.value = ''; // the same file can be chosen again after it was left out
-              if (files.length) onOpen(files);
-            }}
-          />
-        </label>
-        {slot && (
-          <button className="text-[12px] text-muted underline" onClick={onRemove}>
-            Remove
-          </button>
-        )}
-      </div>
+      <ChooseFile f={f} bare={bare} chosen={!!slot} fromPdf={fromPdf} busy={busy} onOpen={onOpen} onRemove={onRemove} />
       {slot && result && (
         <>
           {!asked && <p className={cx('text-[12.5px]', result.errors.length ? 'text-amber' : 'text-muted')} data-testid={`prospect-${f}-read`}>
@@ -505,6 +524,12 @@ function FileSlot({ f, bare, asked, help, slot, result: read, asksAll, listsAll,
             </button>
           )}
           {readAs && !bare && <ReadAsLine r={readAs} />}
+          {!bare && read?.notBills && (
+            <button className="text-[12px] text-muted underline" onClick={onBills}>
+              It is a list of bills
+            </button>
+          )}
+          {!bare && <GaveWayNote f={f} gave={slot.gave} />}
           {refused && !bare && (
             <p className="text-body text-red" role="alert" data-testid={`refused-${f}`}>
               {refused.why} Choose another column for {labelOf(spec.fields.find((x) => x.key === refused.field)?.label ?? refused.field)}, below.
@@ -592,10 +617,10 @@ function printEl(el: HTMLElement | null) {
   }
 }
 
-async function downloadReport(r: ProspectReport, who: string, from: Record<number, string> | undefined, words: CheckWords) {
+async function downloadReport(r: ProspectReport, who: string, from: Record<number, string> | undefined, words: CheckWords, rates: boolean) {
   const X = await loadXlsx();
   const { dataLine } = words;
-  const specs = (words.ask ? askSheets(r, who, from, words.limits) : reportSheets(r, who, from)).map((s) => (dataLine && s.dataLine ? { ...s, dataLine } : s));
+  const specs = (words.ask ? askSheets(r, who, from, words.limits, rates) : reportSheets(r, who, from)).map((s) => (dataLine && s.dataLine ? { ...s, dataLine } : s));
   const wb = toWorkbook(X, specs[0], r.generatedAt);
   for (const s of specs.slice(1)) {
     const one = toWorkbook(X, s, r.generatedAt);
@@ -606,6 +631,8 @@ async function downloadReport(r: ProspectReport, who: string, from: Record<numbe
   saveFile(new Blob([buf], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }), `invoice-audit-${slug && `${slug}-`}${new Date(r.generatedAt).toISOString().slice(0, 10)}.xlsx`);
 }
 
+/** "5 Dec 2026", the day in India, as in the Excel file. */
+const full = (t: number) => new Date(t).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'Asia/Kolkata' });
 const th = 'py-1 pr-3 text-left font-normal text-[11.5px] text-muted';
 const td = 'py-1 pr-3 align-top';
 
@@ -614,7 +641,9 @@ function Report({ r, who, from, words, rates, page: public_, next }: { page: boo
   const [all, setAll] = useState(false);
   const shown = all ? r.findings : r.findings.slice(0, 100);
   const ask = !!words.ask;
-  const kinds: { label: string; n: number; inr: number }[] = ask ? askKinds(r.findings) : r.byKind.filter((x) => x.n);
+  // a report made in January is mostly about last year: its dates carry the year, and so do the lines when the invoices span two
+  const on = r.period && full(r.period.from).slice(-4) !== full(r.period.to).slice(-4) ? full : day;
+  const kinds: { kind: string; label: string; n: number; inr: number }[] = ask ? askKinds(r.findings) : r.byKind.filter((x) => x.n);
   const title = (f: ProspectReport['findings'][number]) => (ask ? askTitle(f) : FINDING_LABEL[f.kind]);
   const amount = ask ? 'To ask about' : 'Recoverable';
   const terms = useMemo(() => termsIn([...r.findings.map((f) => `${f.charge} ${title(f)} ${f.evidence}`), ...r.queries.map((q) => q.why), ...r.uncheckedByReason.map((u) => u.reason)].join(' ')), [r]);
@@ -623,10 +652,10 @@ function Report({ r, who, from, words, rates, page: public_, next }: { page: boo
       <Btn kind="solid" onClick={() => printEl(page.current)}>
         Print or save as PDF
       </Btn>
-      <Btn kind="line" onClick={() => downloadReport(r, who, from, words)}>
+      <Btn kind="line" onClick={() => downloadReport(r, who, from, words, rates)}>
         Download Excel
       </Btn>
-      <span className="text-[12px] text-muted">The PDF lists every finding; Excel also lists every line not checked.</span>
+      <span className="text-[12px] text-muted">The PDF lists every finding; Excel also lists every line {ask && !rates ? 'whose price was not compared' : 'not checked'}.</span>
     </div>
   );
   return (
@@ -636,7 +665,7 @@ function Report({ r, who, from, words, rates, page: public_, next }: { page: boo
         <header className="border-b border-line pb-3">
           <h2 className="text-[18px] font-semibold">Freight invoice audit{who && ` for ${who}`}</h2>
           <p className="text-[12.5px] text-muted">
-            {r.period ? `Invoices dated ${day(r.period.from)} to ${day(r.period.to)}` : 'No invoice dates'} · prepared {day(r.generatedAt)} · {r.counts.invoices.toLocaleString('en-IN')} invoice{r.counts.invoices === 1 ? '' : 's'} from {r.counts.carriers} carrier{r.counts.carriers === 1 ? '' : 's'}
+            {r.period ? `Invoices dated ${full(r.period.from)} to ${full(r.period.to)}` : 'No invoice dates'} · prepared {full(r.generatedAt)} · {r.counts.invoices.toLocaleString('en-IN')} invoice{r.counts.invoices === 1 ? '' : 's'} from {r.counts.carriers} carrier{r.counts.carriers === 1 ? '' : 's'}
           </p>
           {r.simulated && <p className="mt-1 text-[12.5px] font-medium text-amber">Sample data: every carrier, invoice and rate here is made up for practice. These are not real savings.</p>}
           <p className="mt-2 text-[14px]" data-testid="prospect-headline">
@@ -646,17 +675,17 @@ function Report({ r, who, from, words, rates, page: public_, next }: { page: boo
 
         <div className={cx('my-3 grid rounded-[4px] border border-line md:grid-cols-4', public_ ? 'grid-cols-2 print:!grid-cols-2' : 'grid-cols-1 min-[480px]:grid-cols-2')} data-testid="prospect-figures">
           {ask && !r.recoverableInr ? (
-            <Stat label="What was found" value={r.queries.length ? 'No clear mistake' : 'Nothing to ask about'} sub={r.queries.length ? 'see what is also worth a look, below' : 'in the lines that could be checked'} />
+            <Stat label="What was found" value={nothingFound(r, rates)} sub={r.queries.length ? 'see what is also worth a look, below' : !rates ? 'in the bills themselves' : r.cannotSay ? 'the reasons are below' : 'in the lines that could be checked'} />
           ) : ask ? (
             <Stat label="To ask about" value={inr(r.recoverableInr)} sub={r.recoverableRateSheetInr ? `${inr(r.recoverableRateSheetInr)} of it holds only if your rates list every charge you agreed` : rates ? 'from the rates you gave and the invoices themselves' : 'from the invoices themselves'} tone={r.recoverableInr ? 'red' : undefined} />
           ) : (
             <Stat label={rates ? 'Recoverable on the contract' : 'Recoverable from the invoices alone'} value={inr(r.recoverableInr)} sub={r.recoverableRateSheetInr ? `${inr(r.recoverableRateSheetInr)} of it rests on the rate sheet listing every allowed charge` : 'from the rate cards and the invoices themselves'} tone={r.recoverableInr ? 'red' : 'ok'} />
           )}
           <Stat label="Billed" value={inr(r.billedInr)} sub={`${r.counts.lines.toLocaleString('en-IN')} invoice line${r.counts.lines === 1 ? '' : 's'}`} />
-          {ask ? <Stat label="Lines" value={askLines(r).count} sub={askLines(r).what} /> : (
+          {ask && !rates ? <Stat label="Looked at" value={looked(r)} sub={testedShort(r)} /> : ask ? <Stat label="Lines" value={askLines(r).count} sub={askLines(r).what} /> : (
             <Stat label="Lines with a finding" value={r.lineErrors.n ? `${Math.round((r.lineErrors.k / r.lineErrors.n) * 1000) / 10}%` : '–'} sub={r.lineErrors.text} />
           )}
-          <Stat label="Not checked" value={inr(r.uncheckedInr)} sub={ask && !r.unchecked.length ? 'every line was checked' : `${r.unchecked.length.toLocaleString('en-IN')} line${r.unchecked.length === 1 ? '' : 's'}; the reasons are below`} tone={r.uncheckedInr ? 'amber' : undefined} />
+          {ask && !rates ? <Stat label="Not compared" value="Prices" sub="no agreed rates were given" /> : <Stat label="Not checked" value={inr(r.uncheckedInr)} sub={ask && !r.unchecked.length ? 'every line was checked' : `${r.unchecked.length.toLocaleString('en-IN')} line${r.unchecked.length === 1 ? '' : 's'}; the reasons are below`} tone={r.uncheckedInr ? 'amber' : undefined} />}
         </div>
 
         {next && <div className="border-b border-line pb-4 print:hidden">{next(buttons)}</div>}
@@ -674,7 +703,10 @@ function Report({ r, who, from, words, rates, page: public_, next }: { page: boo
             <tbody>
               {kinds.map((x) => (
                 <tr key={x.label} className="tnum border-b border-line2">
-                  <td className={td}>{x.label}</td>
+                  <td className={td}>
+                    {x.label}
+                    {r.common?.filter((c) => c.kind === x.kind).map((c) => <div key={c.kind} className="max-w-[60ch] text-muted" data-testid="common">{c.text}</div>)}
+                  </td>
                   <td className={cx(td, 'text-right')}>{x.n.toLocaleString('en-IN')}</td>
                   <td className={cx(td, 'text-right')}>{inr(x.inr)}</td>
                 </tr>
@@ -682,7 +714,7 @@ function Report({ r, who, from, words, rates, page: public_, next }: { page: boo
             </tbody>
           </table>
         ) : (
-          <p className="text-[12.5px] text-muted">{ask ? `${r.queries.length ? 'No clear mistake' : 'Nothing to ask about'} was found in the lines that could be checked.` : 'Nothing billed above what the contract supports was found in the lines that could be checked.'}</p>
+          <p className="text-[12.5px] text-muted">{ask ? r.cannotSay ? r.cannotSay : `${r.queries.length ? 'No clear mistake' : 'Nothing to ask about'} was found in the lines that could be checked.` : 'Nothing billed above what the contract supports was found in the lines that could be checked.'}</p>
         )}
 
         {r.findings.length > 0 && (
@@ -698,7 +730,7 @@ function Report({ r, who, from, words, rates, page: public_, next }: { page: boo
                       <span className="shrink-0 font-semibold">{money(f.recoverable, f.ccy)}</span>
                     </div>
                     <div className="text-muted">
-                      {f.carrier}, {f.invoice}, {day(f.date)}. {f.ref && <span className="mono">{f.ref}</span>} {f.charge}, billed {money(f.billed, f.ccy)}
+                      {f.carrier}, {f.invoice}, {on(f.date)}. {f.ref && <span className="mono">{f.ref}</span>} {f.charge}, billed {money(f.billed, f.ccy)}
                     </div>
                     <div>{f.evidence}</div>
                     <div className="text-small text-muted">Row {f.row} of the invoice file</div>
@@ -722,7 +754,7 @@ function Report({ r, who, from, words, rates, page: public_, next }: { page: boo
                     <td className={td}>
                       {f.carrier}
                       <div className="text-muted">
-                        {f.invoice} · {day(f.date)}
+                        {f.invoice} · {on(f.date)}
                       </div>
                     </td>
                     <td className={td}>
@@ -760,10 +792,8 @@ function Report({ r, who, from, words, rates, page: public_, next }: { page: boo
                 {r.queries.slice(0, 60).map((q) => (
                   <tr key={q.id} className="tnum border-b border-line2">
                     <td className={td}>
-                      {q.carrier}
-                      <div className="text-muted">
-                        {q.invoice} · {day(q.date)}
-                      </div>
+                      {q.carrier || 'The file as a whole'}
+                      {q.invoice && <div className="text-muted">{q.invoice} · {on(q.date)}</div>}
                     </td>
                     <td className={cx(td, 'mono')}>{q.ref}</td>
                     <td className={td}>{q.why}</td>
@@ -776,7 +806,19 @@ function Report({ r, who, from, words, rates, page: public_, next }: { page: boo
           </>
         )}
 
-        <h3 className="mt-5 text-[13px] font-semibold">What could not be checked</h3>
+        <h3 className="mt-5 text-[13px] font-semibold">What was checked</h3>
+        <table className="mt-1 w-full text-[12.5px]" aria-label="What was checked">
+          <tbody>
+            {testedOn(r).map((x) => (
+              <tr key={x.what} className="tnum border-b border-line2">
+                <td className={td}>{x.what}</td>
+                <td className={cx(td, 'text-right')}>{x.n === tested(r).bills ? `${x.n === 1 ? 'the' : 'all'} ${looked(r).replace(/^1 /, '')}` : `${x.n.toLocaleString('en-IN')} of ${looked(r)}`}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+
+        <h3 className="mt-5 text-[13px] font-semibold">{ask && !rates ? 'Prices not compared' : 'What could not be checked'}</h3>
         {r.uncheckedByReason.length ? (
           <table className="mt-1 w-full text-[12.5px]" aria-label="Not checked">
             <tbody>
@@ -790,7 +832,7 @@ function Report({ r, who, from, words, rates, page: public_, next }: { page: boo
             </tbody>
           </table>
         ) : (
-          <p className="text-[12.5px] text-muted">Every line was checked against {ask ? 'the rates you gave' : 'the contract'}.</p>
+          <p className="text-[12.5px] text-muted">{ask && !rates ? 'No line needed a price.' : `Every line was checked against ${ask ? 'the rates you gave' : 'the contract'}.`}</p>
         )}
         {r.unchecked.some((u) => u.expected != null) && <Unclaimed r={r} ask={ask} />}
 

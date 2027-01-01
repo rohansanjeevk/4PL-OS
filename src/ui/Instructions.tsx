@@ -7,6 +7,7 @@ import { OTHER_DEFINITIONS } from '@/kernel/metrics';
 import { SCOPE_LABEL, STEPS, STEP_LABEL, dueFor, filterInstructions, instructionErrors, missedInstructions, projectInstructions, sampleInstructions, scopeText, type Due, type Instruction, type InstructionQueue, type MissRow, type ScopeKind, type InstructionStep } from '@/kernel/instructions';
 import type { ShipmentState } from '@/kernel/types';
 import { Btn, cx, Empty, PageHead, Stat } from './bits';
+import { QueueFilter, queueShown, type QueueOption } from './QueueFilter';
 import { day } from './format';
 import { Def } from './Explore';
 import { useUi } from './Shell';
@@ -118,7 +119,14 @@ export function InstructionsView() {
   const [form, setForm] = useState<{ scope: ScopeKind; value: string; to: string; step: InstructionStep; text: string }>({ scope: 'client', value: CLIENTS[0]?.id ?? '', to: '', step: 'DELIVERED', text: '' });
   const items = useMemo(() => [...new Set(all.flatMap((s) => (s.plan.lines ?? []).map((l) => l.sku)))].sort(), [all]);
   const [queue, setQueue] = useState<InstructionQueue>('all');
-  const shownActive = filterInstructions(st.active, queue);
+  const queueOptions: readonly QueueOption<InstructionQueue>[] = [
+    ['client', 'Client', 'Queue: instructions for a client', filterInstructions(st.active, 'client').length],
+    ['site', 'Site', 'Queue: instructions for a site', filterInstructions(st.active, 'site').length],
+    ['lane', 'Lane', 'Queue: instructions for a lane', filterInstructions(st.active, 'lane').length],
+    ['item', 'Item', 'Queue: instructions for an item', filterInstructions(st.active, 'item').length],
+    ['all', 'All instructions', 'Queue: every instruction', st.active.length],
+  ];
+  const shownActive = queueShown(st.active, filterInstructions(st.active, queue), queueOptions.map((o) => o[3]));
 
   const run = async (f: () => Promise<void>, ok: string) => {
     try {
@@ -199,24 +207,7 @@ export function InstructionsView() {
             <Empty title="No handling instructions yet">{k.canSimulate ? 'Add sample instructions to practise, or write one in the form.' : 'Write one in the form: a client, site, lane or item, the step it applies to, and what to do.'}</Empty>
           ) : (
             <>
-            <div className="flex flex-wrap items-center gap-1 px-3 pt-2 sm:px-5">
-              {(
-                [
-                  ['client', 'Client'],
-                  ['site', 'Site'],
-                  ['lane', 'Lane'],
-                  ['item', 'Item'],
-                  ['all', 'All instructions'],
-                ] as const
-              ).map(([v, label]) => (
-                <button key={v} aria-pressed={queue === v} onClick={() => setQueue(v)} className={cx('min-h-[36px] rounded-[4px] px-2.5 text-[12px] sm:min-h-[26px]', queue === v ? 'bg-ink text-bg' : 'hover:bg-hover')}>
-                  {label}
-                </button>
-              ))}
-              <span className="ml-auto text-[12px] text-muted" data-testid="instructions-queue-count">
-                {shownActive.length} of {st.active.length} shown
-              </span>
-            </div>
+            <QueueFilter options={queueOptions} value={queue} onChange={setQueue} total={st.active.length} shown={shownActive.length} groupLabel="Instruction scope queue" countTestId="instructions-queue-count" className="px-3 pt-2 sm:px-5" />
             {!shownActive.length && <p className="px-3 pt-2 text-[12.5px] text-muted sm:px-5">No instructions in this queue.</p>}
             <div className="overflow-x-auto">
             <table className="w-full text-[12.5px]" aria-label="Instructions in force">

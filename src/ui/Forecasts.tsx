@@ -8,6 +8,7 @@ import { FC_DIMS, FC_MEASURES, HISTORY_W, bySlice, filterForecastSlices, forecas
 import { sources } from '@/kernel/sources';
 import { bestPyJobForecasts, type PyJobRunView } from '@/kernel/pyjobs';
 import { cx, Empty, Intro, PageHead } from './bits';
+import { QueueFilter, queueShown, type QueueOption } from './QueueFilter';
 import { Def } from './Explore';
 
 const D = 864e5;
@@ -175,7 +176,15 @@ export function ForecastsView({ f, ships }: { f: Filter; ships: Map<string, Ship
   const whole = useMemo(() => forecast(rows, measure, now)!, [rows, measure, now]);
   const slices = useMemo(() => bySlice(rows, measure, dim, now), [rows, measure, dim, now]);
   const shown = pick ? (slices.find((s) => s.key === pick)?.fc ?? whole) : whole;
-  const shownSlices = filterForecastSlices(slices, queue);
+  const queueOptions: readonly QueueOption<ForecastSliceQueue>[] = [
+    ['attention', 'Needs attention', 'Queue: forecast slices needing a look', filterForecastSlices(slices, 'attention').length],
+    ['off', 'Range off', 'Queue: forecast slices whose range is off', filterForecastSlices(slices, 'off').length],
+    ['leaning', 'Leaning one way', 'Queue: forecast slices leaning one way', filterForecastSlices(slices, 'leaning').length],
+    ['unchecked', 'Too few to check', 'Queue: forecast slices with too few past weeks to check', filterForecastSlices(slices, 'unchecked').length],
+    ['steady', 'Checked and steady', 'Queue: forecast slices checked and steady', filterForecastSlices(slices, 'steady').length],
+    ['all', 'All slices', 'Queue: every forecast slice', slices.length],
+  ];
+  const shownSlices = queueShown(slices, filterForecastSlices(slices, queue), queueOptions.map((o) => o[3]));
   const m = MEASURE[measure];
   const sim = k.workspace === 'sandbox';
   const pyRun = useMemo(() => sources.pyjobs.read(k.events, k.workspace), [k.events, k.workspace]);
@@ -240,25 +249,7 @@ export function ForecastsView({ f, ships }: { f: Filter; ships: Map<string, Ship
         <p className="mt-1 text-muted">No {DIM_WORD[dim].toLowerCase()} has 8 weeks with a value yet.</p>
       ) : (
         <>
-        <div className="mt-2 flex flex-wrap items-center gap-1">
-          {(
-            [
-              ['attention', 'Needs attention', 'Queue: forecast slices needing a look'],
-              ['off', 'Range off', 'Queue: forecast slices whose range is off'],
-              ['leaning', 'Leaning one way', 'Queue: forecast slices leaning one way'],
-              ['unchecked', 'Too few to check', 'Queue: forecast slices with too few past weeks to check'],
-              ['steady', 'Checked and steady', 'Queue: forecast slices checked and steady'],
-              ['all', 'All slices', 'Queue: every forecast slice'],
-            ] as const
-          ).map(([v, label, aria]) => (
-            <button key={v} aria-label={aria} aria-pressed={queue === v} onClick={() => setQueue(v)} className={cx('min-h-[36px] rounded-[4px] px-2.5 text-[12px] sm:min-h-[26px]', queue === v ? 'bg-ink text-bg' : 'hover:bg-hover')}>
-              {label}
-            </button>
-          ))}
-          <span className="ml-auto text-[12px] text-muted" data-testid="fc-slice-queue-count">
-            {shownSlices.length} of {slices.length} shown
-          </span>
-        </div>
+        <QueueFilter options={queueOptions} value={queue} onChange={setQueue} total={slices.length} shown={shownSlices.length} groupLabel="Forecast slice queue" countTestId="fc-slice-queue-count" />
         {!shownSlices.length && <p className="mt-2 text-[12.5px] text-muted">No slices in this queue.</p>}
         <div className="overflow-x-auto">
         <table className="mt-1 w-full max-w-[1100px] max-sm:min-w-[640px]" aria-label="Forecasts by slice">

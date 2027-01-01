@@ -28,6 +28,7 @@ import {
   type SyncRun,
 } from '@/kernel/connectors';
 import { Btn, cx } from './bits';
+import { QueueFilter, queueShown, type QueueOption } from './QueueFilter';
 import { locationChoices, resolveLocation } from '@/kernel/intake';
 import { LOC } from '@/kernel/ref';
 
@@ -189,7 +190,15 @@ function ConnectionView({ con, c }: { con: Connector; c: Connection & { by: stri
   const [placeCode, setPlaceCode] = useState('');
   const log = useMemo(() => syncLog(k.events, c.id), [k.events, c.id]);
   const [queue, setQueue] = useState<SyncQueue>('all');
-  const inQueue = filterSyncRuns(log, queue);
+  const queueOptions: readonly QueueOption<SyncQueue>[] = [
+    ['attention', 'Needs attention', 'Queue: sync runs needing attention', filterSyncRuns(log, 'attention').length],
+    ['failed', 'Failed', 'Queue: sync runs that failed', filterSyncRuns(log, 'failed').length],
+    ['refused', 'Records refused', 'Queue: sync runs with records refused', filterSyncRuns(log, 'refused').length],
+    ['test', 'Test runs', 'Queue: test sync runs', filterSyncRuns(log, 'test').length],
+    ['real', 'Real syncs', 'Queue: real sync runs', filterSyncRuns(log, 'real').length],
+    ['all', 'All runs', 'Queue: every sync run', log.length],
+  ];
+  const inQueue = queueShown(log, filterSyncRuns(log, queue), queueOptions.map((o) => o[3]));
   const shownLog = inQueue.slice(0, 12);
   const canSync = k.can('CONNECTOR_SYNCED') && k.canWrite;
   const admin = k.can('CONNECTION_SET');
@@ -235,26 +244,9 @@ function ConnectionView({ con, c }: { con: Connector; c: Connection & { by: stri
       {open && <MappingTable entity={c.entity} fields={[]} mapping={c.mapping} />}
       {msg && <p className="text-muted">{msg}</p>}
       {!!log.length && (
-        <div className="flex flex-wrap items-center gap-1">
-          {(
-            [
-              ['attention', 'Needs attention'],
-              ['failed', 'Failed'],
-              ['refused', 'Records refused'],
-              ['test', 'Test runs'],
-              ['real', 'Real syncs'],
-              ['all', 'All runs'],
-            ] as const
-          ).map(([v, label]) => (
-            <button key={v} aria-pressed={queue === v} onClick={() => setQueue(v)} className={cx('min-h-[36px] rounded-[4px] px-2.5 text-[12px] sm:min-h-[26px]', queue === v ? 'bg-ink text-bg' : 'hover:bg-hover')}>
-              {label}
-            </button>
-          ))}
-          <span className="ml-auto text-[12px] text-muted" data-testid="connectors-sync-queue-count">
-            {inQueue.length} of {log.length} shown{inQueue.length > shownLog.length ? `, first ${shownLog.length}` : ''}
-          </span>
-        </div>
+        <QueueFilter options={queueOptions} value={queue} onChange={setQueue} total={log.length} shown={inQueue.length} groupLabel="Sync log queue" countTestId="connectors-sync-queue-count" className="" />
       )}
+      {inQueue.length > shownLog.length && <p className="text-[12px] text-muted">Showing the first {shownLog.length}.</p>}
       {!!log.length && !inQueue.length && <p className="text-muted">No runs in this queue.</p>}
       <div className="overflow-x-auto">
       <table className="w-full text-[12px]" aria-label={`Sync log for ${c.name}`}>

@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Btn, cx } from '@/ui/bits';
 import type { CheckParts } from '@/ui/InvoiceCheck';
-import { ReadAsLine } from '@/ui/checkreads';
+import { GaveWayNote, ReadAsLine } from '@/ui/checkreads';
 import type { ProspectFile } from '@/kernel/prospect';
 import { rowsToFile, saveFile } from '@/ui/xlsx';
 import { blankName, blankRows } from './blank';
@@ -94,7 +94,7 @@ export function Steps({ p }: { p: CheckParts }) {
   const needed = (f: 'invoices' | 'rates', review: ReactNode) => {
     if (review) return <Need key="review" open of="review">{review}</Need>;
     const n = p.need(f);
-    return n && <Need key={n.columns ? 'columns' : 'question'} open={n.open} of={p.files[f]?.rows}>{n.body}</Need>;
+    return n && <Need key={n.columns ? (p.reads[f]?.notBills ? 'other' : 'columns') : 'question'} open={n.open} of={p.files[f]?.rows}>{n.body}</Need>;
   };
   const step = (n: N, title: string, done: boolean, summary: ReactNode, locked: boolean, body: ReactNode) => (
     <li key={n} className="rounded-card border border-line bg-panel" data-step={n} data-done={done || undefined}>
@@ -132,6 +132,7 @@ export function Steps({ p }: { p: CheckParts }) {
       <>
         <p className="font-medium">{r.words}</p>
         {p.reads[f]?.readAs && <ReadAsLine r={p.reads[f].readAs} />}
+        <GaveWayNote f={f} gave={p.files[f]?.gave} />
         {r.out.length > 0 && (
           <ul className="mt-1 list-disc pl-5 text-small text-muted">
             {r.out.slice(0, 4).map((x) => (
@@ -202,7 +203,8 @@ export function Steps({ p }: { p: CheckParts }) {
               <p className="max-w-[70ch] text-body">
                 {haveRates ? 'Each line of your invoices is compared with the rates you agreed, and with your other invoices.' : 'Your invoices are compared with each other, and their sums and tax are worked out again.'} It happens here, in your browser.
               </p>
-              <Mismatch />
+              {/* beside a real result its made-up figures would read as part of it */}
+              {!p.reported && <Mismatch />}
               <label className="block text-body">
                 <span className="mb-1 block text-muted">Your company, for the top of the report (optional)</span>
                 <input className="h-11 w-full max-w-sm rounded-control border border-line bg-raise px-3 text-body" value={p.who} onChange={(e) => p.setWho(e.target.value)} aria-label="Your company’s name" />

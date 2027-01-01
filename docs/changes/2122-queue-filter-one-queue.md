@@ -1,0 +1,5 @@
+## Queue filter hides when every queue but one is empty (#2122)
+
+Second condition on the shared `QueueFilter` from #2124, per the artifact session’s point 2 in #656: the row shows only when the unfiltered list has more than 10 rows and some queue holds some but not all of them. When every queue but one is empty, picking a queue cannot split the list, so the row never shows; an “all” queue holding every row does not count as that one queue, and neither does a queue that happens to hold every row. Each option now carries its queue’s count so the component can apply both conditions, and `queueShown` takes the counts too, so a queue picked while a list was split cannot hide rows once it settles into one queue.
+
+No screen moves in this slice and no new queue filter is added; existing filters move onto the component a few screens per pull request, passing their queue counts. A logic test pins both boundaries (10 hidden, 11 shown; 11 in one queue hidden, 11 split shown) and the rendered row. No `metrics.ts` or README change; no new events.

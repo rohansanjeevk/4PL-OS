@@ -519,6 +519,8 @@ export interface InvoiceState extends Invoice {
   credit?: number;
   exportBatch?: string;
   duplicateOf?: string;
+  /** every line of it, tax and all, is on this earlier invoice under another number: the whole bill is billed twice (#1636) */
+  repeatOf?: string;
   usesCardsBy: { by: string; at: number }[];
 }
 
@@ -691,13 +693,15 @@ export const GST_RATES = [5, 12, 18];
  * puts port services at 18%, so a sea invoice usually has both. This is what is usual, not a ruling: what fits none of it is only asked about.
  */
 const GST_12_ENDED = Date.UTC(2025, 8, 21, 18, 30); // midnight in India
+/** The rates freight could usually carry on a day. */
+export const gstRatesOn = (date: number) => GST_RATES.filter((r) => r !== 12 || date < GST_12_ENDED);
 type Billed = readonly { code: ChargeCode; amount: number }[];
 const taxOn = (lines: Billed) => lines.reduce((a, l) => a + (l.code === 'TAX' ? l.amount : 0), 0);
 /** The usual ways GST is worked on a freight invoice, and the tax each comes to: one rate on everything, or freight and the rest apart. */
 function gstWays(lines: Billed, date: number): { tax: number; pct: number | null; text: string }[] {
   const sum = (f: (c: ChargeCode) => boolean) => lines.reduce((a, l) => a + (l.code !== 'TAX' && f(l.code) ? l.amount : 0), 0);
   const all = sum(() => true);
-  const rates = GST_RATES.filter((r) => r !== 12 || date < GST_12_ENDED);
+  const rates = gstRatesOn(date);
   const out: { tax: number; pct: number | null; text: string }[] = rates.map((r) => ({ tax: (all * r) / 100, pct: r, text: `GST ${r}% on freight of ${exactMoney(all, 'INR')}` }));
   // a fuel surcharge is taxed with the freight, or as a charge of its own
   for (const low of new Set([sum((c) => c === 'BASE'), sum((c) => c === 'BASE' || c === 'FUEL')])) {
@@ -709,9 +713,9 @@ function gstWays(lines: Billed, date: number): { tax: number; pct: number | null
   return out;
 }
 /** The way an invoice's GST was worked when it is a usual one: its rate, or null for more than one on the invoice. Undefined when none fits. */
-export function gstWay(lines: Billed, date: number): { pct: number | null; text: string } | undefined {
+export function gstWay(lines: Billed, date: number, slack = 50): { pct: number | null; text: string } | undefined {
   const tax = taxOn(lines);
-  return gstWays(lines, date).filter((w) => Math.abs(tax - w.tax) <= Math.max(50, w.tax * 0.005)).sort((a, b) => Number(a.pct == null) - Number(b.pct == null) || Math.abs(tax - a.tax) - Math.abs(tax - b.tax))[0];
+  return gstWays(lines, date).filter((w) => Math.abs(tax - w.tax) <= Math.max(slack, w.tax * 0.005)).sort((a, b) => Number(a.pct == null) - Number(b.pct == null) || Math.abs(tax - a.tax) - Math.abs(tax - b.tax))[0];
 }
 /**
  * GST on a carrier invoice (#477). A carrier set up as reverse charge bills no GST (the team pays it itself), so any
@@ -771,6 +775,11 @@ export function makeContractFor(
   };
 }
 
+/** Two bills with the same charges at the same amounts, in any order. */
+const sameBill = (a: Billed, b: Billed) => {
+  const key = (ls: Billed) => ls.map((l) => `${l.code}|${l.amount.toFixed(2)}`).sort().join(' ');
+  return a.length > 0 && key(a) === key(b);
+};
 export function matchInvoices(p: ReturnType<typeof projectAudit>, opts: { party?: PartyLookup } = {}) {
   const { cards, invoices, flow, loads, evidence, archived, ids = NO_MERGES } = p;
   const shipments = withArchived(p.shipments, archived);
@@ -810,6 +819,7 @@ export function matchInvoices(p: ReturnType<typeof projectAudit>, opts: { party?
     else if (seenNumber.has(numKey)) inv.duplicateOf = seenNumber.get(numKey);
     else seenNumber.set(numKey, inv.id);
     const used = new Set<string>();
+    const firsts = new Set<string>(); // the invoices that billed this one's charges before it
     const until = decidedAt.get(inv.id) ?? Infinity;
     const inForce = settings.filter((x) => x.at <= until);
     const setting = inForce[inForce.length - 1];
@@ -829,6 +839,7 @@ export function matchInvoices(p: ReturnType<typeof projectAudit>, opts: { party?
       if (c.card && c.source === 'ratecard') used.add(`${c.card.publishedBy}|${c.card.publishedAt}`);
       const bk = `${sid}|${leg.seq}|${ln.code}`;
       const first = billed.get(bk);
+      if (first && first !== inv.id) firsts.add(first);
       if (first && first !== inv.id) return { ...base, shipmentId: sid, legSeq: leg.seq, status: 'duplicate', variance: ln.amount, why: `Already billed on invoice ${invoices.get(first)?.number}` };
       billed.set(bk, inv.id);
       const exp = c.expected.find((x) => x.code === ln.code);
@@ -857,6 +868,12 @@ export function matchInvoices(p: ReturnType<typeof projectAudit>, opts: { party?
       if (ov?.has(ln.n)) m = { ...m, status: 'accepted', override: ov.get(ln.n) };
       return m;
     });
+    // a bill sent again under another number would be paid again in full, so its tax is billed twice with it
+    const twin = firsts.size === 1 ? invoices.get([...firsts][0]) : undefined;
+    if (twin && sameBill(inv.lines, twin.lines) && inv.matches.every((m) => m.status === 'duplicate' || (m.code === 'TAX' && m.status !== 'accepted'))) {
+      inv.repeatOf = twin.id;
+      inv.matches = inv.matches.map((m) => (m.code === 'TAX' ? { ...m, status: 'duplicate', expected: undefined, variance: m.amount, why: `Already billed on invoice ${twin.number}` } : m));
+    }
     if (archived.size) for (const m of inv.matches) if (m.shipmentId && archived.has(m.shipmentId)) m.archived = true;
     // POD hold
     for (const sid of new Set(inv.matches.map((m) => m.shipmentId).filter(Boolean) as string[])) {

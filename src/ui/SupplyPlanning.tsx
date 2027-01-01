@@ -5,8 +5,8 @@ import { Fragment, useEffect, useMemo, useState } from 'react';
 import { useKernel } from '@/kernel/kernel';
 import { planFor, projectDemand, PERIOD_LABEL, type Grain } from '@/kernel/demand';
 import {
-  commitLinkState, commitmentErrors, openAfterChoice, portalAsks, practiceSources, projectSupplyPlan, sourceErrors, sourceKey, supplyPlan, ASSUME_TEXT, TEAM_VIA,
-  type CapacityInputs, type Commit, type CommitReply, type FlowLine, type Gap, type GapOption, type SupplyCommitLinkRow, type SupplySource,
+  commitLinkState, commitmentErrors, filterSupplyGaps, openAfterChoice, portalAsks, practiceSources, projectSupplyPlan, sourceErrors, sourceKey, supplyPlan, ASSUME_TEXT, TEAM_VIA,
+  type CapacityInputs, type Commit, type CommitReply, type FlowLine, type Gap, type GapOption, type SupplyCommitLinkRow, type SupplyGapQueue, type SupplySource,
 } from '@/kernel/supplyplan';
 import { projectDocks } from '@/kernel/docks';
 import { projectAllocations } from '@/kernel/allocation';
@@ -18,6 +18,7 @@ import { OTHER_DEFINITIONS } from '@/kernel/metrics';
 import { LOC } from '@/kernel/ref';
 import { Btn, cx, Empty, Intro, PageHead } from './bits';
 import { Def } from './Explore';
+import { QueueFilter, queueShown, type QueueOption } from './QueueFilter';
 import { SupplyGapSurface } from './SupplyGapSurface';
 
 const field = 'h-7 rounded-[4px] border border-line bg-raise px-1.5 text-[16px] sm:text-[12.5px]';
@@ -322,6 +323,17 @@ function PlanGrid({ lines, periods, sites, P }: { lines: FlowLine[]; periods: st
 
 function Gaps({ gaps, cycle, grain, canWrite, record, P, simulated, nameOf, unmet }: { gaps: Gap[]; cycle: string; grain: Grain; canWrite: boolean; record: (e: Rec[]) => Promise<void>; P: (p: string) => string; simulated: boolean; nameOf: (id?: string) => string; unmet: number }) {
   const [open, setOpen] = useState<string | null>(null);
+  const [queue, setQueue] = useState<SupplyGapQueue>('all');
+  const queueOptions: QueueOption<SupplyGapQueue>[] = (
+    [
+      ['attention', 'Needs attention', 'Queue: supply gaps needing a look'],
+      ['unchosen', 'No option chosen', 'Queue: supply gaps with no option chosen'],
+      ['chosen', 'Option chosen', 'Queue: supply gaps with an option chosen'],
+      ['high', 'Only at the high end', 'Queue: supply gaps only at the high end of the range'],
+      ['all', 'All gaps', 'Queue: every supply gap'],
+    ] as const
+  ).map(([v, label, aria]) => [v, label, aria, filterSupplyGaps(gaps, v).length]);
+  const shown = queueShown(gaps, filterSupplyGaps(gaps, queue), queueOptions.map((o) => o[3]));
   const real = gaps.filter((g) => g.size > 0);
   const lo = real.reduce((a, g) => a + g.lo, 0);
   const hi = gaps.reduce((a, g) => a + g.hi, 0);
@@ -344,6 +356,10 @@ function Gaps({ gaps, cycle, grain, canWrite, record, P, simulated, nameOf, unme
             : 'No gaps: the plan fits within the capacity on record.'}
       </p>
       {gaps.length > 0 && (
+        <QueueFilter options={queueOptions} value={queue} onChange={setQueue} total={gaps.length} shown={Math.min(shown.length, 80)} groupLabel="Filter supply gaps by queue" className="mt-1" />
+      )}
+      {gaps.length > 0 && !shown.length && <p className="mt-1 text-muted">No gaps in this queue.</p>}
+      {shown.length > 0 && (
         <div className="mt-1 overflow-x-auto">
           <table className="tnum w-full text-left" aria-label="Gaps by period">
             <thead>
@@ -356,7 +372,7 @@ function Gaps({ gaps, cycle, grain, canWrite, record, P, simulated, nameOf, unme
               </tr>
             </thead>
             <tbody>
-              {gaps.slice(0, 80).map((g) => (
+              {shown.slice(0, 80).map((g) => (
                 <Fragment key={g.id}>
                   <tr className={cx('border-b border-line2 align-top', open === g.id && 'bg-hover')}>
                     <td className="whitespace-nowrap px-2 py-1">{P(g.period)}</td>
@@ -424,7 +440,7 @@ function Gaps({ gaps, cycle, grain, canWrite, record, P, simulated, nameOf, unme
               ))}
             </tbody>
           </table>
-          {gaps.length > 80 && <p className="mt-1 text-muted">Showing the first 80 of {gaps.length} gaps.</p>}
+          {shown.length > 80 && <p className="mt-1 text-muted">Showing the first 80 of {shown.length} gaps in this queue.</p>}
         </div>
       )}
     </section>

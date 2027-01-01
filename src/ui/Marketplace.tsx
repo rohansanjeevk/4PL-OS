@@ -21,6 +21,7 @@ import {
 import { practiceAwardValue, projectPracticeMarket } from '@/kernel/marketpractice';
 import { excludedPracticeAwards } from '@/kernel/marketstatementview';
 import { Btn, cx, Intro, PageHead } from './bits';
+import { QueueFilter, queueShown, type QueueOption } from './QueueFilter';
 import { PracticeMarketTrust } from './PracticeMarketTrust';
 
 const D = 864e5;
@@ -29,6 +30,8 @@ const inr = (v: number) => `₹${Math.round(v).toLocaleString('en-IN')}`;
 /** "1 trip a week", "3 containers". */
 const volume = (l: MarketLane) => `${l.volume} ${l.volume === 1 && l.unit !== 'kg' ? l.unit.slice(0, -1) : l.unit}${l.per === 'once' ? '' : ` a ${l.per}`}`;
 const isoDay = (t: number) => new Date(t).toISOString().slice(0, 10);
+/** Practice statement months are in UTC, so recorded times use the same zone. */
+const practiceRecordedAt = (t: number) => new Date(t).toISOString().replace('T', ' ').replace('Z', ' UTC');
 type Rec = { type: string } & Record<string, unknown>;
 const UNIT_FOR: Record<MarketMode, QuoteLine['unit']> = { road: 'trip', rail: 'container', ocean: 'container', air: 'kg' };
 
@@ -46,7 +49,16 @@ export function Marketplace() {
     awarded: [...practice.awards.values()].some((a) => a.requestId === r.id),
     liveQuotes: compare(r, st.received.get(r.id) ?? [], k.now).providers.length,
   }));
-  const shown = filterMarketRequests(rows, queue);
+  const queueOptions: QueueOption<MarketRequestQueue>[] = (
+    [
+      ['attention', 'Needs attention', 'Queue: requests still waiting for a live quote'],
+      ['open', 'Open', 'Queue: requests still open'],
+      ['quoted', 'With live quotes', 'Queue: requests with a live quote'],
+      ['finished', 'Finished', 'Queue: requests closed or awarded'],
+      ['all', 'All requests', 'Queue: every lane request'],
+    ] as const
+  ).map(([v, label, aria]) => [v, label, aria, filterMarketRequests(rows, v).length]);
+  const shown = queueShown(rows, filterMarketRequests(rows, queue), queueOptions.map((o) => o[3]));
   return (
     <div className="scroll-y h-full text-body" aria-label="Marketplace">
       <PageHead
@@ -74,24 +86,7 @@ export function Marketplace() {
           </p>
         ) : (
           <>
-            <div className="mt-1 flex flex-wrap items-center gap-1.5">
-              {(
-                [
-                  ['attention', 'Needs attention', 'Queue: requests still waiting for a live quote'],
-                  ['open', 'Open', 'Queue: requests still open'],
-                  ['quoted', 'With live quotes', 'Queue: requests with a live quote'],
-                  ['finished', 'Finished', 'Queue: requests closed or awarded'],
-                  ['all', 'All requests', 'Queue: every lane request'],
-                ] as [MarketRequestQueue, string, string][]
-              ).map(([q, label, aria]) => (
-                <button key={q} aria-label={aria} aria-pressed={queue === q} onClick={() => setQueue(q)} className={cx('min-h-[44px] rounded-[4px] border px-2.5 py-1 text-[12px] sm:min-h-0', queue === q ? 'border-ink bg-ink text-bg' : 'border-line bg-raise text-muted hover:bg-hover')}>
-                  {label}
-                </button>
-              ))}
-              <span className="text-[12px] text-muted">
-                {shown.length} of {mine.length} shown
-              </span>
-            </div>
+            <QueueFilter options={queueOptions} value={queue} onChange={setQueue} total={rows.length} shown={shown.length} groupLabel="Filter lane requests by queue" className="mt-1" />
             {!shown.length && <p className="mt-2 text-muted">No lane requests in this queue.</p>}
             {shown.map(({ r, awarded }) => (
               <RequestCard key={r.id} r={r} quotes={st.received.get(r.id) ?? []} awarded={awarded} />
@@ -529,6 +524,7 @@ function PracticeStatements() {
                     <tr key={a.id} className="border-t border-line align-top">
                       <td className="px-3 py-1">
                         {title.get(a.requestId) ?? a.requestId} <span className="text-muted">({a.kind})</span>
+                        <div className="text-small text-muted">Practice award recorded {practiceRecordedAt(a.at)}</div>
                         <div className="sm:hidden">
                           Estimated freight {inr(a.amount)} · fee {inr(a.fee)} ({a.feePct}%) · estimated GST {inr(a.gst)} ({a.gstPct}%)
                         </div>
@@ -551,14 +547,14 @@ function PracticeStatements() {
               {statement && (
                 <span className="text-muted">
                   {' '}
-                  · Approved in practice by {statement.approvedBy}
-                  {excluded.length > 0 && `; ${excluded.length} later award${excluded.length === 1 ? ' is' : 's are'} not included`}.
+                  · Approved in practice by {statement.approvedBy} · approval recorded {practiceRecordedAt(statement.approvedAt)}
+                  {excluded.length > 0 && `; ${excluded.length} award${excluded.length === 1 ? ' is' : 's are'} not included`}.
                 </span>
               )}
             </p>
             {excluded.length > 0 && <div className="border-t border-line px-3 py-1.5" aria-label="Practice awards excluded from approved statement">
               <p className="text-muted">Practice awards not included in the approved statement (estimated; no payment):</p>
-              <ul>{excluded.map((a) => <li key={a.id}>{title.get(a.requestId) ?? a.requestId} · estimated freight {inr(a.amount)} · fee {inr(a.fee)} · estimated GST {inr(a.gst)}</li>)}</ul>
+              <ul>{excluded.map((a) => <li key={a.id}>{title.get(a.requestId) ?? a.requestId} · practice award recorded {practiceRecordedAt(a.at)} · estimated freight {inr(a.amount)} · fee {inr(a.fee)} · estimated GST {inr(a.gst)}</li>)}</ul>
             </div>}
           </article>
         );

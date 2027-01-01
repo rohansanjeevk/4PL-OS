@@ -10,6 +10,7 @@ import {
   type PolicyInput, type ServiceLevels, type Target, type TargetQueue,
 } from '@/kernel/stockpolicy';
 import { Btn, cx, Intro, PageHead } from './bits';
+import { QueueFilter, queueShown, type QueueOption } from './QueueFilter';
 
 // Inventory optimisation (#714, IBP part 3): target stock by SKU and site from demand and
 // lead-time variability at a service level per ABC/XYZ class, central against regional at the
@@ -59,7 +60,14 @@ export function InventoryPolicy() {
   }, [plan, grain, history, supply, k.events, k.shipments, k.now, transitSdBySite, state.recordedInputs]);
   const rows = useMemo(() => targets(inputs, state.levels), [inputs, state.levels]);
   const [queue, setQueue] = useState<TargetQueue>('all');
-  const shownRows = filterTargets(rows, queue);
+  const queueOptions: readonly QueueOption<TargetQueue>[] = [
+    ['attention', 'Needs attention', 'Queue: targets needing attention', filterTargets(rows, 'attention').length],
+    ['shortfall', 'Shortfall', 'Queue: targets with a shortfall', filterTargets(rows, 'shortfall').length],
+    ['excess', 'Excess', 'Queue: targets with excess', filterTargets(rows, 'excess').length],
+    ['in range', 'In range', 'Queue: targets in range', filterTargets(rows, 'in range').length],
+    ['all', 'All targets', 'Queue: every target', rows.length],
+  ];
+  const shownRows = queueShown(rows, filterTargets(rows, queue), queueOptions.map((o) => o[3]));
   const adopted = useMemo(() => adoptedPolicies(state), [state]);
   const sites = useMemo(() => [...new Set(inputs.map((i) => i.site))].sort(), [inputs]);
   const skus = useMemo(() => [...new Set(inputs.map((i) => i.sku))].sort(), [inputs]);
@@ -172,24 +180,7 @@ export function InventoryPolicy() {
       ) : (
         <section className="mt-3 rounded-[4px] border border-line bg-raise p-3" aria-label="Target stock by SKU and site">
           <h2 className="text-section font-semibold">Target stock by SKU and site</h2>
-          <div className="mt-2 flex flex-wrap items-center gap-1">
-            {(
-              [
-                ['attention', 'Needs attention'],
-                ['shortfall', 'Shortfall'],
-                ['excess', 'Excess'],
-                ['in range', 'In range'],
-                ['all', 'All targets'],
-              ] as const
-            ).map(([v, label]) => (
-              <button key={v} aria-pressed={queue === v} onClick={() => setQueue(v)} className={cx('min-h-[36px] rounded-[4px] px-2.5 text-[12px] sm:min-h-[26px]', queue === v ? 'bg-ink text-bg' : 'hover:bg-hover')}>
-                {label}
-              </button>
-            ))}
-            <span className="ml-auto text-[12px] text-muted" data-testid="inventory-policy-queue-count">
-              {shownRows.length} of {rows.length} shown
-            </span>
-          </div>
+          <QueueFilter options={queueOptions} value={queue} onChange={setQueue} total={rows.length} shown={shownRows.length} groupLabel="Target queue" countTestId="inventory-policy-queue-count" />
           {!shownRows.length && <p className="mt-2 text-muted">No targets in this queue.</p>}
           <div className="overflow-x-auto">
           <table className="mt-2 w-full text-[12.5px]">

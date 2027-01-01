@@ -7,6 +7,7 @@ import { filterBudgets, slaBudget, targetFor, type Budget, type BudgetQueue } fr
 import { CLIENT, CLIENTS, LOC } from '@/kernel/ref';
 import { useUi } from './Shell';
 import { Btn, Chevron, cx, rowOpen } from './bits';
+import { QueueFilter, queueShown, type QueueOption } from './QueueFilter';
 import { day } from './format';
 
 const pct = (v: number) => (Number.isFinite(v) ? `${Math.round(v * 100)}%` : '—');
@@ -50,7 +51,14 @@ export function SlaBudgetPanel() {
       }
     }, 30);
   };
-  const shown = filterBudgets(budgets, queue);
+  const queueOptions: readonly QueueOption<BudgetQueue>[] = [
+    ['attention', 'Needs attention', 'Queue: clients needing attention on SLA budget', filterBudgets(budgets, 'attention').length],
+    ['missed', 'Target out of reach', 'Queue: clients whose SLA target is out of reach', filterBudgets(budgets, 'missed').length],
+    ['at risk', 'At risk', 'Queue: clients at risk on SLA budget', filterBudgets(budgets, 'at risk').length],
+    ['on track', 'On track', 'Queue: clients on track on SLA budget', filterBudgets(budgets, 'on track').length],
+    ['all', 'All clients', 'Queue: every client on SLA budget', budgets.length],
+  ];
+  const shown = queueShown(budgets, filterBudgets(budgets, queue), queueOptions.map((o) => o[3]));
   if (!budgets.length) return null;
   const th = 'px-2 py-1 text-left text-[11.5px] font-normal text-muted';
   return (
@@ -74,24 +82,7 @@ export function SlaBudgetPanel() {
           )}
         </span>
       </div>
-      <div className="flex flex-wrap items-center gap-1 px-5 pb-2">
-        {(
-          [
-            ['attention', 'Needs attention'],
-            ['missed', 'Target out of reach'],
-            ['at risk', 'At risk'],
-            ['on track', 'On track'],
-            ['all', 'All clients'],
-          ] as const
-        ).map(([val, label]) => (
-          <button key={val} aria-pressed={queue === val} onClick={() => setQueue(val)} className={cx('min-h-[36px] rounded-[4px] px-2.5 text-[12px] sm:min-h-[26px]', queue === val ? 'bg-ink text-bg' : 'hover:bg-hover')}>
-            {label}
-          </button>
-        ))}
-        <span className="ml-auto text-[12px] text-muted" data-testid="sla-budget-queue-count">
-          {shown.length} of {budgets.length} shown
-        </span>
-      </div>
+      <QueueFilter options={queueOptions} value={queue} onChange={setQueue} total={budgets.length} shown={shown.length} groupLabel="SLA budget queue" countTestId="sla-budget-queue-count" className="px-5 pb-2" />
       {!shown.length && <p className="px-5 pb-3 text-[12.5px] text-muted">No clients in this queue.</p>}
       <div className="overflow-x-auto">
       <table className="mb-3 w-full min-w-[720px] text-[12.5px]" aria-label="SLA budget by client">

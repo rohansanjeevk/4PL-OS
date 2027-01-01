@@ -10,7 +10,9 @@ import { deviceErrors, linkWords, type LinkedDevice } from '@/kernel/sensorlinks
 import { CLIENT, CLIENTS } from '@/kernel/ref';
 import type { ShipmentState } from '@/kernel/types';
 import { Btn, cx } from './bits';
+import { QueueFilter, queueShown, type QueueOption } from './QueueFilter';
 import { abs } from './format';
+import { practiceUploadTime } from './practiceSensorTime';
 
 const LINE = '#257de0';
 const W = 560,
@@ -219,7 +221,7 @@ export function ShipmentSensors({ s, live, now }: { s: ShipmentState; live: bool
       )}
       {practiceLast && practiceLast.length > 0 && <section className="mt-2 text-[12px]" aria-label="Practice tracker latest readings" data-testid="sensor-practice-last">
         <p className="text-muted">Practice tracker history: first and last known sample reading times, distinct sample reading times and latest sample upload recorded for each device. These recorded bounds do not indicate device health, coverage or cargo condition.</p>
-        <ul>{practiceLast.map((r) => <li key={r.deviceId}>{r.deviceId} · {r.count} distinct sample {r.count === 1 ? 'reading time' : 'reading times'} · first sample reading {Math.abs(r.firstAt) <= 8.64e15 ? abs(r.firstAt) : 'unavailable'} · last sample reading {abs(r.at)} · last sample upload recorded {abs(r.uploadedAt)}</li>)}</ul>
+        <ul>{practiceLast.map((r) => <li key={r.deviceId}>{r.deviceId} · {r.count} distinct sample {r.count === 1 ? 'reading time' : 'reading times'} · first sample reading {Math.abs(r.firstAt) <= 8.64e15 ? abs(r.firstAt) : 'unavailable'} · last sample reading {abs(r.at)} · last sample upload recorded {practiceUploadTime(r.uploadedAt)}</li>)}</ul>
       </section>}
       {v && <SensorCharts v={v} />}
       {canSet && !edit && (
@@ -348,7 +350,14 @@ export function SensorLimitsEditor() {
   const isAdmin = k.canWrite && allowsEvent(k.role, { type: 'SENSOR_LIMITS_SET', scope: 'client' });
   const [queue, setQueue] = useState<ClientLimitsQueue>('all');
   const set = Object.entries(CLIENT_SENSOR_LIMITS);
-  const shown = filterClientLimits(set, queue);
+  const queueOptions: readonly QueueOption<ClientLimitsQueue>[] = [
+    ['temp', 'Temperature', 'Queue: clients whose temperature is judged', filterClientLimits(set, 'temp').length],
+    ['humidity', 'Humidity', 'Queue: clients whose humidity is judged', filterClientLimits(set, 'humidity').length],
+    ['shock', 'Shock', 'Queue: clients whose shock is judged', filterClientLimits(set, 'shock').length],
+    ['door', 'Door or light', 'Queue: clients whose door or light is judged', filterClientLimits(set, 'door').length],
+    ['all', 'All clients', 'Queue: every client with sensor limits', filterClientLimits(set, 'all').length],
+  ];
+  const shown = queueShown(set, filterClientLimits(set, queue), queueOptions.map(([, , , count]) => count));
   const last = (id: string) => [...k.events].reverse().find((e) => e.type === 'SENSOR_LIMITS_SET' && e.scope === 'client' && e.key === id);
   const run = async (fn: () => Promise<string>) => {
     setBusy(true);
@@ -390,24 +399,7 @@ export function SensorLimitsEditor() {
         Readings from a tracker are judged against the shipment's own limits, or its client's when it has none. A client with no limits has nothing judged. Only admins change a client's limits; anyone who runs shipments can set one shipment's.
         {k.canSimulate ? ' Sandbox: sample readings and limits are practice data, not real.' : ''}
       </p>
-      <div className="mt-2 flex flex-wrap items-center gap-1" role="group" aria-label="Cargo sensor limits queue">
-        {(
-          [
-            ['temp', 'Temperature', 'Queue: clients whose temperature is judged'],
-            ['humidity', 'Humidity', 'Queue: clients whose humidity is judged'],
-            ['shock', 'Shock', 'Queue: clients whose shock is judged'],
-            ['door', 'Door or light', 'Queue: clients whose door or light is judged'],
-            ['all', 'All clients', 'Queue: every client with sensor limits'],
-          ] as [ClientLimitsQueue, string, string][]
-        ).map(([val, label, aria]) => (
-          <button key={val} aria-label={aria} aria-pressed={queue === val} onClick={() => setQueue(val)} className={cx('min-h-[36px] rounded-[4px] px-2.5 text-[12px] sm:min-h-[26px]', queue === val ? 'bg-ink text-bg' : 'hover:bg-hover')}>
-            {label}
-          </button>
-        ))}
-        <span className="ml-2 text-[12px] text-muted" data-testid="sensor-limits-queue-count">
-          {shown.length} of {set.length} shown
-        </span>
-      </div>
+      <QueueFilter options={queueOptions} value={queue} onChange={setQueue} total={set.length} shown={shown.length} groupLabel="Cargo sensor limits queue" countTestId="sensor-limits-queue-count" className="mt-2" />
       <div className="overflow-x-auto">
       <table className="mt-2 w-full text-[12.5px]" aria-label="Cargo sensor limits by client">
         <tbody>

@@ -10,6 +10,7 @@ export const FILE_HELP = {
 };
 
 const SAID: [RegExp, string][] = [
+  [/; 0 could not be, listed with the reason/g, ''],
   [/\bThe milestones that prove\b/g, 'The dates that prove'],
   [/\bfor the equipment\b/g, 'for this truck or container type'],
   [/\bequipment\b/g, 'truck or container type'],

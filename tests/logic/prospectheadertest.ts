@@ -18,5 +18,5 @@ const ambiguous = [head, line.map(String), head, line.map(String)];
 const refused = readProspectInvoices(ambiguous, guessMapping(head, PROSPECT_FIELDS.invoices.fields));
 ok('multiple possible headings are refused with a clear reason', !refused.items.length && refused.errors.some(e => e.msg.includes('More than one possible header row')));
 const partial = [['Odd invoice id', 'Odd provider', 'Amount'], ['SIM-1', 'Practice carrier', '1200']];
-ok('unknown headers still remain available for manual mapping', prospectTable(partial, 'invoices').headers[0] === 'Odd invoice id');
+ok('unknown headers still remain available for manual mapping', ['Odd invoice id', 'Odd provider'].every((h) => prospectTable(partial, 'invoices').headers.includes(h)));
 done();

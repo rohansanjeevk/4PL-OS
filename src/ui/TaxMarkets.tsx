@@ -26,6 +26,7 @@ import {
   type TaxRateQueue,
 } from '@/kernel/taxmarkets';
 import { Btn, cx, Intro } from './bits';
+import { QueueFilter, queueShown, type QueueOption } from './QueueFilter';
 import { day } from './format';
 
 const field = 'h-7 rounded-[4px] border border-line bg-raise px-2 text-[12.5px]';
@@ -53,7 +54,16 @@ export function TaxMarkets() {
   const eErr = ne.name ? entityErrors(entityDraft) : [];
   const rateDraft: Partial<TaxRate> = { country: nr.country, ...(nr.country === 'US' ? { region: nr.region } : {}), pct: Number(nr.pct), source: nr.source, asOf: nr.asOf };
   const rErr = nr.pct || nr.source ? rateErrors(rateDraft) : [];
-  const shownRates = filterTaxRates(d.rates, queue);
+  const queueOptions: QueueOption<TaxRateQueue>[] = (
+    [
+      ['attention', 'Needs attention', 'Queue: sample tax rates that are not current law'],
+      ['vat', 'VAT', 'Queue: VAT rates by country'],
+      ['sales', 'US sales tax', 'Queue: sales-tax rates by US state'],
+      ['recorded', 'Recorded', 'Queue: tax rates recorded from a source'],
+      ['all', 'All rates', 'Queue: every tax rate on record'],
+    ] as const
+  ).map(([v, label, aria]) => [v, label, aria, filterTaxRates(d.rates, v).length]);
+  const shownRates = queueShown(d.rates, filterTaxRates(d.rates, queue), queueOptions.map((o) => o[3]));
 
   const practice = async () => {
     if (!k.canSimulate) return;
@@ -180,22 +190,7 @@ export function TaxMarkets() {
           <div>
             <h3 className="text-[13px] font-semibold">Rates on record</h3>
             <p className="text-muted">VAT standard rate per country, sales tax per US state. Each with where it comes from and when it was checked.{k.canSimulate ? ' The sandbox falls back to sample rates, shown as samples.' : ' A live invoice needing a rate not listed here cannot be approved.'}</p>
-            <div className="mt-1 flex flex-wrap items-center gap-1" role="group" aria-label="Filter rates by queue">
-              {(
-                [
-                  ['attention', 'Needs attention', 'Queue: sample tax rates that are not current law'],
-                  ['vat', 'VAT', 'Queue: VAT rates by country'],
-                  ['sales', 'US sales tax', 'Queue: sales-tax rates by US state'],
-                  ['recorded', 'Recorded', 'Queue: tax rates recorded from a source'],
-                  ['all', 'All rates', 'Queue: every tax rate on record'],
-                ] as [TaxRateQueue, string, string][]
-              ).map(([v, label, aria]) => (
-                <button key={v} aria-label={aria} aria-pressed={queue === v} onClick={() => setQueue(v)} className={cx('min-h-[44px] rounded-[4px] border px-2.5 py-1 text-[12px] sm:min-h-0', queue === v ? 'border-ink bg-ink text-bg' : 'border-line bg-raise text-muted hover:bg-hover')}>
-                  {label}
-                </button>
-              ))}
-              <span className="text-muted">{shownRates.length} of {d.rates.length} shown</span>
-            </div>
+            <QueueFilter options={queueOptions} value={queue} onChange={setQueue} total={d.rates.length} shown={shownRates.length} groupLabel="Filter rates by queue" className="mt-1" />
             <div className="max-lg:overflow-x-auto">
             <table className="mt-1 w-full max-w-[960px] border-collapse" aria-label="Tax rates">
               <thead>

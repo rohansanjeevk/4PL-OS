@@ -20,6 +20,7 @@ import {
 } from '@/kernel/insurance';
 import { cargoInsuranceSummary } from '@/kernel/metrics';
 import { Btn, cx } from './bits';
+import { QueueFilter, queueShown, type QueueOption } from './QueueFilter';
 
 const inr = (v: number) => `₹${Math.round(v).toLocaleString('en-IN')}`;
 const day = (t: number) => new Date(t).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' });
@@ -171,7 +172,13 @@ export function InsuranceLedger() {
   const policies = [...ins.byShipment.entries()].filter(([, x]) => x.policy);
   const [msg, setMsg] = useState<{ ok: boolean; t: string } | null>(null);
   const [queue, setQueue] = useState<InsuranceQueue>('all');
-  const shown = filterInsurancePolicies(policies, queue, k.now);
+  const queueOptions: readonly QueueOption<InsuranceQueue>[] = ([
+    ['all', 'All', 'Queue: every cargo insurance policy'],
+    ['in-force', 'In force', 'Queue: policies in force'],
+    ['ended', 'Ended', 'Queue: ended policies'],
+    ['claim-sent', 'Claim sent', 'Queue: policies with a claim sent'],
+  ] as const).map(([v, label, aria]) => [v, label, aria, filterInsurancePolicies(policies, v, k.now).length]);
+  const shown = queueShown(policies, filterInsurancePolicies(policies, queue, k.now), queueOptions.map((o) => o[3]));
   if (!k.canSimulate && !policies.length) return null;
   return (
     <section className="mt-6 text-[12.5px]" aria-label="Cargo insurance policies" data-testid="insurance-ledger">
@@ -187,14 +194,7 @@ export function InsuranceLedger() {
         <p className="text-muted">No shipment is insured yet. Ask for a quote from a shipment.</p>
       ) : (
         <>
-          <div className="mt-2 flex flex-wrap items-center gap-1" role="group" aria-label="Show policies">
-            {([['all', 'All'], ['in-force', 'In force'], ['ended', 'Ended'], ['claim-sent', 'Claim sent']] as const).map(([v, label]) => (
-              <button key={v} aria-pressed={queue === v} onClick={() => setQueue(v)} className={`h-[26px] rounded-[4px] px-2.5 text-[12px] ${queue === v ? 'bg-ink text-bg' : 'hover:bg-hover'}`}>
-                {label}
-              </button>
-            ))}
-            <span className="text-muted">Showing {shown.length} of {policies.length}</span>
-          </div>
+          <QueueFilter options={queueOptions} value={queue} onChange={setQueue} total={policies.length} shown={shown.length} groupLabel="Show policies" />
           {shown.length === 0 ? (
             <p className="mt-1 text-muted">No policy is in this queue.</p>
           ) : (

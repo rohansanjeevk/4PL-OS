@@ -1,5 +1,5 @@
 // What was read from a visitor's file, in plain words, before the check runs (#1621).
-import { carrierKey, placeKey, refKey, type ProspectLine, type ProspectRate, type ProspectRead } from '@/kernel/prospect';
+import { carrierKey, countBills, placeKey, type ProspectLine, type ProspectRate, type ProspectRead } from '@/kernel/prospect';
 import type { RowError } from '@/kernel/sheets';
 
 const n = (x: number) => x.toLocaleString('en-IN');
@@ -15,8 +15,7 @@ export function months(ts: number[]): string {
 export function invoicesRead(r: ProspectRead<ProspectLine>): string {
   const x = r.items;
   if (!x.length) return 'No invoice lines could be read.';
-  // counted as the audit counts them: one number on two dates is a bill that came twice
-  const invoices = new Set(x.map((l) => `${carrierKey(l.carrier)}|${refKey(l.invoice)}|${Math.floor(l.date / 864e5)}|${l.ccy}`)).size;
+  const invoices = countBills(x);
   return `${many(invoices, 'invoice')} from ${many(new Set(x.map((l) => carrierKey(l.carrier))).size, 'carrier')}, ${months(x.map((l) => l.date))}, with ${many(x.length, 'line')}.`;
 }
 export function ratesRead(r: ProspectRead<ProspectRate>): string {

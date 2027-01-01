@@ -103,13 +103,24 @@ test('own files are checked here: no request carries them and nothing keeps them
   // on the invoices alone: what is billed twice is found, and it says no price was compared
   await page.getByRole('button', { name: 'I don’t have my rates to hand' }).click();
   await expect(page.getByTestId('understood-2')).toContainText('Going on without agreed rates. Prices will not be compared.');
+  await expect(page.getByText('What a finding looks like, made up')).toBeVisible();
   await page.getByLabel('Your company’s name').fill('Zqxcompany');
   await run(page).click();
   await expect(page.getByTestId('prospect-headline')).toContainText('No agreed rates were given');
-  await expect(report(page)).toContainText(/₹[\d,]+ was not checked\./);
+  await expect(report(page)).toContainText(/Invoices dated 5 Dec 2026 to 9 Dec 2026 · prepared \d+ \w+ \d{4}/);
+  // the first line, the four figures and the notes say the same: three bills looked at, and no price compared
+  await expect(page.getByTestId('prospect-headline')).toContainText('The 3 bills were looked at for repeats');
+  await expect(page.getByTestId('prospect-figures')).toContainText(/Looked at3 billsfor repeatsNot comparedPricesno agreed rates were given/);
+  await expect(report(page)).not.toContainText(/was not checked|lines? not checked|could be checked|checked against|the rates you gave/i);
+  if (shots) await page.screenshot({ path: `${shots}/norates-1440.png` });
+  // only what the file let it test is named: no tax and no totals in this one
+  await expect(report(page).getByRole('table', { name: 'What was checked' }).getByRole('row')).toHaveText(['Billed twiceall 3 bills']);
+  // the made-up example does not stand above a real result
+  await step(page, 3).click();
+  await expect(page.getByText('What a finding looks like, made up')).toHaveCount(0);
   await expect(report(page).getByRole('table', { name: 'Findings' })).toContainText('ZQXLR2');
   await expect(report(page).getByRole('table', { name: 'Findings' })).not.toContainText('ZQXLR1');
-  await expect(report(page).getByRole('table', { name: 'Not checked' })).toContainText('No rate card for the carrier and lane');
+  await expect(report(page).getByRole('table', { name: 'Not checked' })).toContainText('No agreed rates were given, so the price was not compared');
 
   // with the agreed rates, the price too: back to the second step
   await step(page, 2).click();
@@ -207,8 +218,12 @@ test('a file with columns missing: one sentence, and only the choices that are n
   const needs = page.getByTestId('columns-invoices');
   const asked = needs.locator('select:visible');
   await file.setInputFiles(csv('junk.csv', 'Name,City\nRavi,Pune'));
-  await expect(needs.getByRole('status')).toHaveText('We looked for invoice number, carrier, invoice date, shipment reference, origin, destination, charge and amount in the headings of junk.csv and did not find them. Choose the column that holds each, or choose another file.');
-  await expect(asked).toHaveCount(8);
+  await expect(needs.getByRole('status')).toHaveText('We looked for invoice number, carrier, invoice date and amount in the headings of junk.csv and did not find them. Choose the column that holds each if this is the right file.');
+  // not one heading is known, so it says so first and offers another file before the choices
+  await expect(needs.locator('p').first()).toHaveText('This does not look like a list of invoices.');
+  await expect(page.locator('#step-1').getByText('Choose another file', { exact: true })).toHaveCount(1);
+  expect((await needs.getByText('Choose another file', { exact: true }).boundingBox())!.y).toBeLessThan((await asked.first().boundingBox())!.y);
+  await expect(asked).toHaveCount(4);
   await expect(page.locator('[data-step="1"]')).not.toContainText(/left out|row 1|rows read|could be read/i);
   await expect(page.getByRole('table', { name: 'Example of an invoice sheet' })).toHaveCount(0);
   await expect(page.locator('#step-1 [data-need="open"]')).toBeFocused();
@@ -218,8 +233,9 @@ test('a file with columns missing: one sentence, and only the choices that are n
   await expect(asked).toHaveCount(16);
 
   // two headings the reader does not know: two choices, and the first stays where it is while the second is chosen
-  await file.setInputFiles(csv('odd.csv', INVOICES.replace('Bill No', 'Zed one').replace('Particulars', 'Zed two')));
-  await expect(needs.getByRole('status')).toContainText('We looked for invoice number and charge in the headings of odd.csv and did not find them.');
+  await file.setInputFiles(csv('odd.csv', INVOICES.replace('Bill No', 'Zed one').replace('Amount', 'Zed two')));
+  await expect(needs.getByRole('status')).toContainText('We looked for invoice number and amount in the headings of odd.csv and did not find them.');
+  await expect(needs).not.toContainText('does not look like');
   await expect(asked).toHaveCount(2);
   await waitsInView(page, 1);
   if (shots) await page.screenshot({ path: `${shots}/five-two-390.png` });
@@ -228,8 +244,8 @@ test('a file with columns missing: one sentence, and only the choices that are n
   await first.selectOption('Zed one');
   await expect(first).toBeFocused();
   await expect(asked).toHaveCount(2);
-  await expect(needs.getByRole('status')).toContainText('We looked for charge in the headings of odd.csv and did not find it. Choose the column that holds it,');
-  await page.getByLabel('Column for Charge').selectOption('Zed two');
+  await expect(needs.getByRole('status')).toContainText('We looked for amount in the headings of odd.csv and did not find it. Choose the column that holds it,');
+  await page.getByLabel('Column for Amount').selectOption('Zed two');
   await expect(page.getByTestId('understood-1')).toContainText('3 invoices from 1 carrier');
   await expect(step(page, 2)).toBeFocused();
 
@@ -239,6 +255,103 @@ test('a file with columns missing: one sentence, and only the choices that are n
   await expect(page.getByTestId('understood-1')).toContainText('Repeated column heading "Amount"; rename the columns so each has a distinct name.');
   await expect(page.getByTestId('understood-1')).not.toContainText('left out');
   await expect(needs).toHaveCount(0);
+  expect(seen.errors).toEqual([]);
+});
+
+test('a ledger is called one, with what to bring; a two-row heading is read, and the file’s own headings are the choices', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  const seen = await open(page);
+  const file = page.getByLabel('Carrier invoices file');
+  const needs = page.getByTestId('columns-invoices');
+  await file.setInputFiles(csv('ledger.csv', 'Heronsgate Haulage\nLedger account\nDate,Particulars,Debit,Credit,Balance\n03/11/2026,Freight for the month,,500,500'));
+  await expect(needs.locator('p').first()).toHaveText('This looks like a ledger.');
+  await expect(needs).toContainText('export the Purchase Register');
+  await expect(needs.getByText('Choose another file', { exact: true })).toBeInViewport({ ratio: 1 });
+  await expect(needs.locator('select:visible')).toHaveCount(0);
+  await expect(step(page, 2)).toBeDisabled();
+  if (shots) await page.screenshot({ path: `${shots}/ledger-390.png` });
+  // the visitor has the last word: then it asks only for the columns it did not find
+  await needs.getByRole('button', { name: 'It is a list of bills' }).click();
+  await expect(needs.getByRole('status')).toContainText('in the headings of ledger.csv and did not find');
+  await expect(needs).not.toContainText(/looks like|does not look/);
+  await expect(page.locator('#step-1 [data-need="open"]'), 'the focus is not lost with the button').toBeFocused();
+  expect(await needs.locator('select:visible').count()).toBeGreaterThan(0);
+  // a ledger that does name its bills, under headings of its own: the columns are chosen by hand, and it is read
+  await file.setInputFiles(csv('ledger2.csv', 'Ledger account\nDate,Zed one,Zed two,Particulars,Debit,Credit,Balance\n03/11/2026,H/1,Heronsgate Haulage,Freight,,500,500\n04/11/2026,H/2,Heronsgate Haulage,Freight,,700,1200'));
+  await expect(needs.locator('p').first()).toHaveText('This looks like a ledger.');
+  await needs.getByRole('button', { name: 'It is a list of bills' }).click();
+  await expect(needs.getByRole('status')).toHaveText('We looked for invoice number and carrier in the headings of ledger2.csv and did not find them. Choose the column that holds each, or choose another file.');
+  await page.getByLabel('Column for Invoice number').selectOption('Zed one');
+  await page.getByLabel('Column for Carrier').selectOption('Zed two');
+  await expect(page.getByTestId('understood-1')).toContainText('2 invoices from 1 carrier, November 2026');
+  await expect(step(page, 2)).toBeFocused();
+  await page.getByRole('button', { name: 'I don’t have my rates to hand' }).click();
+  await run(page).click();
+  await expect(page.getByTestId('prospect-headline'), 'what the ledger credits is what was billed').toContainText('in the ₹1,200 billed');
+  await step(page, 1).click();
+  // with every column there, saying so is enough
+  await file.setInputFiles(csv('budget.csv', `Budget 2026\n${OWN}`));
+  await expect(needs.locator('p').first()).toHaveText('This looks like an estimate or a quotation.');
+  await needs.getByRole('button', { name: 'It is a list of bills' }).click();
+  await expect(page.getByTestId('understood-1')).toContainText('3 invoices from 1 carrier');
+  await expect(step(page, 3), 'no rates were to hand before, so the check is next').toBeFocused();
+  await step(page, 1).click();
+  // a heading over two rows, with a column for each charge
+  await file.setInputFiles(csv('two.csv', 'Bill,Bill,Transporter,LR,Route,Route,Charges,Charges,Bill\nNo,Date,Name,No,From,To,Freight,Loading,Total\nT/1,03/11/2026,Heronsgate Haulage,LR1,Pune,Delhi,45000,500,45500\nT/2,05/11/2026,Heronsgate Haulage,LR2,Pune,Delhi,45000,500,45500'));
+  await expect(page.getByTestId('understood-1')).toContainText('2 invoices from 1 carrier, November 2026');
+  await step(page, 1).click();
+  await page.locator('#step-1').getByText('Columns', { exact: true }).click();
+  const choices = await page.getByLabel('Column for Carrier').locator('option').allTextContents();
+  console.log(`choices: ${choices.join(' | ')}`);
+  expect(choices.join(), 'no name of our own, and no hidden mark').not.toMatch(/\u200b|Column it came from|Difference from the total/);
+  await expect(page.getByLabel('Column for Carrier')).not.toHaveValue('');
+  expect(seen.errors).toEqual([]);
+});
+
+test('a bill taken back in the file is never claimed as sent twice, whichever column is chosen for the amount', async ({ page }) => {
+  const seen = await open(page);
+  const HEAD = 'Supplier,Bill No,Voucher No,Bill Date,Entry Date,Freight,GST,Total,Narration';
+  const bill = (v: string, no: string, day: string, note = 'Freight') => `Heronsgate Haulage,${no},${v},${day}/11/2026,${day}/11/2026,200,10,210,${note}`;
+  const twice = [HEAD, bill('V1', '5', '02'), bill('V3', '5', '06'), 'Heronsgate Haulage,6,V4,07/11/2026,07/11/2026,900,45,945,Freight'];
+  const amount = page.getByLabel('Column for Amount', { exact: true });
+  const check = async (name: string, rows: string[], column: string) => {
+    await page.getByLabel('Carrier invoices file').setInputFiles(csv(name, rows.join('\n')));
+    await expect(page.getByTestId('prospect-invoices-read')).toContainText(`${name}:`);
+    await expect(step(page, 3)).toBeFocused();
+    await step(page, 1).click();
+    if (!(await amount.isVisible())) await page.locator('#step-1').getByText('Columns', { exact: true }).click();
+    if (column) await amount.selectOption(column);
+    await expect(page.getByTestId('understood-1')).toContainText('from 1 carrier');
+    if (!(await run(page).isVisible())) await step(page, 3).click();
+    await run(page).click();
+    await expect(page.getByTestId('prospect-headline')).toBeVisible();
+  };
+  await page.getByLabel('Carrier invoices file').setInputFiles(csv('first.csv', twice.join('\n')));
+  await page.getByRole('button', { name: 'I don’t have my rates to hand' }).click();
+  // with nothing against it the repeat is claimed, so the quiet below means something
+  for (const column of ['', 'Freight', 'Total']) {
+    await check(`twice${column}.csv`, twice, column);
+    await expect(report(page).getByRole('table', { name: 'Findings' }), `a true repeat, amount ${column || 'as found'}`).toContainText('Invoice sent twice');
+  }
+  for (const column of ['', 'Freight', 'Total']) {
+    await check(`void${column}.csv`, [...twice.slice(0, 2), bill('V2', '', '04', 'void'), ...twice.slice(2)], column);
+    await expect(page.getByTestId('prospect-headline'), `a bill made void, amount ${column || 'as found'}`).toContainText('No clear mistake was found');
+    await expect(report(page).getByRole('table', { name: 'Findings' })).toHaveCount(0);
+  }
+  expect(seen.errors).toEqual([]);
+});
+
+test('a price above the agreed one on most bills is asked about, with the dates to check; and what was checked is listed by kind', async ({ page }) => {
+  const seen = await open(page);
+  const rows = Array.from({ length: 20 }, (_, i) => `C/${i + 1},${String(i + 1).padStart(2, '0')}/11/2026,Heronsgate Haulage,LR${i + 1},Pune,Delhi,32 ft MXL,Freight,${i < 15 ? 48600 : 45000}`);
+  await page.getByLabel('Carrier invoices file').setInputFiles(csv('common.csv', ['Bill No,Bill Date,Transporter,LR No,From,To,Vehicle Type,Particulars,Amount', ...rows].join('\n')));
+  await page.getByLabel('Rate cards and contracts file').setInputFiles(csv('rates.csv', 'Transporter,From,To,Vehicle Type,Rate per trip\nHeronsgate Haulage,Pune,Delhi,32 ft MXL,45000'));
+  await notSure(page).click();
+  await run(page).click();
+  await expect(page.getByTestId('prospect-headline')).toContainText('₹54,000 to ask about');
+  await expect(page.getByTestId('common')).toContainText('On 15 of 20 bills. Check that these rates were in force on those dates.');
+  await expect(report(page).getByRole('table', { name: 'What was checked' }).getByRole('row')).toHaveText(['Billed twiceall 20 bills', 'Price against the agreed rateall 20 bills']);
+  if (shots) await page.getByTestId('common').scrollIntoViewIfNeeded().then(() => page.screenshot({ path: `${shots}/common-1440.png` }));
   expect(seen.errors).toEqual([]);
 });
 
@@ -378,9 +491,17 @@ test('what the readers say of a file: a column refused in its place, a register 
   await page.locator('[data-step="1"]').getByText('Columns', { exact: true }).click();
   await col.selectOption('Vehicle Type');
   const refused = page.getByTestId('refused-invoices');
-  // the same column for two things: both choices are shown, since either may be the wrong one
+  // the page had guessed that column as something else: it says so, and the visitor's choice wins
+  const gave = page.getByTestId('gave-invoices');
+  await expect(gave).toHaveText('We had taken “Vehicle Type” as the truck or container type. You chose it for the charge, so that is what it is now, and no column is set for the truck or container type.');
+  await expect(refused).toContainText('which are not charges');
+  await parts('gave', gave);
+  // the visitor's own two choices of one column: both are shown, since either may be the wrong one
+  await page.getByText('More columns').click();
+  await page.getByLabel('Column for Truck or container type').selectOption('Vehicle Type');
+  await expect(gave).toHaveCount(0);
   await expect(refused).toHaveText('“Vehicle Type” is chosen for both Charge and Truck or container type. Choose a different column for one of them.');
-  await expect(page.getByTestId('columns-invoices').locator('select:visible')).toHaveCount(2);
+  await expect(page.getByTestId('columns-invoices').locator('select[aria-invalid="true"]:visible')).toHaveCount(2);
   await page.getByLabel('Column for Truck or container type').selectOption('');
   await expect(refused).toContainText(/which are not charges.*Choose another column for Charge, below\./);
   await expect(page.getByText(/which are not charges/)).toHaveCount(1);

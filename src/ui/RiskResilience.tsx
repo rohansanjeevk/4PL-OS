@@ -11,6 +11,7 @@ import {
 } from '@/kernel/risk';
 import { twinTtrTts, type TwinTtrTts } from '@/kernel/stress';
 import { Btn, cx, Empty, Intro, PageHead } from './bits';
+import { QueueFilter, queueShown, type QueueOption } from './QueueFilter';
 import { RiskCascade } from './RiskCascade';
 import { useTwinModel } from './twinModel';
 
@@ -78,7 +79,15 @@ export function RiskResilience() {
     step();
   };
   const [queue, setQueue] = useState<RiskQueue>('all');
-  const registerShown = filterRiskEntries(state.entries, state.playbooks, queue, k.now);
+  const queueOptions: readonly QueueOption<RiskQueue>[] = [
+    ['attention', 'Needs attention', 'Queue: risks needing attention', filterRiskEntries(state.entries, state.playbooks, 'attention', k.now).length],
+    ['high', 'High or extreme', 'Queue: high or extreme risks', filterRiskEntries(state.entries, state.playbooks, 'high', k.now).length],
+    ['overdue', 'Review overdue', 'Queue: risks with review overdue', filterRiskEntries(state.entries, state.playbooks, 'overdue', k.now).length],
+    ['uncovered', 'High, no playbook', 'Queue: high risks with no playbook', filterRiskEntries(state.entries, state.playbooks, 'uncovered', k.now).length],
+    ['open', 'Open', 'Queue: open risks', filterRiskEntries(state.entries, state.playbooks, 'open', k.now).length],
+    ['all', 'All risks', 'Queue: every risk on the register', state.entries.length],
+  ];
+  const registerShown = queueShown(state.entries, filterRiskEntries(state.entries, state.playbooks, queue, k.now), queueOptions.map((o) => o[3]));
   const [msg, setMsg] = useState('');
   const [form, setForm] = useState({ scope: 'site' as RiskScope, subject: '', title: '', likelihood: 3, impact: 3, owner: '', mitigation: '' });
   const [pb, setPb] = useState({ scenario: '', title: '', trigger: '', steps: '', owner: '', node: '' });
@@ -144,25 +153,7 @@ export function RiskResilience() {
         <Empty title="No risks on the register yet">Add the first below, or the practice set in the sandbox.</Empty>
       ) : (
         <>
-        <div className="mt-2 flex flex-wrap items-center gap-1">
-          {(
-            [
-              ['attention', 'Needs attention'],
-              ['high', 'High or extreme'],
-              ['overdue', 'Review overdue'],
-              ['uncovered', 'High, no playbook'],
-              ['open', 'Open'],
-              ['all', 'All risks'],
-            ] as const
-          ).map(([v, label]) => (
-            <button key={v} aria-pressed={queue === v} onClick={() => setQueue(v)} className={cx('min-h-[36px] rounded-[4px] px-2.5 text-[12px] sm:min-h-[26px]', queue === v ? 'bg-ink text-bg' : 'hover:bg-hover')}>
-              {label}
-            </button>
-          ))}
-          <span className="ml-auto text-[12px] text-muted" data-testid="risk-queue-count">
-            {registerShown.length} of {state.entries.length} shown
-          </span>
-        </div>
+        <QueueFilter options={queueOptions} value={queue} onChange={setQueue} total={state.entries.length} shown={registerShown.length} groupLabel="Risk queue" countTestId="risk-queue-count" />
         {!registerShown.length && <p className="mt-2 text-muted">No risks in this queue.</p>}
         <div className="overflow-x-auto">
         <table className="mt-2 w-full" aria-label="Risk register">

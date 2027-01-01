@@ -54,11 +54,12 @@ for (const o of FILES)
     } else {
       // a row's cells: carrier and invoice, reference and charge, billed, to ask about, evidence
       const cells = (table: string, n: number) => report.getByRole('table', { name: table }).locator('tbody tr').evaluateAll((rows, i) => rows.map((r) => [...r.children].at(i)!.textContent ?? ''), n);
-      expect((await cells('Findings', 3)).map(amount).sort(), 'to ask about').toEqual(o.answer.found.map((f) => f[2]).sort());
+      expect((await cells('Findings', 3)).map(amount).sort(), 'to ask about').toEqual(o.answer.found.map((f) => Math.round(f[2])).sort()); // shown in whole rupees
       const asked = o.answer.asked ?? [];
-      expect((await cells('Also worth a look', -1)).filter(Boolean).map(amount).sort(), 'also worth a look').toEqual(asked.map((a) => a[1]).sort());
+      expect((await cells('Also worth a look', -1)).map((x) => (x ? amount(x) : 0)).sort(), 'also worth a look').toEqual(asked.map((a) => a[1]).sort());
       const head = page.getByTestId('prospect-headline');
-      if (!o.answer.found.length) await expect(head).toContainText(asked.length ? 'No clear mistake was found' : 'Nothing to ask about was found');
+      // where no line could be held to a rate, finding nothing is not said as good news
+      if (!o.answer.found.length) await expect(head).toContainText(asked.length ? /No clear mistake was found|No price was checked/ : /Nothing to ask about was found|No price was checked/);
       if (asked.length) await expect(head).toContainText('also worth a look, below');
       if (o.answer.notChecked?.length) await expect(head).toContainText('was not checked');
     }
