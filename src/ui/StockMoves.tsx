@@ -9,7 +9,7 @@ import { dutyTable } from '@/kernel/sources';
 import { assumptionsFor, projectAssumptions } from '@/kernel/lanecost';
 import { laneBook } from '@/kernel/lanes';
 import { suggest, type Inventory, type StockAction } from '@/kernel/inventory';
-import { DEFAULT_COSTS, ROUTE_WINDOW_D, costErrors, costsFor, planErrors, projectTransferSetup, routeCosts, weighTransfers, type ItemPlan, type OptionCost, type Spread, type StockCostAssumptions, type TransferSetup } from '@/kernel/transfercost';
+import { DEFAULT_COSTS, ROUTE_WINDOW_D, costErrors, costsFor, filterItemPlans, planErrors, projectTransferSetup, routeCosts, weighTransfers, type ItemPlan, type ItemPlanQueue, type OptionCost, type Spread, type StockCostAssumptions, type TransferSetup } from '@/kernel/transfercost';
 import type { ShipmentState } from '@/kernel/types';
 import { Btn, cx } from './bits';
 import { Def } from './Explore';
@@ -73,7 +73,9 @@ export function useStockMoves(inv: Inventory, now: number) {
 /** How each item at risk was weighed: every option with its expected cost, its range and what it rests on. */
 export function StockComparison({ plans, windowD }: { plans: ItemPlan[]; windowD: number }) {
   const k = useKernel();
+  const [queue, setQueue] = useState<ItemPlanQueue>('all');
   if (!plans.length) return null;
+  const shown = filterItemPlans(plans, queue);
   const unpriced = k.rateCards.size === 0 && plans.some((p) => p.options.some((o) => o.kind === 'transfer' && o.notCosted));
   const moves = plans.filter((p) => p.action).length;
   return (
@@ -86,7 +88,26 @@ export function StockComparison({ plans, windowD }: { plans: ItemPlan[]; windowD
         <span>Every cost here is an estimate on the stated assumptions; the measured cost of one shipment on a route is shown apart and never added in.</span>
       </div>
       {unpriced && <p className="mt-1 text-[12px] text-amber">No rate cards are published, so no shipment between sites is priced and transfers cannot be costed. {k.canSimulate ? 'Publish the sample rate cards in Freight audit to cost them.' : 'Add your contracted rates in Freight audit.'}</p>}
-      {plans.map((p) => (
+      <div className="mt-2 flex flex-wrap items-center gap-1.5">
+        {(
+          [
+            ['attention', 'Needs attention', 'Queue: items at risk needing a look'],
+            ['move', 'Move suggested', 'Queue: items at risk with a move suggested'],
+            ['notcosted', 'An option not costed', 'Queue: items at risk with an option that could not be costed'],
+            ['nothing', 'Doing nothing cheapest', 'Queue: items at risk where doing nothing is cheapest'],
+            ['all', 'All items at risk', 'Queue: every item at risk weighed by cost'],
+          ] as [ItemPlanQueue, string, string][]
+        ).map(([q, label, aria]) => (
+          <button key={q} aria-label={aria} aria-pressed={queue === q} onClick={() => setQueue(q)} className={cx('min-h-[44px] rounded-[4px] border px-2.5 py-1 text-[12px] sm:min-h-0', queue === q ? 'border-ink bg-ink text-bg' : 'border-line bg-raise text-muted hover:bg-hover')}>
+            {label}
+          </button>
+        ))}
+        <span className="text-[12px] text-muted">
+          {shown.length} of {plans.length} shown
+        </span>
+      </div>
+      {!shown.length && <p className="mt-2 text-[12.5px] text-muted">No items at risk in this queue.</p>}
+      {shown.map((p) => (
         <div key={p.p.key} className="mt-2 border-t border-line2 pt-1.5">
           <div className="flex flex-wrap items-baseline gap-x-3">
             <span className="mono">{p.p.sku}</span>
@@ -94,7 +115,7 @@ export function StockComparison({ plans, windowD }: { plans: ItemPlan[]; windowD
             {p.clientId && <span className="text-muted">{CLIENT[p.clientId]?.name ?? p.clientId}</span>}
             <span className={cx(p.action ? 'text-ok' : 'text-muted')}>{p.action ? `Cheapest: ${KIND[p.best.kind].toLowerCase()}${p.best.from ? ` from ${place(p.best.from)}` : ''}` : 'Doing nothing is cheapest: no move suggested'}</span>
           </div>
-          <table className="mt-1 w-full" aria-label={`Options for ${p.p.sku} at ${p.p.site}`}>
+          <div className="overflow-x-auto"><table className="mt-1 w-full min-w-[640px]" aria-label={`Options for ${p.p.sku} at ${p.p.site}`}>
             <thead>
               <tr className="text-left text-[11.5px] text-muted">
                 <th className="py-1 font-normal">Option</th>
@@ -138,7 +159,7 @@ export function StockComparison({ plans, windowD }: { plans: ItemPlan[]; windowD
                 </tr>
               ))}
             </tbody>
-          </table>
+          </table></div>
         </div>
       ))}
     </details>
