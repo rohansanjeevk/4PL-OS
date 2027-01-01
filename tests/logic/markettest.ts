@@ -8,6 +8,8 @@ import { guessMapping, toRecords } from '../../src/kernel/sheets';
 import { PORTAL_EVENT_TYPES } from '../../src/kernel/portal';
 import { ADMIN_ONLY } from '../../src/kernel/roles';
 import { sources } from '../../src/kernel/sources';
+
+const marketProviders = await sources.market.load(); // on demand, so the first screen does not carry it (#2123)
 import { SOURCE_MAP } from '../../src/kernel/sourcemap';
 import { OTHER_DEFINITIONS } from '../../src/kernel/metrics';
 import { readMarket } from '../../src/kernel/sheetreads';
@@ -54,10 +56,10 @@ ok('settings default to 10% and 30 days, an admin changes them, nonsense is igno
   return d.marginPct === 10 && d.staleDays === 30 && s.marginPct === 5 && s.staleDays === 14 && s.by === 'ana';
 })());
 ok('changing the settings needs an admin; entering figures does not', ADMIN_ONLY.has('MARKET_SETTINGS_SET') && !ADMIN_ONLY.has('MARKET_INDEX_ENTERED') && !ADMIN_ONLY.has('MARKET_FIGURES_IMPORTED'));
-const figs = marketFigures(sources.market, { events: evs, now });
+const figs = marketFigures(marketProviders, { events: evs, now });
 const series = marketSeries(figs, now, DEFAULT_MARKET);
 const s32 = series.find((s) => s.source === 'Road index')!;
-ok('figures come through the sources seam, grouped per source and lane, oldest first', sources.market.includes(logMarket) && series.length === 2 && s32.points.length === 2 && s32.latest.value === 40500 && s32.points[0].value === 38000);
+ok('figures come through the sources seam, grouped per source and lane, oldest first', marketProviders.includes(logMarket) && series.length === 2 && s32.points.length === 2 && s32.latest.value === 40500 && s32.points[0].value === 38000);
 ok('a figure older than the limit is out of date', isStale(old, now, DEFAULT_MARKET) && !isStale(f2, now, DEFAULT_MARKET) && series.find((s) => s.source === 'Old index')!.stale && !isStale(old, now, { marginPct: 10, staleDays: 60 }));
 
 // ---------- the card beside the market, and the flag ----------
@@ -122,5 +124,5 @@ ok('practice rows read back cleanly and say they are simulated', sample.errors.l
 
 // ---------- internal only ----------
 ok('market figures never reach the client portal', !PORTAL_EVENT_TYPES.some((x) => x.startsWith('MARKET_')));
-ok('the source map and the definitions name it', SOURCE_MAP.some((x) => x.area === 'Market rates' && x.seam.includes('sources.market')) && ['marketIndex', 'marketGap', 'marketTrend', 'aboveMarket'].every((x) => x in OTHER_DEFINITIONS));
+ok('the source map and the definitions name it', SOURCE_MAP.some((x) => x.area === 'Market rates' && x.seam.includes('sources.market.load')) && ['marketIndex', 'marketGap', 'marketTrend', 'aboveMarket'].every((x) => x in OTHER_DEFINITIONS));
 done();

@@ -5,6 +5,8 @@ import { ok, done } from './_ok';
 import type { KernelEvent } from '../../src/kernel/types';
 import { allows } from '../../src/kernel/roles';
 import { sources } from '../../src/kernel/sources';
+
+const marketProviders = await sources.market.load(); // on demand, so the first screen does not carry it (#2123)
 import { marketFigures, marketSeries, DEFAULT_MARKET } from '../../src/kernel/market';
 import { PORTAL_EVENT_TYPES } from '../../src/kernel/portal';
 import {
@@ -79,7 +81,7 @@ const wk = weekSummary(st, req.id, '2026-12-14')!;
 ok('who answered and who did not, per week', wk.answered.join() === 'DLV,TCI' && wk.notAnswered.join() === 'VRL');
 const figs = quoteFigures(st);
 ok('each answered line is a dated figure per trip, labelled as a carrier rate request per transporter', figs.length === 3 && figs.every((f) => f.unit === 'trip' && f.mode === 'road' && f.ccy === 'INR' && f.source.startsWith(`${RATE_REQUEST_SOURCE}: `) && f.via === 'link'));
-ok('the rate request source is read through the market seam', sources.market.includes(rateRequestMarket) && marketFigures(sources.market, { events: [set, a1, a2], now: T0 + D }).filter((f) => f.provider === 'rate-request').length === 3);
+ok('the rate request source is read through the market seam', marketProviders.includes(rateRequestMarket) && marketFigures(marketProviders, { events: [set, a1, a2], now: T0 + D }).filter((f) => f.provider === 'rate-request').length === 3);
 const series = marketSeries(marketFigures([rateRequestMarket], { events: [set, a1, a2], now: T0 + D }), T0 + D, DEFAULT_MARKET);
 ok('each transporter is its own series', new Set(series.map((s) => s.source)).size === 2);
 ok('rate request answers never reach the client portal', !PORTAL_EVENT_TYPES.some((t) => t.startsWith('RATE_')));
