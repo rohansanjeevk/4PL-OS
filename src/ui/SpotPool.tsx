@@ -6,8 +6,9 @@
 import { useMemo, useState } from 'react';
 import { useHabitFile } from './habitFile';
 import { practiceCarriersWithoutBid } from '@/kernel/spotpractice';
-import { spotPoolSummary } from '@/kernel/metrics';
+import { spotPoolSummary, practiceSpotBidRange, PRACTICE_SPOT_RANGE_DEFINITION } from '@/kernel/metrics';
 import { useKernel } from '@/kernel/kernel';
+import { viewNow } from '@/kernel/timemachine';
 import { LOC, MODE_LABEL, PARTY } from '@/kernel/ref';
 import { legOffers } from '@/kernel/agreed';
 import { fmtMoney, rankLeg, tenderEvent, TENDER_WINDOW_H, toInr, type Ccy, type LoadState, type Ranked, type TenderState } from '@/kernel/orders';
@@ -266,6 +267,7 @@ function SpotOfferCard({ offer: o, limits }: { offer: SpotOfferState; limits: Re
   if (!load || !leg) return null;
   const closed = isClosed(o, k.now);
   const noBid = practiceCarriersWithoutBid(o, load, k.now, k.workspace === 'sandbox' && k.canSimulate);
+  const sampleRange = practiceSpotBidRange(o, load, viewNow(), k.workspace === 'sandbox' && k.canSimulate, k.teamKind, k.can('SPOT_BID'));
   const run = async (fn: () => Promise<void>) => {
     setErr(null);
     setBusy(true);
@@ -337,6 +339,7 @@ function SpotOfferCard({ offer: o, limits }: { offer: SpotOfferState; limits: Re
       </div>
       {o.status === 'open' && <p className={cx('mt-1 text-[12.5px]', decision.kind === 'within-limit' ? 'text-ok' : 'text-muted')}>{decision.reason}</p>}
       {noBid && <p className="mt-1 text-[12px] text-muted" data-testid="spot-practice-no-bid">Practice pool{closed ? ' (bidding closed)' : ''} — no current bid: {noBid.length ? noBid.map(carrier).join(', ') : 'none'}. A bid may have been withdrawn; this does not say whether a carrier replied.</p>}
+      {sampleRange && <p className="mt-1 text-[12px] text-muted" data-testid="spot-practice-range" title={PRACTICE_SPOT_RANGE_DEFINITION.definition}>Simulated sample bids: {sampleRange.count} current {sampleRange.count === 1 ? 'bid' : 'bids'}{sampleRange.range ? `, ${inr(sampleRange.range.low)} to ${inr(sampleRange.range.high)}` : '; at least two are needed for a range'}. Not live market rates or an award recommendation.</p>}
       {ranked.length > 0 && (
         <table className="mt-2 w-full max-w-[900px] text-[12.5px]" aria-label={`Bids on ${load.ref} leg ${o.legSeq}`}>
           <thead className="text-left text-[11.5px] text-muted">

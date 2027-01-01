@@ -17,6 +17,9 @@ import { MODE_SLA } from './sla';
 import { chainKg, shipmentCo2 } from './carbon';
 import { onTime, primaryMode, type Filter } from './analytics';
 import { medianRange, sortedNums, wilson } from './stats';
+import { practiceSpotSampleRates } from './spotpractice';
+import type { SpotOfferState } from './spot';
+import type { TeamKind } from './teamkind';
 
 // the ranges themselves are in stats.ts, a small file the kernel can load without this catalogue (#1392)
 export { medianRange, wilson };
@@ -198,6 +201,16 @@ export function declinedTenders(tenders: readonly TenderState[], from: number, t
   return [...by].map(([partyId, count]) => ({ partyId, count })).sort((a, b) => b.count - a.count || a.partyId.localeCompare(b.partyId));
 }
 /** Spot-pool operator summary (#1817): recorded offers only, complete counts, no range. */
+/** Internal, simulated sample bids currently projected on one practice offer; not a market-rate estimate. */
+export const PRACTICE_SPOT_RANGE_DEFINITION = { name: 'Simulated sample bid range', definition: 'For an open offer on the selected simulated load, the lowest and highest current sample bid in INR recorded by the view time, displayed to the nearest rupee. At least two sample bids are needed. This is not a live market rate, award eligibility or a recommendation.', internal: true } as const;
+export function practiceSpotBidRange(offer: SpotOfferState, load: Pick<LoadState, 'id' | 'simulated'>, now: number, canSimulate: boolean, teamKind: TeamKind, canViewCosts: boolean) {
+  const rates = practiceSpotSampleRates(offer, load, now, canSimulate, teamKind, canViewCosts);
+  if (!rates) return null;
+  let low = Infinity, high = -Infinity;
+  for (const rate of rates) { low = Math.min(low, rate); high = Math.max(high, rate); }
+  return { count: rates.length, range: rates.length >= 2 ? { low, high } : null };
+}
+
 export interface SpotPoolSummary {
   open: number;
   /** open, closing within 4 hours, and no bid recorded yet */
