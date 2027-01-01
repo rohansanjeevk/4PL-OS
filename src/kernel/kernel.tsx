@@ -295,6 +295,8 @@ export interface KernelApi {
   writeRaw: (e: KernelEvent) => Promise<void>;
   // workspaces, team master data, personal work
   workspace: Workspace;
+  /** The store checks the limit all agents share itself, so the live workspace may have one (#1464; `sharedOn`). */
+  sharedGuarded: boolean;
   /** the simulator and sample-data generators only run in the sandbox */
   canSimulate: boolean;
   setWorkspace: (w: Workspace) => void;
@@ -573,6 +575,7 @@ const ls = {
 // Without it the kernel connects as before: the artifact's shared store, else this browser only.
 export function KernelProvider({ children, backend: prepared }: { children: React.ReactNode; backend?: Backend }) {
   const [backend, setBackend] = useState<Backend | null>(null);
+  const guardedRef = useRef(false);
   const [status, setStatus] = useState<KernelApi['status']>('connecting');
   const [loadNote, setLoadNote] = useState<string | null>(null);
   const [docs, setDocs] = useState<RawDoc[]>([]);
@@ -665,6 +668,7 @@ export function KernelProvider({ children, backend: prepared }: { children: Reac
       queue.current = q;
       b.onFull?.((full) => alive && setFatal(full ? COPY_FULL : null));
       void b.late?.then(() => alive && setLoadNote('Your team’s store has answered. This is a practice copy in this browser: reload the page to open your team’s work.'));
+      guardedRef.current = !!b.guardsSharedLimit;
       setBackend(b);
       if (b.identity) {
         try {
@@ -1287,7 +1291,7 @@ export function KernelProvider({ children, backend: prepared }: { children: Reac
     guardAutopilot(written, () => bookingCtx.current()); // the autopilot is held to the same limits and record (#1209)
     guardCredits(written, () => roomLog.current()); // a credit is never more than its bill (#1590)
     guardRoom(written, () => roomLog.current(), clock.now(), wsRef.current, () => bookingCtx.current().me); // the ops room's ceiling and Live approval (#1395, #1573)
-    const aloneInr = guardShared(written, () => roomLog.current(), clock.now(), wsRef.current); // and the one limit every agent shares (#1459)
+    const aloneInr = guardShared(written, () => roomLog.current(), clock.now(), wsRef.current, guardedRef.current); // and the one limit every agent shares (#1459)
     // a live event document has its own path, so the sandbox and live copies of one event never share one (#303)
     // a batch too big for one shared-store document goes as parts that each fit (#918)
     const q = queue.current;
@@ -2787,6 +2791,7 @@ export function KernelProvider({ children, backend: prepared }: { children: Reac
       evo,
       evoRuntime: evoOut.rt,
       workspace,
+      sharedGuarded: !!backend?.guardsSharedLimit,
       canSimulate: workspace === 'sandbox',
       teamKind: effectiveKind(workspace, backend?.teamKind, practiceKind),
       customRef,

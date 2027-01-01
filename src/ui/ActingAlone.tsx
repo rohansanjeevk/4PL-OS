@@ -6,7 +6,7 @@ import { useKernel } from '@/kernel/kernel';
 import { actsAlone, projectLimits } from '@/kernel/ops';
 import { actingAlone } from '@/kernel/agents/figures';
 import { DUTIES } from '@/kernel/agents/registry';
-import { sharedLimit } from '@/kernel/sharedlimit';
+import { sharedLimit, sharedOn } from '@/kernel/sharedlimit';
 import { openTab } from './paths';
 import { cx } from './bits';
 import { compactInr } from './numberwords';
@@ -25,7 +25,8 @@ export const reveal = (id: string, tries = 20) => {
 /** The most all agents may spend alone in 24 hours (#1459); zero until an admin sets it. */
 export function useSharedLimit(): number {
   const k = useKernel();
-  return useMemo(() => sharedLimit(k.events).perDayInr, [k.events]);
+  const on = sharedOn(k.workspace, k.sharedGuarded);
+  return useMemo(() => (on ? sharedLimit(k.events).perDayInr : 0), [k.events, on]);
 }
 export function ActingAloneChip({ go }: { go: (r: 'ops') => void }) {
   const k = useKernel();
