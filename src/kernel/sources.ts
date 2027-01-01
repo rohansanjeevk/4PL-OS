@@ -3,7 +3,6 @@
 // Rule for new code: apps and engines read from `sources`, never from the simulator directly.
 import type { Workspace } from './work';
 import type { ShipmentState } from './types';
-import { buildPanel, resetPanel } from './panel';
 import { LIVE_WORLD, type World } from './world';
 import { sampleDutyTable, type DutyTable } from './dutytable';
 import { sampleDeniedList, type DeniedList } from './deniedlist';
@@ -79,12 +78,21 @@ export interface TariffProvider {
   load: () => Promise<typeof import('./tariff')>;
 }
 
+// The network panel loads on demand (#2123): only the radar, Globe and Twin read it, and the kernel
+// asks for it on a timer after the first paint, so panel.ts stays off the first screen. A reset that
+// arrives before the panel has loaded is remembered and applied when it does.
+let panelModule: typeof import('./panel') | null = null;
+let panelResetPending = false;
 const simulatedNetwork: NetworkFeed = {
   id: 'sim-network',
   label: 'Simulated network panel',
   simulated: true,
-  load: (asOf) => buildPanel(asOf),
-  reset: resetPanel,
+  load: async (asOf) => {
+    panelModule ??= await import('./panel');
+    if (panelResetPending) { panelModule.resetPanel(); panelResetPending = false; }
+    return panelModule.buildPanel(asOf);
+  },
+  reset: () => { if (panelModule) panelModule.resetPanel(); else panelResetPending = true; },
 };
 
 export const sources: {
