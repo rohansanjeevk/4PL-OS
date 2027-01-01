@@ -1,6 +1,6 @@
 // The public invoice check as it ships (#1621): built once for a file of tests and served with the headers it ships with.
 import { createServer } from 'node:http';
-import { existsSync, mkdtempSync, readFileSync, rmSync, statSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { extname, join, normalize } from 'node:path';
 import type { AddressInfo } from 'node:net';
@@ -18,8 +18,14 @@ export async function checkSite(): Promise<{ url: string; stop: () => void }> {
     const path = normalize(decodeURIComponent(new URL(req.url ?? '/', 'http://x').pathname));
     // the PDF and scan readers are copied beside the pages by scripts/vendor.mjs; the bundle under test has the same copy
     const file = path === '/check' ? join(dir, 'check.html') : path.startsWith('/vendor/') ? join(ARTIFACT_DIR, path) : path === '/favicon.svg' ? 'public/favicon.svg' : join(dir, path);
-    if (path.includes('..') || !existsSync(file) || !statSync(file).isFile()) return void res.writeHead(404).end();
-    res.writeHead(200, { 'content-type': TYPES[extname(file)] ?? 'application/octet-stream', 'content-security-policy': csp, 'referrer-policy': 'no-referrer' }).end(readFileSync(file));
+    let body: Buffer;
+    try {
+      if (path.includes('..')) throw new Error('outside the site');
+      body = readFileSync(file);
+    } catch {
+      return void res.writeHead(404).end();
+    }
+    res.writeHead(200, { 'content-type': TYPES[extname(file)] ?? 'application/octet-stream', 'content-security-policy': csp, 'referrer-policy': 'no-referrer' }).end(body);
   });
   await new Promise<void>((ok) => server.listen(0, '127.0.0.1', ok));
   return { url: `http://127.0.0.1:${(server.address() as AddressInfo).port}/check`, stop: () => (server.closeAllConnections(), server.close(), rmSync(dir, { recursive: true, force: true })) };
