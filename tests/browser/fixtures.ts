@@ -48,6 +48,10 @@ export async function prepare(page: Page, url: string): Promise<App> {
   const open = async (hash = '') => {
     await page.goto(url + (hash ? `#${hash}` : ''));
     await expect(page.locator('main')).toBeVisible();
+    // The font stylesheet is asked for once the browser is idle (#2123), so wait until that request
+    // has been made: a test counting outside requests from here then starts after it, as it did
+    // when the fonts were asked for before the first paint.
+    await expect.poll(() => outside.some((u) => u.includes('fonts.googleapis.com')), { timeout: 5000 }).toBe(true);
   };
   return { page, errors, outside, open };
 }
