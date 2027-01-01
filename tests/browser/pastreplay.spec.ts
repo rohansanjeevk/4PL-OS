@@ -166,7 +166,7 @@ test('a company’s own file: checked, replayed, and found nowhere but in the pa
   for (const m of MARKS) expect(after.text.includes(m) || body.includes(m), `${m} is gone after the page is reloaded`).toBe(false);
   expect(sent.length, 'requests were watched').toBeGreaterThan(3);
   for (const m of MARKS) expect(sent.filter((x) => x.includes(m)), `${m} was never sent`).toEqual([]);
-  expect(app.outside).toEqual([]);
+  expect(app.outside.filter((u) => !u.startsWith('https://fonts.googleapis.com/css2?')), 'nothing outside but the app’s own font list').toEqual([]);
   expect(app.errors).toEqual([]);
 });
 

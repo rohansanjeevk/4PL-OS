@@ -90,6 +90,7 @@ test('a company’s own list on a phone: read, answered, counted once, and kept 
   });
   expect(held).not.toMatch(/QZ1|Qzcarrier|qzlist/i);
   expect(sent.length, 'requests were watched').toBeGreaterThan(3);
+  expect(app.outside.filter((u) => !u.startsWith('https://fonts.googleapis.com/css2?')), 'nothing outside but the app’s own font list').toEqual([]);
   expect(sent.filter((x) => /qz/i.test(decodeURIComponent(x)))).toEqual([]);
   expect(app.errors).toEqual([]);
 });
