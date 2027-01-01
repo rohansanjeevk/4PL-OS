@@ -4,7 +4,7 @@ import { ExporterPack } from './ExporterPack';
 import { MadeDocs } from './MadeDocs';
 import { CustomsFiling } from './CustomsFiling';
 import { ETradeDocs, Later } from './screens';
-import { dutyTable } from '@/kernel/sources';
+import { dutyTable } from '@/kernel/tariff';
 import { tariffBook } from '@/kernel/tariff';
 import { conv } from '@/kernel/audit';
 import { useRef, useState } from 'react';
