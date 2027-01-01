@@ -1,7 +1,8 @@
 import { QueryPin } from './Workbench';
 import { useEffect, useMemo, useState } from 'react';
 import { useKernel } from '@/kernel/kernel';
-import { useEvolution, type ViewSpec } from '@/kernel/evolution';
+import { useEvolution } from '@/kernel/evolutioncontext';
+import type { ViewSpec } from '@/kernel/evolution';
 import type { ModuleDef } from '@/kernel/evolve';
 import { getSample } from '@/kernel/ai';
 import { filterPins, moved, type Board as BoardT, type Pin, type PinQueue } from '@/kernel/boards';

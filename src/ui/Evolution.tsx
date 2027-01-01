@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useKernel } from '@/kernel/kernel';
-import { useEvolution, type ViewSpec } from '@/kernel/evolution';
+import { useEvolution } from '@/kernel/evolutioncontext';
+import type { ViewSpec } from '@/kernel/evolution';
 import { lift, BASE_MARGIN, MAX_FINAL_CHECKS, type ModuleDef, type ModuleKind, gated, type GatedKind, provenReal, type ModuleState } from '@/kernel/evolve';
 import { Btn, cx, Intro, PageHead, rowOpen, Waiting } from './bits';
 import { EvoImpact } from './EvoImpact';

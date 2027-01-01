@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { useKernel } from '@/kernel/kernel';
-import { useEvolution } from '@/kernel/evolution';
+import { useEvolution } from '@/kernel/evolutioncontext';
 import { gated, SEED } from '@/kernel/evolve';
 import { awaiting, descent, headline, needReal } from '@/kernel/evooverview';
 import { OTHER_DEFINITIONS, wilson } from '@/kernel/metrics';

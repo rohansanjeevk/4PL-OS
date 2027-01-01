@@ -1,7 +1,8 @@
 // Evolution controller: the loop that writes, tests, ships, watches and rolls back the OS's own code,
 // and rewrites its own improvement strategy. Runs in whichever browser has the OS open.
 import * as clock from './clock';
-import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
+import { useRegisterEvolution } from './evolutioncontext';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { onTime, primaryMode } from './analytics';
 import { useKernel } from './kernel';
 import type { KernelEvent } from './types';
@@ -112,7 +113,7 @@ export interface Impact {
   bench?: { label: string; simulated: boolean; n: number };
 }
 
-interface EvolutionApi {
+export interface EvolutionApi {
   dataset: Dataset | null; // the bench evolution trains and tests on
   liveBench: Dataset | null;
   worldBench: Dataset | null;
@@ -171,12 +172,6 @@ interface EvolutionApi {
   minDelivered: number;
 }
 
-const Ctx = createContext<EvolutionApi | null>(null);
-export const useEvolution = () => {
-  const v = useContext(Ctx);
-  if (!v) throw new Error('evolution missing');
-  return v;
-};
 
 const AUTO_KEY = 'fourpl-evolve-auto';
 const SESSION_CYCLES = 12;
@@ -223,7 +218,9 @@ export function validateSpec(v: unknown): ViewSpec {
 const scoreHours = (kind: GatedKind, code: string, items: Dataset['eta']) => (kind === 'customs' ? scoreCustoms(code, items as CustomsItem[]) : scoreEta(code, items));
 const JOB: Record<GatedKind, string> = { eta: 'Rewriting the ETA predictor', rule: 'Rewriting the early-warning rule', customs: 'Rewriting the customs clearance predictor' };
 
-export function EvolutionProvider({ children }: { children: React.ReactNode }) {
+/** The controller itself, mounted by EvolutionHost after the first paint (#2123); it registers its API
+ *  with the light context instead of wrapping the shell, so the shell never remounts when it arrives. */
+export function EvolutionController() {
   const k = useKernel();
   const evo = k.evo;
   const [benchOfAny, setLiveBench] = useState<Dataset | null>(null);
@@ -1087,5 +1084,6 @@ export function EvolutionProvider({ children }: { children: React.ReactNode }) {
     adoptMapper,
     minDelivered: MIN_DELIVERED,
   };
-  return <Ctx.Provider value={api}>{children}</Ctx.Provider>;
+  useRegisterEvolution(api);
+  return null;
 }

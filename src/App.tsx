@@ -1,6 +1,7 @@
+import { Suspense } from 'react';
 import { KernelProvider } from '@/kernel/kernel';
 import { Shell } from '@/ui/Shell';
-import { EvolutionProvider } from '@/kernel/evolution';
+import { EvolutionHost, EvolutionLightProvider } from '@/kernel/evolutioncontext';
 import { ConnectWait } from '@/ui/ConnectWait';
 import { SignInGate } from '@/ui/SignInGate';
 
@@ -9,10 +10,15 @@ export default function App() {
     <SignInGate>
       {(backend) => (
         <KernelProvider backend={backend}>
-          <EvolutionProvider>
+          <EvolutionLightProvider>
             <ConnectWait />
-            <Shell />
-          </EvolutionProvider>
+            {/* The shell's own boundary: a screen waiting for the Evolution controller suspends
+                here, never above EvolutionHost, which is what mounts the controller (#2123). */}
+            <Suspense fallback={null}>
+              <Shell />
+            </Suspense>
+            <EvolutionHost />
+          </EvolutionLightProvider>
         </KernelProvider>
       )}
     </SignInGate>

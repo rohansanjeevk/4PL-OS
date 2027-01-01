@@ -39,6 +39,11 @@ ok('nor is the sign-in page', reaches('ui/SignIn.tsx') === '', reaches('ui/SignI
 // it live in academycheck.ts, so no static import may reach the glossary from the entry.
 ok('the Academy glossary arrives on demand', reaches('src/kernel/glossary.ts') === '', reaches('src/kernel/glossary.ts'));
 
+// The Evolution controller (#2123) wrapped the shell but is never shown on the first screen: the light
+// context carries the autonomous badge, and the controller loads after the first paint at idle.
+ok('the Evolution controller arrives on demand', reaches('src/kernel/evolution.tsx') === '', reaches('src/kernel/evolution.tsx'));
+
+
 // Each of these was once downloaded at the start because something the kernel loads imported it for one small helper.
 // If one fails, import the helper from its own file (docs/ARCHITECTURE.md) instead of taking the file off this list.
 for (const f of ['metrics', 'aitasks', 'contract', 'docread', 'trips', 'process', 'loading'].map((n) => `src/kernel/${n}.ts`)) {

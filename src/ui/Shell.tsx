@@ -23,7 +23,7 @@ import { inPractice, signInUrl } from "@/kernel/practice";
 import { knowsTeam } from "@/kernel/store";
 import { getSample } from "@/kernel/ai";
 import type { KeptPage } from "@/kernel/pages/kept";
-import { useEvolution } from "@/kernel/evolution";
+import { useEvolutionLight } from "@/kernel/evolutioncontext";
 import { awaiting } from "@/kernel/evooverview";
 import { cx, Kbd, Spin, useDialog, Waiting } from "./bits";
 import { Overview } from "./Overview";
@@ -504,7 +504,7 @@ export function Shell() {
     ),
   );
   const breached = k.exceptions.filter((x) => isBreached(x, now)).length;
-  const ev = useEvolution();
+  const evoAutonomous = useEvolutionLight();
   const evoPending = awaiting(k.evo).length;
   const plansWaiting = k.plans.filter(
     (p) => !p.decided && Date.now() - p.createdAt < 3 * 864e5,
@@ -605,7 +605,7 @@ export function Shell() {
           radarCrit={radarCrit}
           plansWaiting={plansWaiting}
           evoPending={evoPending}
-          evoAutonomous={ev.autonomous}
+          evoAutonomous={evoAutonomous}
           stagePending={stagePending}
           openCount={openCount}
           breached={breached}
