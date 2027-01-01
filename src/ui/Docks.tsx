@@ -5,6 +5,7 @@ import { LOC, LOCATIONS } from '@/kernel/ref';
 import { OTHER_DEFINITIONS } from '@/kernel/metrics';
 import { LATE_GRACE_MIN, bookErrors, dayStart, dayView, isClientSite, filterProposals, projectDocks, proposals, sampleDocks, siteStats, tzOffset, type ApptState, type DockSetup, type Proposal, type ProposalQueue } from '@/kernel/docks';
 import { Btn, cx, Empty, Intro, PageHead } from './bits';
+import { QueueFilter, queueShown, type QueueOption } from './QueueFilter';
 import { Def } from './Explore';
 import { useUi } from './Shell';
 import { YardView } from './Yard';
@@ -79,7 +80,13 @@ export function DocksView() {
   };
   const ownMoves = filterProposals(mine, 'move').filter((p) => !p.clientSite);
   const books = filterProposals(mine, 'book');
-  const shown = filterProposals(mine, queue);
+  const queueOptions: readonly QueueOption<ProposalQueue>[] = [
+    ['book', 'To book', 'Queue: dock slots to book', filterProposals(mine, 'book').length],
+    ['move', 'To move', 'Queue: dock slots to move', filterProposals(mine, 'move').length],
+    ['own-approval', 'Needs its own approval', 'Queue: dock slots needing their own approval', filterProposals(mine, 'own-approval').length],
+    ['all', 'All', 'Queue: every dock slot', mine.length],
+  ];
+  const shown = queueShown(mine, filterProposals(mine, queue), queueOptions.map((o) => o[3]));
   return (
     <div className="scroll-y h-full text-body" aria-label="Dock appointments">
       <PageHead
@@ -192,23 +199,7 @@ export function DocksView() {
             <p className="mt-1 text-muted">Every delivery on its way here has an appointment that fits when it is expected.</p>
           ) : (
             <>
-              <div className="mt-1 flex flex-wrap items-center gap-1">
-                {(
-                  [
-                    ['book', 'To book'],
-                    ['move', 'To move'],
-                    ['own-approval', 'Needs its own approval'],
-                    ['all', 'All'],
-                  ] as const
-                ).map(([v, label]) => (
-                  <button key={v} aria-pressed={queue === v} onClick={() => setQueue(v)} className={cx('min-h-[36px] rounded-[4px] px-2.5 text-[12px] sm:min-h-[26px]', queue === v ? 'bg-ink text-bg' : 'hover:bg-hover')}>
-                    {label}
-                  </button>
-                ))}
-                <span className="ml-auto text-[12px] text-muted" data-testid="dock-queue-count">
-                  {shown.length} of {mine.length} shown
-                </span>
-              </div>
+              <QueueFilter options={queueOptions} value={queue} onChange={setQueue} total={mine.length} shown={shown.length} groupLabel="Dock slot queue" countTestId="dock-queue-count" className="mt-1" />
               {!shown.length && <p className="mt-1 text-muted">Nothing in this queue at {place(site)}.</p>}
               <div className="mt-1 flex flex-wrap gap-2">
                 {books.length > 0 && (
