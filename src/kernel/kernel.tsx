@@ -36,7 +36,7 @@ import { guardCredits } from './credit';
 import { setFx, type Ccy } from './orders';
 import { BOX_TYPES, oceanLeg } from './boxchoice';
 import { practiceHistory } from './precedent';
-import { practiceHandling } from './knowhow';
+import { practiceHandling } from './knowhowpractice';
 import { practiceRecoveries, projectRecoveries } from './recovery';
 import type { PracticeResult } from './findings';
 import { recoveryTermsErrors } from './recoveryterms';
