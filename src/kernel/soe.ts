@@ -454,6 +454,17 @@ export function carryIntoIbp(state: SoeState, cycle: string, bridges: Bridge[]):
 
 export const actionsFor = (state: SoeState, week: string) =>
   [...state.actions.values()].filter((a) => a.week === week).sort((a, b) => a.dueAt - b.dueAt || a.at - b.at);
+/** Which short-term actions the list shows (#1988, part of #564). */
+export type SoeActionQueue = 'attention' | 'open' | 'finished' | 'all';
+/** The actions in one queue, by the same status and due day each row states. Needs attention is still open
+ *  and past its due day — an action due today is not yet past due — so it sits inside open; finished is
+ *  done or dropped, and open and finished partition the list. */
+export function filterSoeActions<T extends Pick<SoeAction, 'dueAt' | 'status'>>(actions: T[], queue: SoeActionQueue, now: number): T[] {
+  if (queue === 'all') return actions;
+  if (queue === 'attention') return actions.filter((a) => a.status === 'open' && isoDay(a.dueAt) < isoDay(now));
+  if (queue === 'open') return actions.filter((a) => a.status === 'open');
+  return actions.filter((a) => a.status !== 'open');
+}
 export const decisionsFor = (state: SoeState, week: string) =>
   [...state.decisions.values()].filter((d) => d.week === week).sort((a, b) => a.at - b.at);
 /** Every week with a plan, newest first. */
