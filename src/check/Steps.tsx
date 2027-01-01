@@ -94,7 +94,7 @@ export function Steps({ p }: { p: CheckParts }) {
   const needed = (f: 'invoices' | 'rates', review: ReactNode) => {
     if (review) return <Need key="review" open of="review">{review}</Need>;
     const n = p.need(f);
-    return n && <Need key={n.columns ? 'columns' : 'question'} open={n.open} of={p.files[f]?.rows}>{n.body}</Need>;
+    return n && <Need key={n.columns ? (p.reads[f]?.notBills ? 'other' : 'columns') : 'question'} open={n.open} of={p.files[f]?.rows}>{n.body}</Need>;
   };
   const step = (n: N, title: string, done: boolean, summary: ReactNode, locked: boolean, body: ReactNode) => (
     <li key={n} className="rounded-card border border-line bg-panel" data-step={n} data-done={done || undefined}>

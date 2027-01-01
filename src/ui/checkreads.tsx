@@ -80,7 +80,7 @@ export function GaveWayNote({ f, gave }: { f: ProspectFile; gave?: GaveWay[] }) 
 }
 const listed = (xs: string[]) => (xs.length > 1 ? `${xs.slice(0, -1).join(', ')} and ${xs.at(-1)}` : xs[0]);
 /** What was looked for in the headings and not found, and only the choices that are needed; the rest wait under "More columns". */
-export function ColumnsNeeded({ f, name, rows, map, keys, gave, not, refused, another, onMap }: { gave?: GaveWay[]; /** it is something else than a list of bills */ not?: ProspectRead<unknown>['notBills']; /** the button for another file, where not one heading was known */ another?: ReactNode; f: ProspectFile; name: string; rows: string[][]; map: SheetMapping; keys: string[]; refused?: ProspectRead<unknown>['refused']; onMap: (m: SheetMapping) => void }) {
+export function ColumnsNeeded({ f, name, rows, map, keys, gave, not, onBills, refused, another, onMap }: { gave?: GaveWay[]; /** it is something else than a list of bills */ not?: ProspectRead<unknown>['notBills']; /** the visitor says it is one all the same */ onBills: () => void; /** the button for another file, where not one heading was known */ another?: ReactNode; f: ProspectFile; name: string; rows: string[][]; map: SheetMapping; keys: string[]; refused?: ProspectRead<unknown>['refused']; onMap: (m: SheetMapping) => void }) {
   const fields = PROSPECT_FIELDS[f].fields;
   const headers = useMemo(() => prospectColumns(rows, f).headers, [rows, f]);
   const label = (x: Field) => labelOf(x.label).toLowerCase();
@@ -112,11 +112,19 @@ export function ColumnsNeeded({ f, name, rows, map, keys, gave, not, refused, an
       ) : (
         <p className="max-w-[70ch] text-body" role="status">No row of {name} could be read with these columns. Check each one, or choose another file.</p>
       )}
-      {!not && <div className="grid gap-x-3 gap-y-2 sm:grid-cols-2">{fields.filter((x) => keys.includes(x.key)).map(select)}</div>}
-      <details>
-        <summary className="cursor-pointer text-[12px] text-muted">{not ? 'It is a list of bills: choose its columns' : 'More columns'}</summary>
-        <div className="mt-2 grid gap-x-3 gap-y-2 sm:grid-cols-2">{fields.filter((x) => not || !keys.includes(x.key)).map(select)}</div>
-      </details>
+      {not ? (
+        <Btn kind="line" className="!min-h-11" onClick={onBills}>
+          It is a list of bills
+        </Btn>
+      ) : (
+        <>
+          <div className="grid gap-x-3 gap-y-2 sm:grid-cols-2">{fields.filter((x) => keys.includes(x.key)).map(select)}</div>
+          <details>
+            <summary className="cursor-pointer text-[12px] text-muted">More columns</summary>
+            <div className="mt-2 grid gap-x-3 gap-y-2 sm:grid-cols-2">{fields.filter((x) => !keys.includes(x.key)).map(select)}</div>
+          </details>
+        </>
+      )}
     </div>
   );
 }

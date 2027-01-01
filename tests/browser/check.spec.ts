@@ -268,6 +268,19 @@ test('a ledger is called one, with what to bring; a two-row heading is read, and
   await expect(needs.locator('select:visible')).toHaveCount(0);
   await expect(step(page, 2)).toBeDisabled();
   if (shots) await page.screenshot({ path: `${shots}/ledger-390.png` });
+  // the visitor has the last word: then it asks only for the columns it did not find
+  await needs.getByRole('button', { name: 'It is a list of bills' }).click();
+  await expect(needs.getByRole('status')).toContainText('in the headings of ledger.csv and did not find');
+  await expect(needs).not.toContainText(/looks like|does not look/);
+  await expect(page.locator('#step-1 [data-need="open"]'), 'the focus is not lost with the button').toBeFocused();
+  expect(await needs.locator('select:visible').count()).toBeGreaterThan(0);
+  // with every column there, saying so is enough
+  await file.setInputFiles(csv('budget.csv', `Transport budget 2026\n${OWN}`));
+  await expect(needs.locator('p').first()).toHaveText('This looks like an estimate or a quotation.');
+  await needs.getByRole('button', { name: 'It is a list of bills' }).click();
+  await expect(page.getByTestId('understood-1')).toContainText('3 invoices from 1 carrier');
+  await expect(step(page, 2)).toBeFocused();
+  await step(page, 1).click();
   // a heading over two rows, with a column for each charge
   await file.setInputFiles(csv('two.csv', 'Bill,Bill,Transporter,LR,Route,Route,Charges,Charges,Bill\nNo,Date,Name,No,From,To,Freight,Loading,Total\nT/1,03/11/2026,Heronsgate Haulage,LR1,Pune,Delhi,45000,500,45500\nT/2,05/11/2026,Heronsgate Haulage,LR2,Pune,Delhi,45000,500,45500'));
   await expect(page.getByTestId('understood-1')).toContainText('2 invoices from 1 carrier, November 2026');

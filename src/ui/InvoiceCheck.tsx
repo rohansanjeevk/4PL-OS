@@ -37,6 +37,8 @@ type Slot = {
   /** the columns the visitor chose, and the page's guesses that gave way to them (columnchoice.ts) */
   chosen?: string[];
   gave?: GaveWay[];
+  /** the visitor says it is a list of bills, whatever it looks like */
+  bills?: true;
   /** invoices confirmed from PDFs: the files, to look at again, and where each row came from */
   pdf?: { files: PdfFile[]; from: Record<number, string> };
   /** rates confirmed from PDFs: the agreements, to look at again (#1402) */
@@ -155,7 +157,7 @@ export function InvoiceCheck({ now, samples, ratesOptional = false, words, runSa
 
   const reads: Reads = useMemo(() => {
     const { invoices, rates, shipments } = st.files;
-    return { invoices: invoices ? readProspectInvoices(invoices.rows, invoices.map) : null, rates: rates ? readProspectRates(rates.rows, rates.map) : null, shipments: shipments ? readProspectShipments(shipments.rows, shipments.map) : null };
+    return { invoices: invoices ? readProspectInvoices(invoices.rows, invoices.map, { bills: invoices.bills }) : null, rates: rates ? readProspectRates(rates.rows, rates.map) : null, shipments: shipments ? readProspectShipments(shipments.rows, shipments.map) : null };
   }, [st.files]);
   // with one amount for a whole bill there is no charge the answer could matter to
   const asksAll = !!reads.rates?.askListsAll && !oneAmount(reads.invoices);
@@ -346,7 +348,7 @@ export function InvoiceCheck({ now, samples, ratesOptional = false, words, runSa
     const missing = prospectMissing(file.rows, f, file.map);
     for (const x of PROSPECT_FIELDS[f].fields) if (missing.includes(x.label) || (read.refused && (read.refused.field === x.key || file.map[x.key] === read.refused.column))) keys.add(x.key);
     // not one heading was known when the file came: it is likely the wrong file
-    const strange = before?.rows === file.rows ? before.strange : !!read.notBills || !Object.values(file.map).some(Boolean);
+    const strange = file.bills ? false : before?.rows === file.rows ? before.strange : !!read.notBills || !Object.values(file.map).some(Boolean);
     columnsAsked.current[f] = { rows: file.rows, keys: [...keys], strange };
     return [...keys];
   };
@@ -356,13 +358,13 @@ export function InvoiceCheck({ now, samples, ratesOptional = false, words, runSa
   const need: CheckParts['need'] = (f) => {
     const keys = columnsFor(f);
     const file = st.files[f];
-    if (file && (keys.length || reads[f]?.notBills)) return { open: true, columns: true, body: <ColumnsNeeded key={file.name} f={f} name={file.name} rows={file.rows} map={file.map} keys={keys} gave={file.gave} not={reads[f]?.notBills} refused={reads[f]?.refused} onMap={onMap(f)} another={columnsAsked.current[f]?.strange && <ChooseFile f={f} bare chosen fromPdf={false} busy={!!step} onOpen={(files) => openAll(f, files)} onRemove={() => onRemove(f)} />} /> };
+    if (file && (keys.length || reads[f]?.notBills)) return { open: true, columns: true, body: <ColumnsNeeded key={file.name} f={f} name={file.name} rows={file.rows} map={file.map} keys={keys} gave={file.gave} not={reads[f]?.notBills} onBills={() => set({ ...st, files: { ...st.files, [f]: { ...file, bills: true } }, report: null })} refused={reads[f]?.refused} onMap={onMap(f)} another={columnsAsked.current[f]?.strange && <ChooseFile f={f} bare chosen fromPdf={false} busy={!!step} onOpen={(files) => openAll(f, files)} onRemove={() => onRemove(f)} />} /> };
     if (f === 'rates' && asksAll && !reads.rates?.refused) return { open: !st.listsAll, columns: false, body: <ListsAllQuestion value={st.listsAll} onAnswer={onListsAll} /> };
     return null;
   };
   // a file that is likely the wrong one is offered its button above the columns, and not a second time here
   const slot = (f: ProspectFile, bare = false) => bare && need(f)?.columns && columnsAsked.current[f]?.strange ? null : (
-    <FileSlot key={f} f={f} bare={bare} asked={bare && !!need(f)?.columns} help={f === 'shipments' ? words.shipments : undefined} slot={st.files[f]} result={reads[f]} asksAll={f === 'rates' && asksAll} listsAll={st.listsAll} onListsAll={onListsAll} busy={!!step} onOpen={(files) => openAll(f, files)} onReview={() => set({ ...st, ...(f === 'rates' ? { rateReview: st.files.rates?.agreements } : { review: st.files[f]?.pdf?.files }) })} onMap={onMap(f)} onRemove={() => onRemove(f)} />
+    <FileSlot key={f} f={f} bare={bare} onBills={() => set({ ...st, files: { ...st.files, [f]: { ...st.files[f]!, bills: true } }, report: null })} asked={bare && !!need(f)?.columns} help={f === 'shipments' ? words.shipments : undefined} slot={st.files[f]} result={reads[f]} asksAll={f === 'rates' && asksAll} listsAll={st.listsAll} onListsAll={onListsAll} busy={!!step} onOpen={(files) => openAll(f, files)} onReview={() => set({ ...st, ...(f === 'rates' ? { rateReview: st.files.rates?.agreements } : { review: st.files[f]?.pdf?.files }) })} onMap={onMap(f)} onRemove={() => onRemove(f)} />
   );
   const review = st.review && (
         <Suspense fallback={<Waiting className="p-5">Opening the rows…</Waiting>}>
@@ -497,7 +499,7 @@ function ChooseFile({ f, bare, chosen, fromPdf, busy, onOpen, onRemove }: { f: P
     </div>
   );
 }
-function FileSlot({ f, bare, asked, help, slot, result: read, asksAll, listsAll, onListsAll, busy, onOpen, onReview, onMap, onRemove }: { /** the page asks for its columns itself, above */ asked: boolean; asksAll: boolean; listsAll?: ListsAll; onListsAll: (a: ListsAll) => void; f: ProspectFile; bare?: boolean; help?: string; slot?: Slot; result: ProspectRead<unknown> | null; busy: boolean; onOpen: (files: File[]) => void; onReview: () => void; onMap: (m: SheetMapping) => void; onRemove: () => void }) {
+function FileSlot({ f, bare, onBills, asked, help, slot, result: read, asksAll, listsAll, onListsAll, busy, onOpen, onReview, onMap, onRemove }: { onBills: () => void; /** the page asks for its columns itself, above */ asked: boolean; asksAll: boolean; listsAll?: ListsAll; onListsAll: (a: ListsAll) => void; f: ProspectFile; bare?: boolean; help?: string; slot?: Slot; result: ProspectRead<unknown> | null; busy: boolean; onOpen: (files: File[]) => void; onReview: () => void; onMap: (m: SheetMapping) => void; onRemove: () => void }) {
   const spec = PROSPECT_FIELDS[f];
   const headers = useMemo(() => (slot ? prospectColumns(slot.rows, f).headers : []), [slot, f]);
   const missing = slot ? prospectMissing(slot.rows, f, slot.map) : [];
@@ -522,6 +524,11 @@ function FileSlot({ f, bare, asked, help, slot, result: read, asksAll, listsAll,
             </button>
           )}
           {readAs && !bare && <ReadAsLine r={readAs} />}
+          {!bare && read?.notBills && (
+            <button className="text-[12px] text-muted underline" onClick={onBills}>
+              It is a list of bills
+            </button>
+          )}
           {!bare && <GaveWayNote f={f} gave={slot.gave} />}
           {refused && !bare && (
             <p className="text-body text-red" role="alert" data-testid={`refused-${f}`}>
