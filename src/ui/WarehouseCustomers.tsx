@@ -11,6 +11,7 @@ import { adjustmentFor, adjustmentNeedsSecondPerson, approveWmsBill, asnDifferen
 import { draftInvoice } from '@/kernel/billing';
 import { practiceStockAge, practiceExpectedWithoutReceipt } from '@/kernel/wmsage';
 import { practiceNoticesWithoutExpectedTime } from '@/kernel/wmsnoticepractice';
+import { practiceReceiptUnitDifferences } from '@/kernel/wmsreceiptpractice';
 import { practiceDispatchRequests, practiceRequestPastWanted } from '@/kernel/wmsrequests';
 import { OTHER_DEFINITIONS } from '@/kernel/metrics';
 import { Def } from './Explore';
@@ -155,6 +156,8 @@ export function WarehouseCustomers() {
   const age = as ? practiceStockAge(st, as, k.now, k.canSimulate) : null;
   const awaitingReceipt = as ? practiceExpectedWithoutReceipt(st, as, k.now, k.canSimulate) : null;
   const uncheckableNotices = as ? practiceNoticesWithoutExpectedTime(st, as, k.workspace === 'sandbox' && k.canSimulate) : null;
+  const unitChecks = new Map(customers.flatMap((c) => practiceReceiptUnitDifferences(st, c.id, k.workspace === 'sandbox' && k.canSimulate) ?? []).map((n) => [n.asnId, n]));
+  const customerUnitChecks = as ? practiceReceiptUnitDifferences(st, as, k.workspace === 'sandbox' && k.canSimulate) : null;
   const viewBill = (as && bills.get(as)) || null;
   const view = as && viewBill ? customerView(events, as, viewBill.from, viewBill.to) : null;
   const needSlot = [
@@ -267,6 +270,10 @@ export function WarehouseCustomers() {
                     </li>
                   ))}
                 </ul>
+                {customerUnitChecks && customerUnitChecks.length > 0 && <section className="mt-2 text-[12px] text-amber" aria-label="Practice receipt unit differences">
+                  <p>Practice: recorded notice and receipt unit counts differ or cannot be compared.</p>
+                  <ul>{customerUnitChecks.map((n) => <li key={n.asnId}>{n.ref}: {n.differences.map((d) => `${d.sku} expected ${d.expected ?? 'unavailable'} units, received ${d.received ?? 'unavailable'}`).join(' · ')}</li>)}</ul>
+                </section>}
                 {practiceRequests && <section className="mt-4" aria-label="Practice dispatch requests" data-testid="wms-practice-requests">
                   <h3 className="text-section font-semibold">Dispatch requests (practice)</h3>
                   <p className="text-small text-muted">Simulated requests and recorded warehouse status. A request is not a dispatch.</p>
@@ -330,6 +337,7 @@ export function WarehouseCustomers() {
                               {d.sku}: expected {d.expected} pallets, received {d.received}
                             </div>
                           ))}
+                          {unitChecks.get(a.asnId)?.differences.map((d) => <div key={d.sku} className="text-[12px] text-amber">Practice: {d.sku} expected {d.expected ?? 'unavailable'} units, received {d.received ?? 'unavailable'}</div>)}
                           {a.status === 'expected' && (
                             <Btn kind="line" disabled={busy || !k.canWrite} onClick={() => receive(a)}>
                               Receive as notified

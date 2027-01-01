@@ -13,6 +13,7 @@ test('warehouse for customers: receive, put away, bill, and each customer sees o
   await expect(view).toContainText('Practice warehouse: made-up customers', { timeout: 30_000 });
   await expect(page.getByTestId('wms-customer')).toHaveCount(2, { timeout: 30_000 });
   await expect(view).toContainText('expected 3 pallets, received 2');
+  await expect(view).toContainText('Practice: LAMP-200 expected 120 units, received 80');
   // receive a notice still expected, then put one dock pallet away
   const expected = page.getByTestId('wms-asn').filter({ has: page.getByRole('button', { name: 'Receive as notified' }) }).first();
   const ref = (await expected.locator('td').first().innerText()).trim();
@@ -68,6 +69,8 @@ test('warehouse for customers: receive, put away, bill, and each customer sees o
   await expect(request).toHaveCount(0);
   await expect(view.getByTestId('wms-pick').filter({ hasText: 'PRACTICE-REQUEST-KIRAN' })).toContainText('to pick');
   // a customer's own view
+  await view.getByRole('button', { name: 'Lumen Home (practice)', exact: true }).click();
+  await expect(page.getByRole('region', { name: 'Practice receipt unit differences' })).toContainText('LAMP-200 expected 120 units, received 80');
   await view.getByRole('button', { name: 'Kiran Foods (practice)', exact: true }).click();
   const cv = page.getByTestId('wms-customer-view');
   await expect(cv).toContainText('RICE-25KG');
