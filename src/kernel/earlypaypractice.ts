@@ -8,6 +8,13 @@ const WINDOW = 24 * 60 * 60 * 1000;
 export const PRACTICE_EXPIRY_LIMIT = 5;
 type Ev = KernelEvent & { ws?: 'live' };
 
+/** Evaluate the parent page's run payment flags at the practice view time. */
+export function practicePayablesAt(payables: readonly Payable[], now: number): Payable[] {
+  return payables.map((p) => p.runId && p.runStatus === 'approved' && Number.isFinite(p.payOn)
+    ? { ...p, paid: p.payOn! <= now }
+    : p);
+}
+
 /** Simulated requests as known at the supplied view time; unavailable outside practice. */
 export function practiceEarlyPayAt(events: readonly KernelEvent[], now: number, ws: Workspace, canSimulate: boolean, paidInvoices: ReadonlySet<string> = new Set()): Map<string, EarlyPayState> {
   if (ws !== 'sandbox' || !canSimulate || !Number.isFinite(now)) return new Map();
