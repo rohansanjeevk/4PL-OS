@@ -603,7 +603,7 @@ function Unclaimed({ r, ask }: { r: ProspectReport; ask: boolean }) {
   );
 }
 
-function printEl(el: HTMLElement | null) {
+export function printEl(el: HTMLElement | null) {
   if (!el) return;
   el.setAttribute('data-print-sheet', '');
   document.body.classList.add('print-sheet');
