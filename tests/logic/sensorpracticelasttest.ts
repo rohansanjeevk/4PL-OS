@@ -2,6 +2,7 @@ import { ok, done } from './_ok';
 import { makePlan, creationEvent } from '../../src/kernel/sim';
 import { project } from '../../src/kernel/projector';
 import { practiceSensorLastReadings } from '../../src/kernel/sensorpractice';
+import { practiceUploadTime } from '../../src/ui/practiceSensorTime';
 import { readingColumns, type Reading } from '../../src/kernel/sensors';
 import type { KernelEvent } from '../../src/kernel/types';
 const now = Date.UTC(2026, 11, 30, 12);
@@ -29,4 +30,10 @@ ok('a reading and upload exactly at the clock boundary are included', practiceSe
 ok('a lone sample at the clock boundary is both recorded bounds', (() => { const r = practiceSensorLastReadings({ ...ship, events: [...ship.events, event('SIM-Z', 'sample', [now], now)] }, now, true)?.[0]; return r?.firstAt === now && r.at === now; })());
 ok('live, real shipment and invalid clock cannot expose practice history', practiceSensorLastReadings(s, now, false) === null && practiceSensorLastReadings({ ...s, plan: { ...s.plan, sim: undefined } }, now, true) === null && practiceSensorLastReadings(s, NaN, true) === null);
 ok('no sample readings yields an empty list', practiceSensorLastReadings(ship, now, true)?.length === 0);
+const invalidUpload = -8.64e15 - 1;
+const mixedUploads = { ...ship, events: [...ship.events, event('SIM-A', 'sample', [now - 100], invalidUpload), event('SIM-B', 'sample', [now - 80], -8.64e15), event('SIM-C', 'sample', [now - 60], invalidUpload), event('SIM-C', 'sample', [now - 50], now - 50)] };
+const mixed = practiceSensorLastReadings(mixedUploads, now, true)!;
+ok('out-of-range upload time is explicitly unavailable without losing its valid reading', mixed[0].at === now - 100 && practiceUploadTime(mixed[0].uploadedAt) === 'unavailable');
+ok('date boundary and ordinary recorded upload are displayed with mixed invalid uploads', mixed.length === 3 && practiceUploadTime(mixed[1].uploadedAt) !== 'unavailable' && mixed[2].count === 2 && mixed[2].uploadedAt === now - 50 && practiceUploadTime(mixed[2].uploadedAt) !== 'unavailable');
+ok('non-finite upload times cannot be formatted', practiceUploadTime(NaN) === 'unavailable' && practiceUploadTime(Infinity) === 'unavailable');
 done();

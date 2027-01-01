@@ -156,7 +156,8 @@ export interface ProspectScore {
 }
 export function scoreProspect(f: ProspectFiles, withExport: boolean, now: number): ProspectScore {
   const pack = guessProspect({ invoices: f.invoices, rates: f.rates, shipments: withExport ? f.shipments : undefined }, false);
-  const report = auditProspect(pack, now);
+  // the synthetic rate sheet is written from the contracts themselves, so it does list every charge
+  const report = auditProspect({ ...pack, listsAll: 'yes' }, now);
   const findingRows = new Map<number, string[]>();
   for (const x of report.findings) findingRows.set(x.row, [...(findingRows.get(x.row) ?? []), x.kind]);
   const queryRows = new Map<number, string[]>();
@@ -176,7 +177,7 @@ export function scoreProspect(f: ProspectFiles, withExport: boolean, now: number
     else if (p.kind === 'billed_before_delivery' || p.kind === 'billed_without_pod') hit = rows.some((r) => (!p.shipmentId || f.shipmentOfRow.get(r) === p.shipmentId) && queryRows.get(r)?.includes('hold'));
     else {
       const r = f.rowOf.get(`${p.invoiceId}|${p.line}`);
-      hit = r != null && (findingRows.get(r)?.length ?? 0) > 0;
+      hit = r != null && ((findingRows.get(r)?.length ?? 0) > 0 || !!queryRows.get(r)?.includes('rate')); // with no equipment on the line it is asked about
     }
     const b = (byKind[p.kind] ??= { caught: 0, missed: 0, misses: [] });
     atStakeInr += p.inr ?? 0;

@@ -153,7 +153,9 @@ ok('demurrage in steps is never recoverable, even with the port dates', viaExcel
 // ---- a charge priced by equipment: the same from a PDF and from Excel ----
 const sized: string[][] = [['Carrier', 'Origin', 'Destination', 'Charge', 'Per', 'Equipment', 'Rate', 'Currency'], ['Test Roadways', 'Pune', 'Chennai port', '', 'trip', '32 ft MXL', '40000', 'INR'], ['Test Roadways', 'Pune', 'Chennai port', 'Loading', 'trip', '20 ft SXL', '600', 'INR'], ['Test Roadways', 'Pune', 'Chennai port', 'Loading', 'trip', '32 ft MXL', '900', 'INR']];
 const big = auditProspect(guessProspect({ invoices: bill('Loading charges', '900'), rates: sized }, true), now);
-ok('loading billed at the big truck’s own price is no finding because the small truck’s row comes first', !big.findings.length && big.unchecked.length === 1, JSON.stringify([big.findings, big.unchecked]));
+ok('loading billed at the big truck’s own price is no finding because the small truck’s row comes first', !big.findings.length && !big.unchecked.length, JSON.stringify([big.findings, big.unchecked]));
+const bigOver = auditProspect(guessProspect({ invoices: bill('Loading charges', '1500'), rates: sized }, true), now);
+ok('and billed above it, it is held to the big truck’s price (#1628)', bigOver.findings.length === 1 && bigOver.findings[0].recoverable === 600, JSON.stringify(bigOver.findings));
 
 // ---- dates ----
 const peak = { ...(await said('Fuel surcharge INR 2,000 per trip valid from 1 July 2026 to 30 September 2026.')), others: 'none' as const };

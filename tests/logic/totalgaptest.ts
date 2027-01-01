@@ -29,7 +29,7 @@ const base = [
     inv('round', [['Line haul', 99999.6]], 100000),
     inv('short', [['Line haul', 100000]], 150000),
     inv('less', [['Line haul', 100000]], 90000),
-    inv('tax', [['Line haul', 100000], ['GST 12%', 12000]], 100000), // the tax line left out of the total
+    inv('tax', [['Line haul', 100000], ['GST 18%', 18000]], 100000), // the tax line left out of the total
     inv('credit', [['Line haul credit', -5000]], -5200),
     inv('broken', [['Line haul', 100000]], NaN),
   ].map((invoice) => E({ type: 'INVOICE_RECEIVED', invoice })),
@@ -44,7 +44,7 @@ ok('lines that come to the total are clean', a.of('exact').status === 'Clean' &&
 ok('rounding within a rupee is allowed', a.of('round').status === 'Clean');
 ok('a total above the lines goes to review, and says by how much', a.of('short').status === 'Review' && a.of('short').totalOff === 50000 && a.of('short').holds.some((h) => /₹1,00,000.*₹1,50,000.*₹50,000 more/.test(h)), a.of('short').holds.join());
 ok('so does a total below them', a.of('less').status === 'Review' && a.of('less').totalOff === -10000 && a.of('less').holds.some((h) => /₹10,000 less/.test(h)));
-ok('a tax line counts as a line', a.of('tax').status === 'Review' && a.of('tax').totalOff === -12000 && a.of('tax').matches.every((m) => m.status === 'ok' || m.status === 'pass'));
+ok('a tax line counts as a line', a.of('tax').status === 'Review' && a.of('tax').totalOff === -18000 && a.of('tax').matches.every((m) => m.status === 'ok' || m.status === 'pass'));
 ok('a credit note keeps its own rules', a.of('credit').status === 'Clean' && !a.of('credit').holds.length);
 ok('a total that is not a number is never clean', a.of('broken').status === 'Review');
 ok('a foreign currency allows 5 cents, exactly', totalGap(100.05, [{ amount: 100 }], 'USD') === null && totalGap(100.06, [{ amount: 100 }], 'USD') === 0.06 && totalGap(101, [{ amount: 100 }], 'INR') === null);

@@ -1,5 +1,7 @@
 import { ok, done } from './_ok';
-import { practiceExpiringOffers, PRACTICE_EXPIRY_LIMIT } from '../../src/kernel/earlypaypractice';
+import { practiceEarlyPayAt, practiceExpiringOffers, PRACTICE_EXPIRY_LIMIT } from '../../src/kernel/earlypaypractice';
+import * as clock from '../../src/kernel/clock';
+import * as timeMachine from '../../src/kernel/timemachine';
 import type { EarlyPayEvent } from '../../src/kernel/earlypay';
 import type { Payable } from '../../src/kernel/payables';
 import type { KernelEvent } from '../../src/kernel/types';
@@ -18,12 +20,28 @@ ok('outside the sandbox, without simulation, or with an invalid clock returns no
 ok('paid invoices, invoices in a payment run, and unmatched requests do not appear', run([pay('at-expiry', { paid: true }), pay('at-window', { runId: 'run' })], events).total === 0);
 const future = [...pair('future', now + day, now + 1), ...pair('decision', now + day), ev({ type: 'EARLYPAY_DECIDED', requestId: 'r-decision', decision: 'accepted' }, now + 1)];
 ok('future requests are hidden and a later decision does not change what is known now', run([pay('future'), pay('decision')], future).rows.map((r) => r.invoiceId).join() === 'decision');
+const beforeDecision = practiceEarlyPayAt(future, now, 'sandbox', true);
+ok('the practice table ignores future requests and future decisions at the view time', !beforeDecision.has('r-future') && beforeDecision.get('r-decision')?.status === 'offered');
+const atDecision = practiceEarlyPayAt(future, now + 1, 'sandbox', true);
+ok('the exact recorded-time boundary reveals the request and decision', atDecision.has('r-future') && atDecision.get('r-decision')?.status === 'accepted');
+clock.setClock(now + 1, { running: false });
+try {
+  ok('the current view includes a newly recorded decision without waiting for a UI clock tick', practiceEarlyPayAt(future, timeMachine.viewNow(), 'sandbox', true).get('r-decision')?.status === 'accepted');
+  timeMachine.openPast(now);
+  ok('an earlier-day view remains anchored before the decision', practiceEarlyPayAt(future, timeMachine.viewNow(), 'sandbox', true).get('r-decision')?.status === 'offered');
+} finally {
+  timeMachine.backToNow();
+  clock.resetClock();
+}
+ok('the practice table is unavailable outside the sandbox or with an invalid clock', practiceEarlyPayAt(future, now, 'live', true).size === 0 && practiceEarlyPayAt(future, now, 'sandbox', false).size === 0 && practiceEarlyPayAt(future, NaN, 'sandbox', true).size === 0);
 const accepted = [...pair('accepted', now + day), ev({ type: 'EARLYPAY_DECIDED', requestId: 'r-accepted', decision: 'accepted' }, now)];
 ok('accepted offers are not presented as awaiting expiry', run([pay('accepted')], accepted).total === 0);
+ok('the practice table preserves settlement for paid accepted invoices', practiceEarlyPayAt(accepted, now, 'sandbox', true, new Set(['accepted'])).get('r-accepted')?.status === 'settled');
 const live = pair('live', now + day).map((e) => ({ ...e, ws: 'live' }) as KernelEvent);
 ok('live events do not surface in the practice queue', run([pay('live')], live).total === 0);
 const nonSample = pair('non-sample', now + day).map((e) => ({ ...e, simulated: false }) as unknown as KernelEvent);
 ok('events not explicitly simulated do not appear', run([pay('non-sample')], nonSample).total === 0);
+ok('the practice table excludes non-simulated request and offer events', practiceEarlyPayAt(nonSample, now, 'sandbox', true).size === 0);
 const mixed = pair('mixed', now + day);
 ok('neither a non-simulated request nor a non-simulated offer can enter the queue', run([pay('mixed')], [{ ...mixed[0], simulated: false } as unknown as KernelEvent, mixed[1]]).total === 0 && run([pay('mixed')], [mixed[0], { ...mixed[1], simulated: false } as unknown as KernelEvent]).total === 0);
 const pendingOffer = pair('pending', now + day);

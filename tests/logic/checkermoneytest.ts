@@ -32,13 +32,13 @@ const faults = (events: KernelEvent[], id: string, ships = [A], archived?: any[]
   return checkProposal(p, [E('INVOICE_APPROVED', { invoiceId: id, amount: v.total }, NOW)], { events, shipments: new Map(ships.map((s) => [s.id, s])), staging: [], ...(archived ? { archived: new Map(archived.map((s) => [s.id, s])) } : {}) }, NOW).filter((f) => !/does not say so/.test(f.why)).map((f) => f.why).join(' | ');
 };
 const base = [card(), ...steps(A)];
-ok('an ordinary invoice has no fault', faults([...base, inv('i', [['BASE', 100000], ['LOADING', 1200], ['TAX', 101200 * 0.12]])], 'i') === '', faults([...base, inv('i', [['BASE', 100000], ['LOADING', 1200], ['TAX', 101200 * 0.12]])], 'i'));
+ok('an ordinary invoice has no fault', faults([...base, inv('i', [['BASE', 100000], ['LOADING', 1200], ['TAX', 101200 * 0.18]])], 'i') === '', faults([...base, inv('i', [['BASE', 100000], ['LOADING', 1200], ['TAX', 101200 * 0.18]])], 'i'));
 
 // ---------- GST ----------
 const gst = (pct: number, others: number[] = []) => faults([...base, ...others.map((o, i) => inv(`o${i}`, [['BASE', 50000, `X-${i}`], ['TAX', 500 * o, '']])), inv('i', [['BASE', 100000], ['TAX', 1000 * pct]])], 'i');
-ok('5, 12 and 18% are rates; 28% and tax on the wrong base are not', [5, 12, 18].every((r) => gst(r) === '') && /28\.0%, which is not a rate/.test(gst(28)) && /not a rate/.test(gst(9)));
-ok('a rate this carrier has never billed is flagged', /billed at 18%. This carrier's other 3 invoices bill 12%/.test(gst(18, [12, 12, 12])));
-ok('not with fewer than three others, nor once its invoices already differ', gst(18, [12, 12]) === '' && gst(18, [12, 12, 12, 18]) === '');
+ok('5 and 18% are usual rates; 12% since September 2025, 28% and tax on the wrong base are not', [5, 18].every((r) => gst(r) === '') && [9, 12, 28].every((r) => /which is not a usual rate/.test(gst(r))), [5, 9, 12, 18, 28].map((r) => gst(r)).join(' | '));
+ok('a rate this carrier has never billed is flagged', /billed at 18%. This carrier's other 3 invoices bill 5%/.test(gst(18, [5, 5, 5])));
+ok('not with fewer than three others, nor once its invoices already differ', gst(18, [5, 5]) === '' && gst(18, [5, 5, 5, 18]) === '');
 const rc = Object.values(PARTY).find((p) => p.reverseCharge);
 PARTY.TCI.reverseCharge = true;
 ok('a carrier on reverse charge bills none', /reverse charge/.test(gst(12)));

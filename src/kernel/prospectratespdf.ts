@@ -13,7 +13,7 @@ import { readByRules } from './contract';
 import { hash } from './ids';
 import { locationChoices, resolveLocation } from './intake';
 import { LOC } from './ref';
-import { ANY_CHARGE, carrierKey, dateOf, modeOf, normEquipment, placeKey, PROSPECT_FIELDS, readProspectRates } from './prospect';
+import { ANY_CHARGE, carrierKey, dateOf, modeOf, normEquipment, placeKey, PROSPECT_FIELDS, readProspectRates, LISTS_ALL } from './prospect';
 import { ccysIn, columnOf, COMPANY, dateIn as dateFound, isMoney, labelled, letterhead, linesOf, minConf, POOR_SCAN, SCAN_FLOOR, type Cell, type Line, type PlacedPage } from './prospectpdf';
 import { guessMapping, type Field, type SheetMapping } from './sheets';
 
@@ -1398,7 +1398,11 @@ export interface RateTable {
 }
 /** The rows a person has confirmed, and only those with a tick. */
 export function rateRows(all: PdfAgreement[]): RateTable {
-  return { rows: [HEADERS, ...layOut(all).rows.map((w) => FIELDS.map((f) => w[f.key as RateKey] ?? ''))], map: guessMapping(HEADERS, FIELDS) };
+  const full = new Set(all.filter((a) => a.others === 'none').map((a) => a.id));
+  const map = guessMapping(HEADERS, FIELDS);
+  const rows = layOut(all).rows.map((w) => ({ w, cells: FIELDS.map((f) => w[f.key as RateKey] ?? '') }));
+  if (!full.size) return { rows: [HEADERS, ...rows.map((r) => r.cells)], map };
+  return { rows: [[...HEADERS, LISTS_ALL], ...rows.map((r) => [...r.cells, full.has(r.w.file) ? 'yes' : ''])], map: { ...map, [LISTS_ALL]: LISTS_ALL } };
 }
 
 export interface RateCheck {
