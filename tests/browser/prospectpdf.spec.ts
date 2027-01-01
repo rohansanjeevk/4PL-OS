@@ -17,6 +17,8 @@ const INVOICE = pdfFromPages([
 ]);
 const pdf = (name: string, bytes: Uint8Array) => ({ name, mimeType: 'application/pdf', buffer: Buffer.from(bytes) });
 const RATES = ['Carrier,Origin,Destination,Per,Equipment,Rate,Currency', 'Konkan Roadways,Pune,Chakan,trip,32 ft MXL,20000,INR'].join('\n');
+// with another charge in it, a rate file is a list of charges, and one it leaves out has no basis (#1628)
+const RATES_LISTED = ['Carrier,Origin,Destination,Charge,Per,Equipment,Rate,Currency', 'Konkan Roadways,Pune,Chakan,Freight,trip,32 ft MXL,20000,INR', 'Konkan Roadways,Pune,Chakan,Loading,trip,,500,INR'].join('\n');
 
 test('a PDF invoice is read, confirmed by a person and audited; a row left out is not', async ({ app }) => {
   const { page: p } = app;
@@ -50,14 +52,22 @@ test('a PDF invoice is read, confirmed by a person and audited; a row left out i
   await expect(report).toContainText('konkan.pdf, page 1');
   await expect(report).not.toContainText('Toll');
 
-  // ticked again, the toll the contract does not allow is a finding
+  // ticked again, the toll is not checked: a rate file with freight only does not say it was not agreed
   await p.getByRole('button', { name: 'See or change the rows' }).click();
   await review.getByLabel('Use row 3').check();
   await review.getByRole('button', { name: 'Confirm 3 rows' }).click();
   await expect(report).toHaveCount(0);
   await run.click();
+  await expect(report.getByRole('table', { name: 'Not checked' })).toContainText('Your rate file doesn’t mention “Toll charges”');
+  await expect(report.getByRole('table', { name: 'Not checked' })).toContainText('₹900');
+  await expect(report.getByText('Charges the contract does not allow', { exact: true })).toHaveCount(0);
+
+  // against a file that lists other charges too, the toll is a finding
+  await p.getByLabel('Rate cards and contracts file').setInputFiles({ name: 'rates-listed.csv', mimeType: 'text/csv', buffer: Buffer.from(RATES_LISTED) });
+  await expect(p.getByTestId('prospect-rates-read')).toContainText('rates-listed.csv: 2 of 2 rows read');
+  await run.click();
   await expect(report).toContainText('Toll charges');
-  await expect(report).toContainText('Charges the contract does not allow');
+  await expect(report.getByText('Charges the contract does not allow', { exact: true })).toHaveCount(1);
   expect(app.errors).toEqual([]);
 });
 
