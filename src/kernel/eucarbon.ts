@@ -315,6 +315,20 @@ export interface CarbonLine {
   contractWhy: string;
   estimate: Estimate;
 }
+/** The billed-lines queues (#2082): attention is a line outside the contract or one to ask the carrier
+ *  about, finding and question are those two on their own, outside is a leg with neither port in the EU
+ *  or EEA, settled is a line with nothing to claim here (it matches, a person accepted it, or the invoice
+ *  screen already deals with it), and all is every line. Attention and settled partition the list, by the
+ *  same verdict and outside-EU facts each line states, so filter and rows never disagree. Filtering
+ *  changes only what is shown; the header counts and totals stay the whole list. */
+export type CarbonQueue = 'attention' | 'finding' | 'question' | 'outside' | 'settled' | 'all';
+export function filterCarbonLines<T extends Pick<CarbonLine, 'verdict' | 'outsideEu'>>(list: readonly T[], queue: CarbonQueue): T[] {
+  if (queue === 'all') return [...list];
+  if (queue === 'outside') return list.filter((x) => x.outsideEu);
+  if (queue === 'attention') return list.filter((x) => x.verdict === 'finding' || x.verdict === 'question');
+  if (queue === 'settled') return list.filter((x) => x.verdict !== 'finding' && x.verdict !== 'question');
+  return list.filter((x) => x.verdict === queue);
+}
 export interface CarbonInput {
   ships: Map<string, ShipmentState>;
   invoices: InvoiceState[];
