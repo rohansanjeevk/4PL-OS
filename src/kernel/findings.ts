@@ -1437,9 +1437,9 @@ export function practiceFindings(opts: {
       lines.push({
         n: lines.length + 1,
         code: 'TAX',
-        description: 'GST 12% (GTA)',
+        description: 'GST 18% (GTA)',
         ref,
-        amount: r2(lines.reduce((a, x) => a + x.amount, 0) * 0.12),
+        amount: r2(lines.reduce((a, x) => a + x.amount, 0) * 0.18),
       });
     const inv = {
       id: `IP${hash(`practice:${kind}:${s.id}:${l.seq}`).slice(0, 8).toUpperCase()}`,

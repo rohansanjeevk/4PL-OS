@@ -401,7 +401,8 @@ export function filterRecoveries<T extends Pick<RecoveryState, 'status' | 'nextC
 
 // ---------- opening cases from audit and claims ----------
 const AUDIT_TYPE: Record<string, string> = { over: 'overcharge', included: 'overcharge', unexpected: 'overcharge', duplicate: 'duplicate', 'no-evidence': 'no-evidence' };
-const overOf = (m: InvoiceState['matches'][number]) => (m.status === 'duplicate' || m.status === 'no-evidence' ? m.amount : Math.max(0, m.variance));
+// tax that fits no usual rate is asked about for the part that does not fit, not for the whole tax (#1628)
+const overOf = (m: InvoiceState['matches'][number]) => (m.status === 'duplicate' || (m.status === 'no-evidence' && m.code !== 'TAX') ? m.amount : Math.max(0, m.variance));
 /**
  * What each flagged line is still over the contract, by line number, once the bill is decided (#1593). The part of the bill
  * that was not approved, a credit as a rule, is money the team kept or has had back, so it comes off the lines it was
@@ -598,7 +599,7 @@ export function prevention(invoices: InvoiceState[], ships: Map<string, Shipment
     const weight = new Map<string, number>();
     for (const m of flagged) {
       const cid = (m.shipmentId && ships.get(m.shipmentId)?.plan.clientId) || '';
-      weight.set(cid, (weight.get(cid) ?? 0) + Math.max(0.01, m.status === 'duplicate' || m.status === 'no-evidence' ? m.amount : m.variance));
+      weight.set(cid, (weight.get(cid) ?? 0) + Math.max(0.01, overOf(m)));
     }
     if (!weight.size) weight.set('', 1);
     const w = [...weight.values()].reduce((a, b) => a + b, 0);

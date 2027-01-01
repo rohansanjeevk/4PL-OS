@@ -125,7 +125,7 @@ function invoiceFor(s: SituationInput, t: Truck, dateAt: number, baseFactor: num
     lines.push({ n: lines.length + 1, code: e.code, description: e.code === 'BASE' ? 'Freight, full truck' : CHARGE_LABEL[e.code], ref, amount });
   }
   const sub = lines.reduce((a, x) => a + x.amount, 0);
-  lines.push({ n: lines.length + 1, code: 'TAX', description: 'GST 12% (GTA)', ref, amount: Math.round(sub * 0.12 * 100) / 100 });
+  lines.push({ n: lines.length + 1, code: 'TAX', description: 'GST 18% (GTA)', ref, amount: Math.round(sub * 0.18 * 100) / 100 });
   const key = keyOf(s);
   const party = PARTY[t.partyId];
   const invoice: Invoice = {

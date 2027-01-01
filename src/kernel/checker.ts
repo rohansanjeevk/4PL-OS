@@ -18,7 +18,7 @@ import type { CardState, ChargeCode, Invoice, InvoiceLine, RateCard } from './au
 import type { Equipment, LoadPlan, Tender } from './orders';
 import type { Plan, PlanAction } from './ops';
 import type { Proposal } from './agents/contract';
-import { conv, GST_RATES, toleranceErrors, toleranceFor, type Tolerances } from './audit';
+import { conv, gstWay, toleranceErrors, toleranceFor, type Tolerances } from './audit';
 import { candidatesFor, defaultCapacity, resourceLabel } from './mitigate';
 import { CLIENT, LOC, MILESTONE_LABEL, PARTIES, PARTY, canonicalRef } from './ref';
 import { foldCards } from './mergedcards';
@@ -490,15 +490,18 @@ function again(a: InvoiceLine, b: InvoiceLine, v: Invoice, f: CheckFacts): boole
 function tax(v: Invoice, g: Log, say: Say) {
   const lines = v.lines.filter((l) => l.code === 'TAX');
   if (v.ccy !== 'INR' || !lines.length || lines.some((l) => g.overridden.has(`${v.id}|${l.n}`))) return;
+  // null when there is nothing to judge, or when freight and the other charges are taxed apart and rightly so (#1628)
   const rate = (x: Invoice): number | null => {
     const t = x.lines.reduce((a, l) => a + (l.code === 'TAX' ? l.amount : 0), 0);
     const base = x.lines.reduce((a, l) => a + (l.code === 'TAX' ? 0 : l.amount), 0);
-    return x.ccy !== 'INR' || !(t > 0) || !(base > 0) ? null : (GST_RATES.find((p) => Math.abs(t - (base * p) / 100) <= Math.max(50, base * p * 0.00005)) ?? (100 * t) / base);
+    if (x.ccy !== 'INR' || !(t > 0) || !(base > 0)) return null;
+    const way = gstWay(x.lines, x.date);
+    return way ? way.pct : (100 * t) / base;
   };
   const own = rate(v);
   if (own == null) return;
   if (PARTY[v.partyId]?.reverseCharge) return say('money', `${PARTY[v.partyId].name} is on reverse charge, so it should bill no GST.`);
-  if (!GST_RATES.includes(own)) return say('money', `GST is billed at ${own.toFixed(1)}%, which is not a rate for freight (${GST_RATES.join('%, ')}%).`);
+  if (!gstWay(v.lines, v.date)) return say('money', `GST is billed at ${own.toFixed(1)}%, which is not a usual rate for freight (5 or 18%, or 5% on freight and 18% on other charges).`);
   const others = [...g.invoices.values()].filter((o) => o.id !== v.id && sameCarrier(o.partyId, v.partyId)).flatMap((o) => rate(o) ?? []);
   if (others.length >= 3 && others.every((o) => o === others[0]) && others[0] !== own) say('money', `GST is billed at ${own}%. This carrier's other ${others.length} invoices bill ${others[0]}%.`);
 }
