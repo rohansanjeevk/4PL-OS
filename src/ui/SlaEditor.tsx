@@ -7,6 +7,7 @@ import { useMemo } from 'react';
 import { CLIENTS } from '@/kernel/ref';
 import type { Mode, Severity } from '@/kernel/types';
 import { Btn, cx } from './bits';
+import { QueueFilter, queueShown, type QueueOption } from './QueueFilter';
 import { day } from './format';
 
 const SEV: Severity[] = ['critical', 'high', 'medium', 'low'];
@@ -197,7 +198,14 @@ function LaneSla({ edit }: { edit: boolean }) {
   const [v, setV] = useState({ etaDriftH: '', milestoneGraceH: '', customsH: '' });
   const rows = Object.entries(LANE_SLA);
   const [queue, setQueue] = useState<LaneOverrideQueue>('all');
-  const shown = filterLaneOverrides(rows, queue);
+  const queueOptions: readonly QueueOption<LaneOverrideQueue>[] = [
+    ['customs', 'Sets customs', 'Queue: lane overrides setting customs time', filterLaneOverrides(rows, 'customs').length],
+    ['drift', 'Sets ETA drift', 'Queue: lane overrides setting ETA drift', filterLaneOverrides(rows, 'drift').length],
+    ['grace', 'Sets grace', 'Queue: lane overrides setting milestone grace', filterLaneOverrides(rows, 'grace').length],
+    ['every', 'Sets every value', 'Queue: lane overrides setting every value', filterLaneOverrides(rows, 'every').length],
+    ['all', 'All overrides', 'Queue: every lane override', filterLaneOverrides(rows, 'all').length],
+  ];
+  const shown = queueShown(rows, filterLaneOverrides(rows, queue), queueOptions.map((o) => o[3]));
   const key = lk || lanes[0]?.key || '';
   const [mode, from, to] = key.split('|') as [Mode, string, string];
   const parsed = Object.fromEntries(Object.entries(v).filter(([, x]) => x !== '').map(([a, x]) => [a, Number(x)]));
@@ -209,24 +217,7 @@ function LaneSla({ edit }: { edit: boolean }) {
       <p className="mt-0.5 text-[12px] text-muted">A lane with its own values uses them for delays, overdue milestones and customs time; every other lane uses its mode’s values above.</p>
       {rows.length ? (
         <>
-        <div className="mt-2 flex flex-wrap items-center gap-1">
-          {(
-            [
-              ['customs', 'Sets customs', 'Queue: lane overrides setting customs time'],
-              ['drift', 'Sets ETA drift', 'Queue: lane overrides setting ETA drift'],
-              ['grace', 'Sets grace', 'Queue: lane overrides setting milestone grace'],
-              ['every', 'Sets every value', 'Queue: lane overrides setting every value'],
-              ['all', 'All overrides', 'Queue: every lane override'],
-            ] as const
-          ).map(([v, label, aria]) => (
-            <button key={v} aria-label={aria} aria-pressed={queue === v} onClick={() => setQueue(v)} className={cx('min-h-[36px] rounded-[4px] px-2.5 text-[12px] sm:min-h-[26px]', queue === v ? 'bg-ink text-bg' : 'hover:bg-hover')}>
-              {label}
-            </button>
-          ))}
-          <span className="ml-auto text-[12px] text-muted">
-            {shown.length} of {rows.length} shown
-          </span>
-        </div>
+        <QueueFilter options={queueOptions} value={queue} onChange={setQueue} total={rows.length} shown={shown.length} groupLabel="Lane overrides queue" className="mt-2" />
         {shown.length === 0 && <p className="mt-1 text-[12px] text-muted">No lane override in this queue.</p>}
         <div className="scroll-x mt-2">
           <table className="w-full text-[12.5px]" aria-label="Lane SLA overrides table">
