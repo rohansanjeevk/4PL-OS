@@ -2562,7 +2562,6 @@ export function KernelProvider({ children, backend: prepared }: { children: Reac
     const { practiceHistory } = await import('./precedent'); // on demand (#2123), as above
     const hist = practiceHistory([...archived.values(), ...shipments.values()], new Set(exceptions.map((x) => x.id)), t);
     const { practiceHandling } = await import('./knowhowpractice'); // on demand (#2123), as above
-    if (wsRef.current === 'live') throw new Error('Practice handling is for the sandbox only.');
     const evs = [...hist, ...practiceHandling([...events, ...hist], t)];
     if (evs.length) await putBatch(evs, 'sim', `${evs.length} practice handling events`);
     return evs.length;
