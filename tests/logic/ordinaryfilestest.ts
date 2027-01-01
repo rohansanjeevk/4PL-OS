@@ -79,7 +79,7 @@ const share = (loading: number, bills: number, freight = 40000) => {
 };
 ok('on many bills, a large share with no basis is held back', /% of the money billed before tax/.test(share(20000, 6).held?.cause ?? ''), JSON.stringify(share(20000, 6).held));
 ok('on a few bills with the freight right, it is asked about', !share(20000, 1).held && share(20000, 1).queries.some((q) => q.kind === 'nobasis' && q.amount === 20000) && !share(20000, 1).findings.length);
-ok('a small share is a finding', share(1000, 6).findings.length === 6 && !share(1000, 6).held);
+ok('a small share is a finding on a few bills, and asked about when it is on most of many', share(1000, 3).findings.length === 3 && !share(1000, 3).held && !share(1000, 6).findings.length && share(1000, 6).queries.some((q) => q.kind === 'odd'));
 
 // ---- files from the accounts side (#1636) ----
 const of = (name: string) => ORDINARY.find((x) => x.name === name)!;

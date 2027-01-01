@@ -713,9 +713,9 @@ function gstWays(lines: Billed, date: number): { tax: number; pct: number | null
   return out;
 }
 /** The way an invoice's GST was worked when it is a usual one: its rate, or null for more than one on the invoice. Undefined when none fits. */
-export function gstWay(lines: Billed, date: number): { pct: number | null; text: string } | undefined {
+export function gstWay(lines: Billed, date: number, slack = 50): { pct: number | null; text: string } | undefined {
   const tax = taxOn(lines);
-  return gstWays(lines, date).filter((w) => Math.abs(tax - w.tax) <= Math.max(50, w.tax * 0.005)).sort((a, b) => Number(a.pct == null) - Number(b.pct == null) || Math.abs(tax - a.tax) - Math.abs(tax - b.tax))[0];
+  return gstWays(lines, date).filter((w) => Math.abs(tax - w.tax) <= Math.max(slack, w.tax * 0.005)).sort((a, b) => Number(a.pct == null) - Number(b.pct == null) || Math.abs(tax - a.tax) - Math.abs(tax - b.tax))[0];
 }
 /**
  * GST on a carrier invoice (#477). A carrier set up as reverse charge bills no GST (the team pays it itself), so any

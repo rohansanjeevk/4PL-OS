@@ -20,6 +20,8 @@ export interface ReadAs {
   tax: string[];
   /** money columns read as neither a charge nor a tax: advance, balance, TDS */
   leftOut: string[];
+  /** the column the bill number was read from, by the file's own heading */
+  billNumber?: string;
   /** the bill's total, by the file's own sums */
   total?: string;
   /** anything done to the file as a whole that a person should know: signs turned round, payments left out */
@@ -39,11 +41,12 @@ export const CELL_KEY = CELL;
 export const GAP_KEYS = { gap: GAP, column: GAP_COLUMN };
 
 const words = (h: string) => ` ${h.toLowerCase().replace(/[^a-z0-9%₹]+/g, ' ').trim()} `;
-export const cellNum = (raw: string): number => (/\d-$/.test(raw.trim()) ? -cellNum(raw.trim().slice(0, -1)) : cellPlain(raw));
+/** A cell as a number: a minus may stand behind it, and an amount marked Cr is the other side, as the audit's own reader has it. */
+export const cellNum = (raw: string): number => (/\d\s*-$/.test(raw.trim()) ? -cellNum(raw.trim().replace(/\s*-$/, '')) : /\d\s*cr\.?$/i.test(raw.trim()) ? -Math.abs(cellPlain(raw)) : cellPlain(raw));
 const cellPlain = (raw: string) => sheetNum(raw.trim().replace(/\s*\b(?:cr|dr)\.?$/i, '').replace(/^(?:inr|usd|eur|rs\.?|us\$|[₹$€])\s*/i, '').replace(/(?:inr|usd|eur|\/-)$/i, ''));
 const NOT_MONEY = / (rate|rates|%|pct|percent|per|terms?|type|mode|status|no|number|date|weight|wt|wgt|kg|kgs|mt|ton|tons|tonnes?|qty|quantity|km|kms|distance|days?|hours?|hrs|hsn|sac|code|by|to|packages?|pkgs?|pieces|pcs|volume|cbm|name|place|point|port|city|station|address|remarks?|basis|unit|class|zip|zip3|id) /;
 const CHARGE_WORD = / (freight|linehaul|line haul|haulage|cartage|hamali|bilty|builty|loading|unloading|detention|halting|toll|tolls|fastag|fuel|fsc|baf|bunker|diesel|thc|dthc|othc|terminal|documentation|demurrage|storage|ground rent|seal|muc|ssc|myc|caf|pss|handling|surcharge|surcharges|charge|charges|chgs?|fee|fees|x ray|screening|fumigation|lashing|crane|warai|mathadi|octroi|green tax|door delivery|door collection|local delivery) /;
-const TAX_WORD = / (cgst|sgst|utgst|igst|gst|service tax|vat) /;
+const TAX_WORD = / (cgst|sgst|utgst|igst|gst|service tax|vat|tax|taxes) /;
 const NOT_CHARGE = / (tds|tcs|advance|balance|payable|paid|receivable|received|deduction|deductions|deducted|shortage|damage|round off|rounding|roundoff|net|gross|total|subtotal|sub total|taxable|value|bill amount|invoice amount|gstin|declared|goods|cod|min|minimum|free) /;
 const TOTAL_WORD = / (total|bill amount|invoice amount|invoice value|bill value|gross|gross amount|grand total|amount|net amount|value) /;
 
@@ -77,7 +80,7 @@ export function chargeColumns(headers: string[], records: TableRow[], fields: Fi
   for (const h of headers) {
     if (!h || other.has(headerMatchKey(h))) continue;
     const w = words(h);
-    if (TAX_WORD.test(w) && !/ (gstin|no|number|by|taxable|on|payable by|type|state|rate) /.test(w)) {
+    if (TAX_WORD.test(w) && !/ (gstin|no|number|by|taxable|on|payable by|type|state|rate|code|excl|excluding|before|deducted|withholding|tds|incl|including|with) /.test(w)) {
       if (isNumeric(records, h) && !isPercent(records, h)) taxes.push(h);
     } else if (CHARGE_WORD.test(w) && !NOT_CHARGE.test(w) && !NOT_MONEY.test(w.replace(/ to pay /, ' ')) && isNumeric(records, h)) charges.push(h);
   }
@@ -115,7 +118,9 @@ export function accountsList(t: Table, fields: Field[]): Table {
   if (!records.length) return t;
   const f = (key: string) => fields.find((x) => x.key === key);
   const at = (re: RegExp) => headers.find((h) => !!h && re.test(words(h)));
+  const was = new Map<string, string>();
   const rename = (from: string, to: string) => {
+    was.set(to, was.get(from) ?? from);
     headers = headers.map((h) => (h === from ? to : h));
     records = records.map((x) => { const { [from]: v, ...r } = x.r; return { ...x, r: { ...r, [to]: v ?? '' } }; });
   };
@@ -125,6 +130,19 @@ export function accountsList(t: Table, fields: Field[]): Table {
   if (party && !named(f('carrier'), headers) && named(f('invoice'), headers) && filled(records, party).filter(pureCharge).length * 2 < filled(records, party).length) rename(party, 'Carrier');
   // the supplier's own number is the one that can come twice; ours is new each time
   first(at(/^ supplier (invoice|bill) (no|number) $/));
+  // a column is judged by what it holds: "Invoice" over 640.00 is an amount, and the number is then under Ref
+  const isAmount = (h: string) => { const c = filled(records, h); return isNumeric(records, h) && c.filter((x) => /[.,]\d{2}\s*(?:-|cr|dr)?$/i.test(x)).length * 2 > c.length; };
+  const amountNamed = named(f('amount'), headers) ?? headers.find((h) => !!h && TOTAL_WORD.test(words(h)) && isNumeric(records, h));
+  for (const h of headers.filter((x) => !!x && named(f('invoice'), [x]))) {
+    if (!isAmount(h) && !(/^ (invoice|bill) $/.test(words(h)) && !amountNamed && isNumeric(records, h))) continue;
+    rename(h, amountNamed ? `${h} (an amount)` : 'Gross amount');
+  }
+  if (!named(f('invoice'), headers)) {
+    // 1, 2, 3 down the page counts the rows
+    const serial = (h: string) => { const v = filled(records, h).map(Number); return v.length > 1 && v.every((x, i) => Number.isInteger(x) && x === v[0] + i) && v[0] <= 1; };
+    const number = headers.find((h) => !!h && !serial(h) && /^ (ref|reference|ref no|reference no|no|number|doc|doc no|document|voucher|vch no|entry no) $/.test(words(h)) && !isAmount(h) && filled(records, h).length * 2 > records.length && !filled(records, h).every((c) => /^\d{1,2}[-/. ][\w]{1,9}[-/. ]\d{2,4}$/.test(c)));
+    if (number) rename(number, 'Invoice number');
+  }
   const local = at(/^ (amount in (local|doc|document|company code|loc) (currency|curr|crcy)|amount in lc|amount in dc) $/);
   const reference = at(/^ reference $/);
   if (local && reference) {
@@ -132,33 +150,46 @@ export function accountsList(t: Table, fields: Field[]): Table {
     first('Invoice number');
   }
   first(at(/^ (vendor|supplier) name $/) ?? (local ? at(/^ name 1 $/) : undefined));
+  // payments, receipts and transfers are not bills
+  const type = at(/^ (document type|doc type|doc ty|type|voucher type|vch type|transaction type|txn type|entry type) $/);
+  const paid = type ? records.filter((x) => /^(kz|zp|zv|payment|receipt|contra|bank|pmt|pymt)/i.test((x.r[type] ?? '').trim())) : [];
+  if (paid.length && paid.length < records.length) {
+    notes.push(`${paid.length} payment row${paid.length === 1 ? '' : 's'} left out.`);
+    records = records.filter((x) => !paid.includes(x));
+  }
+  // where most bills are negative, that is the side they are on: every money column is turned round with them
+  const main = local ?? named(f('amount'), headers) ?? at(/^ gross amount $/) ?? headers.find((h) => !!h && TOTAL_WORD.test(words(h)) && isNumeric(records, h));
+  const bills = type ? records.filter((x) => /^(kr|re|rn|purchase|invoice|bill)/i.test((x.r[type] ?? '').trim())) : [];
+  const numberCol = named(f('invoice'), headers);
+  // judged a bill at a time, and only over a few of them unless the file says which rows are bills: a credit note by itself is a credit
+  const owed = (h: string, rows: TableRow[]) => {
+    const sums = new Map<string, number>();
+    for (const x of rows) { const k = numberCol ? (x.r[numberCol] ?? '').trim() : String(x.row); sums.set(k, (sums.get(k) ?? 0) + n(x.r[h])); }
+    const v = [...sums.values()].filter(Boolean);
+    return v.length > (bills.length ? 0 : 2) && v.filter((x) => x < 0).length * 2 > v.length;
+  };
+  const below = (h: string, rows: TableRow[]) => { const v = rows.map((x) => n(x.r[h])).filter(Boolean); return v.filter((x) => x < 0).length * 2 > v.length; };
+  if (main && owed(main, bills.length ? bills : records)) {
+    const turn = headers.filter((h) => !!h && isNumeric(records, h) && (h === main || below(h, records)));
+    notes.push('Bills are negative in this list, as what is owed, so the signs were turned round.');
+    records = records.map((x) => ({ ...x, r: { ...x.r, ...Object.fromEntries(turn.filter((h) => (x.r[h] ?? '').trim() && Number.isFinite(cellNum(x.r[h]))).map((h) => [h, money(-n(x.r[h]))])) } }));
+  }
   if (local) {
-    const type = at(/^ (document type|doc type|type) $/);
-    const kind = (x: TableRow) => (type ? (x.r[type] ?? '').trim().toUpperCase() : '');
-    const paid = records.filter((x) => /^(KZ|ZP|ZV)$/.test(kind(x)));
-    if (paid.length) {
-      notes.push(`${paid.length} payment row${paid.length === 1 ? '' : 's'} left out.`);
-      records = records.filter((x) => !paid.includes(x));
-    }
-    const bills = records.filter((x) => /^(KR|RE|RN)$/.test(kind(x)));
-    const judge = (bills.length ? bills : records).map((x) => n(x.r[local])).filter(Boolean);
-    if (judge.filter((v) => v < 0).length * 2 > judge.length) {
-      notes.push('Bills are negative in this list, as what is owed, so the signs were turned round.');
-      records = records.map((x) => (Number.isFinite(cellNum(x.r[local] ?? '')) ? { ...x, r: { ...x.r, [local]: money(-n(x.r[local])) } } : x));
-    }
     rename(local, 'Gross amount');
   }
-  return { headers, records, ...(notes.length ? { readAs: { bills: 0, chargesEach: 0, charges: [], tax: [], leftOut: [], notes } } : {}) };
+  const number = named(f('invoice'), headers);
+  return { headers, records, readAs: { bills: 0, chargesEach: 0, charges: [], tax: [], leftOut: [], ...(number ? { billNumber: was.get(number) ?? number } : {}), ...(notes.length ? { notes } : {}) } };
 }
 
 /** Invoice rows with a column for each charge, or with the tax inside each line, as one row for each charge. */
 export function unfoldInvoices(t: Table, fields: Field[]): Table {
   const { headers, records } = t;
   if (!records.length || new Set(headers.filter(Boolean)).size !== headers.filter(Boolean).length) return t;
-  const notes = t.readAs?.notes?.length ? { notes: t.readAs.notes } : {};
+  const notes = { ...(t.readAs?.billNumber ? { billNumber: t.readAs.billNumber } : {}), ...(t.readAs?.notes?.length ? { notes: t.readAs.notes } : {}) };
   const f = (key: string) => fields.find((x) => x.key === key);
   const chargeCol = named(f('charge'), headers);
   const { charges, taxes } = chargeColumns(headers, records, fields);
+  const usual = (tax: number, base: number) => base > 0 && [5, 12, 18].some((p) => Math.abs((tax / base) * 100 - p) < 0.06);
   const invoiceCol = named(f('invoice'), headers);
   const carrierCol = named(f('carrier'), headers), dateCol = named(f('date'), headers);
   // two carriers may use one number, and one number on two dates is two bills
@@ -187,22 +218,40 @@ export function unfoldInvoices(t: Table, fields: Field[]): Table {
     return { total, stated };
   };
 
-  const taxOf = (x: TableRow) => taxes.reduce((a, h) => a + n(x.r[h]), 0);
+  // a column no heading explains is tax when its amounts are: a usual rate of the row's own amount, on nearly every row that has one
+  const amountName = named(f('amount'), headers.filter((h) => !/total/i.test(h)));
+  const beforeTax = (x: TableRow) => (listed || !charges.length ? (amountName ? n(x.r[amountName]) : 0) : charges.reduce((a, h) => a + n(x.r[h]), 0));
+  const known = new Set(fields.flatMap((x) => [x.label, ...x.aliases]).map(headerMatchKey));
+  if (!taxes.length)
+    for (const h of headers) {
+      if (!h || h === amountName || charges.includes(h) || known.has(headerMatchKey(h)) || totals.includes(h) || NOT_CHARGE.test(words(h)) || !isNumeric(records, h) || isPercent(records, h)) continue;
+      const some = records.filter((x) => n(x.r[h]) > 0);
+      if (some.length > 1 && some.filter((x) => usual(n(x.r[h]), beforeTax(x))).length >= some.length * 0.8) taxes.push(h);
+    }
+  // the tax of a bill may stand on each of its lines: it is then one tax, counted on the first. The sums say which it is
+  const rowTax = (x: TableRow) => taxes.reduce((a, h) => a + n(x.r[h]), 0);
+  const agrees = (x: TableRow, base: number, tax: number) => usual(tax, base) || totals.some((h) => h !== amountName && near(n(x.r[h]), base + tax));
+  const several = [...groups.values()].filter((g) => g.length > 1 && rowTax(g[0]) && g.every((x) => rowTax(x) === rowTax(g[0])));
+  const perBill = several.filter((g) => agrees(g[0], g.reduce((a, x) => a + beforeTax(x), 0), rowTax(g[0]))).length;
+  const perLine = several.filter((g) => g.every((x) => agrees(x, beforeTax(x), rowTax(x)))).length;
+  const once = perBill > perLine;
+  const taxCell = (x: TableRow, h: string) => (once && groups.get(billOf(x))![0] !== x ? 0 : n(x.r[h]));
+  const taxOf = (x: TableRow) => taxes.reduce((a, h) => a + taxCell(x, h), 0);
   if (listed || !charges.length) {
     const amountCol = named(f('amount'), headers.filter((h) => !/total/i.test(h)));
     // an amount for each charge named, and no tax beside it: the file is already as it is read, but for a tax the amount may hold
-    if (listed && !taxes.length && amountCol) return { headers, records };
+    const asIs = { headers, records, readAs: { bills, chargesEach: Math.max(...[...groups.values()].map((g) => g.length)), charges: [], tax: [], leftOut: [], ...notes } };
+    if (listed && !taxes.length && amountCol) return asIs;
     const from = amountCol ?? totals.find((h) => / (total|bill|invoice|grand|gross) /.test(words(h)));
     if (!from) return { headers, records };
     const qty = named(f('qty'), headers), rate = named(f('unitRate'), headers);
     const votes = records.map((x) => {
       const a = n(x.r[from]), tax = taxOf(x);
-      if (!a || !tax) return 0;
+      if (!a || !tax || once) return 0;
       const worked = qty && rate ? n(x.r[qty]) * n(x.r[rate]) : 0;
       if (worked && near(a, worked)) return -1;
       if (worked && near(a, worked + tax)) return 1;
-      const usual = (base: number) => [5, 12, 18].some((p) => Math.abs((tax / base) * 100 - p) < 0.06);
-      return usual(a) ? -1 : usual(a - tax) ? 1 : 0;
+      return usual(tax, a) ? -1 : usual(tax, a - tax) ? 1 : 0;
     });
     const holdsTax = votes.reduce((a: number, b) => a + b, 0) > 0;
     const net = (x: TableRow) => n(x.r[from]) - (holdsTax ? taxOf(x) : 0);
@@ -220,7 +269,7 @@ export function unfoldInvoices(t: Table, fields: Field[]): Table {
         if (said != null) base[TOTAL] = money(said);
         const raw = x.r[from] ?? '';
         const own = { row: x.row, r: { ...base, [chargeName]: split ? base[chargeName] : NOT_SPLIT, [AMOUNT]: holdsTax && raw.trim() && Number.isFinite(cellNum(raw)) ? money(net(x)) : raw } };
-        const extra = taxes.filter((h) => n(x.r[h])).map((h) => ({ row: x.row, r: { ...base, ...(qty ? { [qty]: '' } : {}), ...(rate ? { [rate]: '' } : {}), [chargeName]: h, [AMOUNT]: x.r[h] } }));
+        const extra = taxes.filter((h) => taxCell(x, h)).map((h) => ({ row: x.row, r: { ...base, ...(qty ? { [qty]: '' } : {}), ...(rate ? { [rate]: '' } : {}), [chargeName]: h, [AMOUNT]: x.r[h] } }));
         return [own, ...extra];
       }),
       readAs: { bills, chargesEach: 1, charges: [], tax: taxes, leftOut: [], ...(split ? {} : { total: total ?? from }), ...notes },
@@ -228,7 +277,7 @@ export function unfoldInvoices(t: Table, fields: Field[]): Table {
   }
 
   // one row a bill (or a consignment), a column for each charge
-  const sumOf = (x: TableRow) => [...charges, ...taxes].reduce((a, h) => a + n(x.r[h]), 0);
+  const sumOf = (x: TableRow) => charges.reduce((a, h) => a + n(x.r[h]), 0) + taxOf(x);
   const { total, stated } = totalOf(sumOf, totals);
   // a number that is a reference, a place code or a weight is kept for its own field, never taken for money
   const isField = new Set(fields.filter((x) => !['amount', 'total', 'charge'].includes(x.key)).flatMap((x) => [x.label, ...x.aliases]).map(headerMatchKey));
@@ -247,7 +296,7 @@ export function unfoldInvoices(t: Table, fields: Field[]): Table {
       if (s != null) base[TOTAL] = money(s);
       if (Math.abs(gap) > 1.5) base[GAP] = money(gap);
       if (why) base[GAP_COLUMN] = why;
-      const cells = [...charges, ...taxes].filter((h) => (x.r[h] ?? '').trim() && !(n(x.r[h]) === 0 && Number.isFinite(cellNum(x.r[h]))) && !/^(?:-|nil|na|n\/a)$/i.test(x.r[h].trim()));
+      const cells = [...charges, ...taxes.filter((h) => taxCell(x, h))].filter((h) => (x.r[h] ?? '').trim() && !(n(x.r[h]) === 0 && Number.isFinite(cellNum(x.r[h]))) && !/^(?:-|nil|na|n\/a)$/i.test(x.r[h].trim()));
       return cells.map((h, i) => ({ row: x.row, r: { ...base, ...(unit && i ? { [unit]: '' } : {}), [CHARGE]: h, [AMOUNT]: x.r[h] } }));
     }),
     readAs: { bills, chargesEach: Math.max(...records.map((x) => charges.filter((h) => n(x.r[h])).length)), charges, tax: taxes, leftOut: others, ...(total ? { total } : {}), ...notes },
