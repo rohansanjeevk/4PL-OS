@@ -129,6 +129,17 @@ export function roadTimeSettings(events: Ev[], live: boolean): RoadTimeSettings 
   return memo.s;
 }
 
+export type WindowQueue = TruckSize | 'sample' | 'all';
+
+/** The city no-entry window list queue filter (#2016, part of #564): a truck-size queue is every window whose
+ *  vehicles include that size, sample is the made-up practice windows, all is every window on file. Uses the
+ *  same vehicles and sample facts each row states, so filter and rows never disagree. */
+export function filterWindows<T extends Pick<NoEntry, 'sample' | 'vehicles'>>(list: readonly T[], queue: WindowQueue): T[] {
+  if (queue === 'all') return [...list];
+  if (queue === 'sample') return list.filter((w) => w.sample);
+  return list.filter((w) => w.vehicles.includes(queue));
+}
+
 // ---------- local time ----------
 const offsets = new Map<string, number>();
 /** Minutes east of UTC for a zone at a moment (cached by the hour). */
