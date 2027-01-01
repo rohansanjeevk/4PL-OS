@@ -340,6 +340,23 @@ export function filterWaitingProposals<T extends WaitingProposalRow>(rows: reado
     return queue === 'spends' ? spends : queue === 'contacts' ? contacts : queue === 'quiet' ? quiet : !quiet;
   });
 }
+/** The queues the taught-routines-in-use list filters by (#2114), on the same stopped and mode facts each badge states:
+ * a stopped routine reads Stopped whatever its mode, so the mode queues hold only routines that are not stopped, and
+ * stopped / acts alone / proposes / shadow-or-off partition the list. Needs attention is stopped or set to act alone. */
+export type TaughtRoutineQueue = 'attention' | 'stopped' | 'alone' | 'propose' | 'shadow' | 'all';
+export interface TaughtRoutineRow {
+  stopped: boolean;
+  mode: AgentMode;
+}
+export function filterTaughtRoutines<T extends TaughtRoutineRow>(rows: readonly T[], queue: TaughtRoutineQueue): T[] {
+  if (queue === 'all') return [...rows];
+  return rows.filter((r) => {
+    if (queue === 'attention') return r.stopped || r.mode === 'alone';
+    if (queue === 'stopped') return r.stopped;
+    if (r.stopped) return false;
+    return queue === 'alone' ? r.mode === 'alone' : queue === 'propose' ? r.mode === 'propose' : r.mode === 'shadow' || r.mode === 'off';
+  });
+}
 /** Shadow proposals a person has since decided without seeing: the only ones a screen may show. */
 export const comparedCases = (b: AgentBook, duty?: DutyId) => [...b.proposals.values()].filter((p) => p.shadow && p.compared && (!duty || p.duty === duty));
 
