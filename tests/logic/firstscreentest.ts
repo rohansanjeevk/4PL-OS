@@ -121,3 +121,8 @@ ok('the landed-cost projection arrives with its screens', reaches('src/kernel/la
 // on a timer after the first paint: sources.network.load() loads panel.ts on demand, so no static
 // import may reach it from the entry.
 ok('the network panel arrives on demand', reaches('src/kernel/panel.ts') === '', reaches('src/kernel/panel.ts'));
+
+// The road routing module (#2123) is only used by the map and trip screens: roadtime.ts reads the
+// class names from kernel/roadclasses.ts, so roads.ts itself must not be reached by a static
+// import from the entry.
+ok('the road routing arrives with its screens', reaches('src/kernel/roads.ts') === '', reaches('src/kernel/roads.ts'));
