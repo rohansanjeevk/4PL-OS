@@ -1,5 +1,6 @@
 import { ok, done } from './_ok';
 import { sources } from '../../src/kernel/sources';
+const practiceRoadTracking = await sources.practiceRoadTracking.load(); // on demand, so the first screen does not carry it (#2123)
 import { makePlan, creationEvent } from '../../src/kernel/sim';
 import { project } from '../../src/kernel/projector';
 import { inWorkspace } from '../../src/kernel/work';
@@ -17,9 +18,9 @@ for (let i = 0; i < 500; i++) {
 if (!shipment) throw new Error('No practice road fixture');
 const leg = shipment.legs.find(l => l.mode === 'road' && l.milestones.some(m => m.code === 'ARRIVED'))!;
 const arrived = leg.milestones.find(m => m.code === 'ARRIVED')!;
-const sample = sources.practiceRoadTracking.samples('sandbox');
+const sample = practiceRoadTracking.roadTrackingSamples('sandbox');
 const s: PracticeRoadEvent = { ...sample[1], vehicle: String(leg.details.vehicle), lr: String(leg.details.lr), place: arrived.locationId };
-const read = (rs: PracticeRoadEvent[], ss = [shipment!]) => sources.practiceRoadTracking.read('sandbox', rs, ss, now);
+const read = (rs: PracticeRoadEvent[], ss = [shipment!]) => practiceRoadTracking.readPracticeRoadTracking('sandbox', rs, ss, now);
 const good = read([s]);
 const event = good.events[0] as Extract<KernelEvent, { type: 'MILESTONE' }>;
 ok('source has no connected provider', sources.practiceRoadTracking.enabled === false);
@@ -41,7 +42,7 @@ ok('ambiguous vehicle and LR are not matched', read([s], [shipment, shipment]).e
 ok('invalid and future actual times are not used', read([{ ...s, at: '2026-02-30T07:00:00Z' }, { ...s, at: '2027-01-01T00:00:00Z' }]).review.length === 2);
 ok('unsupported feed/status combinations and non-synthetic messages are refused', read([{ ...s, feed: 'fastag' }, { ...s, simulated: false } as unknown as PracticeRoadEvent]).review.length === 2);
 let denied = 0;
-try { sources.practiceRoadTracking.samples('live'); } catch { denied++; }
-try { sources.practiceRoadTracking.read('live', [s], [shipment], now); } catch { denied++; }
+try { practiceRoadTracking.roadTrackingSamples('live'); } catch { denied++; }
+try { practiceRoadTracking.readPracticeRoadTracking('live', [s], [shipment], now); } catch { denied++; }
 ok('live workspace cannot use practice samples or reader', denied === 2);
 done();

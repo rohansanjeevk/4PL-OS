@@ -1,3 +1,0 @@
-## Demurrage & detention: filter running clocks by queue (#1890)
-
-The running demurrage/detention list now filters to already charging, free time ends within the warning window, still free, or all running, with an N of M shown count and an empty-queue message; the filter row wraps on a phone and its buttons are taller there. The rule is defined once in `kernel/dnd.ts` (`filterDndBoxes`), using the same daysToCharge and WARN_DAYS meanings the header stats already use, so the queues and the stats never disagree. No metrics or README change; no new events; clock, charge and empty-return rules are unchanged, and nothing is recorded from the filter.

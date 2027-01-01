@@ -1,5 +1,6 @@
 import { ok, done } from './_ok';
-import { practiceEarlyPayAt, practiceExpiringOffers, PRACTICE_EXPIRY_LIMIT } from '../../src/kernel/earlypaypractice';
+import { practiceEarlyPayAt, practiceExpiringOffers, practicePayablesAt, PRACTICE_EXPIRY_LIMIT } from '../../src/kernel/earlypaypractice';
+import { paidInvoiceIds } from '../../src/kernel/earlypay';
 import * as clock from '../../src/kernel/clock';
 import * as timeMachine from '../../src/kernel/timemachine';
 import type { EarlyPayEvent } from '../../src/kernel/earlypay';
@@ -37,6 +38,12 @@ ok('the practice table is unavailable outside the sandbox or with an invalid clo
 const accepted = [...pair('accepted', now + day), ev({ type: 'EARLYPAY_DECIDED', requestId: 'r-accepted', decision: 'accepted' }, now)];
 ok('accepted offers are not presented as awaiting expiry', run([pay('accepted')], accepted).total === 0);
 ok('the practice table preserves settlement for paid accepted invoices', practiceEarlyPayAt(accepted, now, 'sandbox', true, new Set(['accepted'])).get('r-accepted')?.status === 'settled');
+const repayment = pay('accepted', { runId: 'run', runStatus: 'approved', payOn: now + 1, paid: true });
+const early = practicePayablesAt([repayment], now);
+const onTime = practicePayablesAt([{ ...repayment, paid: false }], now + 1);
+ok('practice view before payment does not inherit the real-time paid flag', !early[0].paid && practiceEarlyPayAt(accepted, now, 'sandbox', true, paidInvoiceIds(early, [], now)).get('r-accepted')?.status === 'accepted');
+ok('practice view at the payment time marks the run paid even if real time has not reached it', onTime[0].paid && practiceEarlyPayAt(accepted, now + 1, 'sandbox', true, paidInvoiceIds(onTime, [], now + 1)).get('r-accepted')?.status === 'settled');
+ok('draft runs and unrelated payable flags are preserved', !practicePayablesAt([{ ...repayment, runStatus: 'draft', paid: false }], now + day)[0].paid && practicePayablesAt([pay('unrelated', { paid: true })], now)[0].paid);
 const live = pair('live', now + day).map((e) => ({ ...e, ws: 'live' }) as KernelEvent);
 ok('live events do not surface in the practice queue', run([pay('live')], live).total === 0);
 const nonSample = pair('non-sample', now + day).map((e) => ({ ...e, simulated: false }) as unknown as KernelEvent);

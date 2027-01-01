@@ -279,8 +279,8 @@ export function TabRow<T extends string>({ tabs, more = [], open, onTab, name, n
 /** The "More" button for tabs the path keeps out of the way. Renders nothing when there are none. */
 export function MoreTabs<T extends string>({ more, label, onTab }: { more: readonly T[]; label: (t: T) => string; onTab: (t: T) => void }) {
   const [open, setOpen] = useState(false);
-  // below 1280 px the tabs are a strip that scrolls by itself and would cut the menu off, so the menu is placed on the window
-  const [at, setAt] = useState<{ left: number; top: number; width: number; height: number }>();
+  // the tabs are a strip or a side list that scrolls by itself and would cut the menu off, so the menu is placed on the window
+  const [at, setAt] = useState<{ left: number; top: number; width: number; maxHeight: number }>();
   const box = useRef<HTMLDivElement>(null);
   useEffect(() => {
     if (!open) return;
@@ -299,8 +299,15 @@ export function MoreTabs<T extends string>({ more, label, onTab }: { more: reado
   const toggle = () => {
     const b = box.current?.getBoundingClientRect();
     if (b) {
-      const width = Math.min(more.length > 8 ? 440 : 220, window.innerWidth - 16);
-      setAt({ left: Math.max(8, Math.min(b.left, window.innerWidth - width - 8)), top: b.bottom + 4, width, height: Math.max(160, window.innerHeight - b.bottom - 12) });
+      const [w, h] = [window.innerWidth, window.innerHeight];
+      const width = Math.min(more.length > 8 ? 440 : 220, w - 16);
+      const whole = Math.ceil(more.length / (more.length > 8 ? 2 : 1)) * 32 + 10;
+      const under = h - b.bottom - 12;
+      // no room under it, as in the side list of a wide window: beside the button, as far up as the menu needs
+      if (under < Math.min(whole, 320) && b.right + width + 16 <= w) {
+        const top = Math.max(8, Math.min(b.top, h - whole - 8));
+        setAt({ left: b.right + 8, top, width, maxHeight: h - top - 8 });
+      } else setAt({ left: Math.max(8, Math.min(b.left, w - width - 8)), top: b.bottom + 4, width, maxHeight: Math.max(160, under) });
     }
     setOpen((o) => !o);
   };
@@ -320,8 +327,8 @@ export function MoreTabs<T extends string>({ more, label, onTab }: { more: reado
         <div
           role="menu"
           aria-label="More tabs"
-          style={{ '--l': `${at?.left}px`, '--t': `${at?.top}px`, '--w': `${at?.width}px`, '--h': `${at?.height}px` } as React.CSSProperties}
-          className={cx('z-40 rounded-card border border-line bg-raise py-1 xl:mt-1', 'max-xl:fixed max-xl:left-[var(--l)] max-xl:top-[var(--t)] max-xl:max-h-[var(--h)] max-xl:w-[var(--w)] max-xl:overflow-y-auto max-xl:shadow-float', more.length > 8 && 'max-xl:grid max-xl:grid-cols-2')}
+          style={at}
+          className={cx('fixed z-40 overflow-y-auto rounded-card border border-line bg-raise py-1 shadow-float', more.length > 8 && 'grid grid-cols-2')}
         >
           {more.map((t) => (
             <button

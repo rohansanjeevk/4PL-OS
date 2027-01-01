@@ -1,3 +1,0 @@
-## Radar: filter the disruption list by queue (#1928)
-
-The Radar disruption list now filters to needs attention, critical, no carrier word yet, would go late, none of ours heading in, or all disruptions, with an N of M shown count and an empty-queue message; the filter row wraps on a phone with taller buttons there, and the detail beside it follows the filtered list. The rule is defined once in `kernel/radar.ts` (`filterIncidents`), using the severity, unadvised, newlyLate and affected facts each incident already states, so filter and rows never disagree. No metrics or README change; no new events; sensing, matching, severity and client-contact rules are unchanged, and nothing is recorded or sent from the filter.

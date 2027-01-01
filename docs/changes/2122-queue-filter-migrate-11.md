@@ -1,3 +1,0 @@
-## QueueFilter migration batch 11 (#2122)
-
-IBP cycle, electric planner legs, AI per client, cargo sensor limits, past actions, portal forecast lines, S&OE short-term actions, waiting drafts, diesel prices and accounting vouchers move onto the shared `QueueFilter`. Each screen keeps its own options, visible labels and distinct `Queue:` accessible names, and passes each queue's count counted through its unchanged kernel filter, so the row shows only when the unfiltered list has more than 10 rows and some queue holds some but not all of them; otherwise every row shows. Shown counts and empty-queue messages stay.

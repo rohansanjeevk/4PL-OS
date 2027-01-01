@@ -17,7 +17,6 @@ import { PRACTICE_FEED, STATE_WORD } from '@/kernel/feedhealth';
 import { openStageWith } from './openStage';
 import { useFeedHealth } from './useFeedHealth';
 import { Btn, Chevron, cx, PageHead, SectionHead } from './bits';
-import { QueueFilter, queueShown, type QueueOption } from './QueueFilter';
 import { abs } from './format';
 import { readTables } from './xlsx';
 import { ConnectFile, Link, Unlocks, type OpenFile } from './ConnectFile';
@@ -193,7 +192,7 @@ function PlanView({ env, have, go, pick }: { env: FeedEnv; have: ReturnType<type
                     {practiceOptions.map(option => {
                       const run = practiceRuns[option.id];
                       return <div key={option.id} className="text-small">
-                        <Btn kind="line" onClick={() => setPracticeRuns(previous => ({ ...previous, [option.id]: runConnectPractice(option.id, k.workspace) }))}>Try a sample from {option.name}</Btn>
+                        <Btn kind="line" onClick={() => void runConnectPractice(option.id, k.workspace).then(run => setPracticeRuns(previous => ({ ...previous, [option.id]: run })))}>Try a sample from {option.name}</Btn>
                         {run && <div className="mt-1" data-testid={`connect-practice-${option.id}`}>
                           <p className="font-medium">Simulated candidates</p>
                           {run.candidates.length ? <ul className="list-disc pl-5">{run.candidates.map((c, i) => <li key={i}>{c}</li>)}</ul> : <p>None.</p>}
@@ -287,18 +286,28 @@ function Imports() {
   const [busy, setBusy] = useState(false);
   const [queue, setQueue] = useState<ImportQueue>('all');
   if (!list.length) return null;
-  const queueOptions: readonly QueueOption<ImportQueue>[] = [
-    ['attention', 'Needs attention', 'Queue: files with refused rows', filterImports(list, 'attention').length],
-    ['clean', 'Nothing refused', 'Queue: files with nothing refused', filterImports(list, 'clean').length],
-    ['practice', 'Practice files', 'Queue: practice files brought in', filterImports(list, 'practice').length],
-    ['all', 'All files', 'Queue: every file brought in', filterImports(list, 'all').length],
-  ];
-  const shown = queueShown(list, filterImports(list, queue), queueOptions.map((o) => o[3]));
+  const shown = filterImports(list, queue);
   return (
     <section aria-label="Files brought in" className="border-t border-line pb-8" data-testid="imports">
       <SectionHead title="Files brought in" note="Open one to see its shipments, or to take it back out" />
       {msg && <p role="status" className="px-5 pb-2 text-body text-muted">{msg}</p>}
-      <QueueFilter options={queueOptions} value={queue} onChange={setQueue} total={list.length} shown={shown.length} groupLabel="Files brought in queue" className="px-5 pb-2" />
+      <div className="flex flex-wrap items-center gap-1 px-5 pb-2">
+        {(
+          [
+            ['attention', 'Needs attention', 'Queue: files with refused rows'],
+            ['clean', 'Nothing refused', 'Queue: files with nothing refused'],
+            ['practice', 'Practice files', 'Queue: practice files brought in'],
+            ['all', 'All files', 'Queue: every file brought in'],
+          ] as const
+        ).map(([v, label, aria]) => (
+          <button key={v} aria-label={aria} aria-pressed={queue === v} onClick={() => setQueue(v)} className={cx('min-h-[36px] rounded-[4px] px-2.5 text-[12px] sm:min-h-[26px]', queue === v ? 'bg-ink text-bg' : 'hover:bg-hover')}>
+            {label}
+          </button>
+        ))}
+        <span className="ml-auto text-[12px] text-muted">
+          {shown.length} of {list.length} shown
+        </span>
+      </div>
       {shown.length === 0 && <p className="px-5 pb-2 text-[12.5px] text-muted">No files in this queue.</p>}
       <ul>
         {shown.slice(0, 40).map((r) => {

@@ -1,3 +1,0 @@
-## Practice EDI panel previews the 214 and IFTSTA status samples (#1758)
-
-The Practice EDI panel in Intake now previews the synthetic X12 214 and EDIFACT IFTSTA status samples beside the 990 tender and 945/856/940 warehouse previews. Each preview runs the built-in sample through the existing sandbox reader and shows the status it reads (reference, status and location) for review only: nothing is recorded, and no milestone or staging item is recorded, whichever candidate the reader returns. Refusals are shown in the panel. The panel stays hidden in the live workspace, where the reader still refuses. The DESADV and IFTMIN readers wait for the open X12 204 pull request #1757, which touches the same practice reader files.

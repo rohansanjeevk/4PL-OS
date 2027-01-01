@@ -9,7 +9,7 @@ import { earlyPayBlock, earlyPayRequest, EARLYPAY_NOTE, paidInvoiceIds, requestF
 import type { PayState } from '@/kernel/payables';
 import { earlyPayRows, filterEarlyPay, EARLYPAY_PAGE_SIZE, type EarlyPayQueue } from '@/kernel/earlypayqueue';
 import { earlyPaySummary } from '@/kernel/metrics';
-import { practiceEarlyPayAt, practiceExpiringOffers } from '@/kernel/earlypaypractice';
+import { practiceEarlyPayAt, practiceExpiringOffers, practicePayablesAt } from '@/kernel/earlypaypractice';
 import { viewNow } from '@/kernel/timemachine';
 import { Btn } from './bits';
 import { QueueFilter, queueShown, type QueueOption } from './QueueFilter';
@@ -32,18 +32,20 @@ export function EarlyPayPanel({ st }: { st: PayState }) {
   const [busy, setBusy] = useState('');
   const [visible, setVisible] = useState(EARLYPAY_PAGE_SIZE);
   const [queue, setQueue] = useState<EarlyPayQueue>('all');
-  const { now, ep, expiring } = useMemo(() => {
+  const { now, ep, expiring, payables } = useMemo(() => {
     const at = viewNow();
-    const paid = paidInvoiceIds(st.payables, st.runs, at);
+    const payables = practicePayablesAt(st.payables, at);
+    const paid = paidInvoiceIds(payables, st.runs, at);
     return {
       now: at,
+      payables,
       ep: practiceEarlyPayAt(k.events, at, k.workspace, k.canSimulate, paid),
-      expiring: practiceExpiringOffers(st.payables, k.events, at, k.workspace, k.canSimulate),
+      expiring: practiceExpiringOffers(payables, k.events, at, k.workspace, k.canSimulate),
     };
   }, [st.payables, st.runs, k.events, k.now, k.workspace, k.canSimulate]);
   if (k.workspace !== 'sandbox') return null;
   const admin = k.can('EARLYPAY_DECIDED');
-  const eligible = earlyPayRows(st.payables, ep);
+  const eligible = earlyPayRows(payables, ep);
   const queueOptions: readonly QueueOption<EarlyPayQueue>[] = ([
     ['all', 'All invoices', 'Queue: every early-payment invoice'],
     ['waiting', 'Simulated offer waiting', 'Queue: invoices with a simulated offer waiting'],
@@ -60,7 +62,7 @@ export function EarlyPayPanel({ st }: { st: PayState }) {
     try {
       const [lender] = (await sources.lenders.load(k.workspace)) as Lender[];
       if (!lender) throw new Error('No lender is available here.');
-      const p = st.payables.find((x) => x.invoiceId === invoiceId)!;
+      const p = payables.find((x) => x.invoiceId === invoiceId)!;
       const requestId = `ep_${invoiceId}_${now.toString(36)}`;
       for (const e of earlyPayRequest({ payable: p, lender, requestId, now, ws: k.workspace, st: ep })) await k.record(e, 'earlypay', `${requestId}:${e.type}`);
     } catch (x) {

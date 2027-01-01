@@ -1,3 +1,0 @@
-## Forecast and space: filter the lane list by queue (#1914)
-
-The Forecast and space lane selector now filters to lanes with a minimum, lanes with space held, lanes with no space held yet, or all lanes, with an N of M shown count and an empty-queue message; the filter row wraps on a phone, its buttons are taller there, and the weeks table scrolls sideways there. The rule is defined once in `kernel/allocation.ts` (`filterAllocationLanes`), using the same space-held fact each lane option already states, so the queue and the options never disagree. No metrics or README change; no new events; forecast, allocation, minimum and penalty rules are unchanged, and nothing is recorded from the filter.

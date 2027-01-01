@@ -1,9 +1,3 @@
-import { ondcSearchPracticeSample, readOndcSearchPractice } from './ondcsearchpractice';
-import { airPracticeSamples, readAirPractice } from './tracking/airpractice';
-import { tivePracticeSample, readTivePractice } from './tivepractice';
-import { otmPracticeSample, readOtmPractice } from './otmpractice';
-import { project44PracticeSample, readProject44Practice } from './project44practice';
-import { readNetSuiteOrders, netSuitePracticeSample } from './netsuitepractice';
 // Data-source seams. Everything the OS knows arrives through one of these. Today most are simulated or
 // manual; moving to production means replacing the provider behind a seam, not touching the apps on top.
 // Rule for new code: apps and engines read from `sources`, never from the simulator directly.
@@ -21,20 +15,6 @@ import { manualCostInputs, type CostInputFeed } from './shouldcost';
 import type { WeatherWarning } from './weather';
 import type { SharingBatch } from './datasharing';
 import { noFeedServer, type FeedServer } from './datafeeds';
-import { readTallyXml, writeTallyXml } from './tally';
-import { readSapDeliveries, readSapOrders, readSapPurchaseOrders, sapPracticeSamples } from './sappractice';
-import { practiceEway, practiceEwayCancel, practiceEwayExtend, practiceEwayUpdateVehicle, practiceEinvoice, practiceEinvoiceCancel } from './gstpractice/payload';
-import { readRfidPractice, rfidPracticeSamples } from './tracking/rfidpractice';
-import { roadDocumentPracticeSamples, readPracticeVehicles, readPracticeLicences, checkPracticeRoadDocuments } from './roaddocpractice';
-import { readPracticeRoadTracking, roadTrackingSamples } from './tracking/practice';
-import { fourKitesPracticeSample, readFourKitesPractice } from './fourkitespractice';
-import { sapTmPracticeSample, readSapTmPractice } from './saptmpractice';
-import { ondcStatusPracticeSample, readOndcStatusPractice } from './ondcstatuspractice';
-import { readUlipPractice, ulipPracticeSample } from './ulippractice';
-import { overhaulPracticeSample, readOverhaulPractice } from './overhaulpractice';
-import { railPracticeSamples, readRailPractice } from './railpractice';
-import { readDynamicsOrders, dynamicsPracticeSample } from './dynamicspractice';
-import { readZohoOrders, readZohoPurchaseOrders, zohoPracticeSample } from './zohopractice';
 import { latestPyJobRun, type PyJobRunView } from './pyjobs';
 
 /** Journeys from the wider network (beyond the shipments tracked in this store), as known at a moment. */
@@ -117,33 +97,35 @@ const simulatedNetwork: NetworkFeed = {
 
 export const sources: {
   network: NetworkFeed;
-  /** Invented air status messages for offline sandbox review only. */
-  practiceAir: { enabled: false; samples: typeof airPracticeSamples; read: typeof readAirPractice };
+  /** The practice readers below load on demand (#2123), like practiceEdi: together they were the next
+   *  largest part of the first screen it never shows, pulled in because the kernel reads other seams here.
+   *  Invented air status messages for offline sandbox review only. */
+  practiceAir: { enabled: false; load: () => Promise<typeof import('./tracking/airpractice')> };
   /** Synthetic NetSuite REST orders, offline and sandbox only. */
-  practiceRail: { enabled: false; samples: typeof railPracticeSamples; read: typeof readRailPractice };
-  practiceNetSuite: { live: false; sample: typeof netSuitePracticeSample; orders: typeof readNetSuiteOrders };
+  practiceRail: { enabled: false; load: () => Promise<typeof import('./railpractice')> };
+  practiceNetSuite: { live: false; load: () => Promise<typeof import('./netsuitepractice')> };
   /** Illustrative sandbox GST drafts only; no provider is connected. */
-  practiceGst: { enabled: false; eway: typeof practiceEway; ewayCancel: typeof practiceEwayCancel; ewayExtend: typeof practiceEwayExtend; ewayUpdateVehicle: typeof practiceEwayUpdateVehicle; einvoice: typeof practiceEinvoice; einvoiceCancel: typeof practiceEinvoiceCancel };
+  practiceGst: { enabled: false; load: () => Promise<typeof import('./gstpractice/payload')> };
   /** Offline sample messages only; no provider is connected or polls without a key. */
-  practiceRfid: { enabled: false; samples: typeof rfidPracticeSamples; read: typeof readRfidPractice };
-  practiceRoadDocuments: { enabled: false; samples: typeof roadDocumentPracticeSamples; vehicles: typeof readPracticeVehicles; licences: typeof readPracticeLicences; check: typeof checkPracticeRoadDocuments };
-  practiceRoadTracking: { enabled: false; samples: typeof roadTrackingSamples; read: typeof readPracticeRoadTracking };
+  practiceRfid: { enabled: false; load: () => Promise<typeof import('./tracking/rfidpractice')> };
+  practiceRoadDocuments: { enabled: false; load: () => Promise<typeof import('./roaddocpractice')> };
+  practiceRoadTracking: { enabled: false; load: () => Promise<typeof import('./tracking/practice')> };
   /** Offline, sandbox-only synthetic EDI status messages (#552). */
-  practiceOndcSearch: { sample: typeof ondcSearchPracticeSample; read: typeof readOndcSearchPractice };
-  practiceTive: { sample: typeof tivePracticeSample; read: typeof readTivePractice };
-  practiceOtm: { sample: typeof otmPracticeSample; read: typeof readOtmPractice };
-  practiceProject44: { sample: typeof project44PracticeSample; read: typeof readProject44Practice };
+  practiceOndcSearch: { load: () => Promise<typeof import('./ondcsearchpractice')> };
+  practiceTive: { load: () => Promise<typeof import('./tivepractice')> };
+  practiceOtm: { load: () => Promise<typeof import('./otmpractice')> };
+  practiceProject44: { load: () => Promise<typeof import('./project44practice')> };
   /** Loaded on demand (#2123): the practice EDI readers and samples are the largest part of the first screen that it never shows. */
   practiceEdi: { load: () => Promise<typeof import('./edi/practice')> };
   /** Sandbox-only Tally XML practice interchange: no transport or credentials. */
-  tally: { read: typeof readTallyXml; write: typeof writeTallyXml };
+  tally: { load: () => Promise<typeof import('./tally')> };
   /** Synthetic SAP OData examples, offline and sandbox only. */
-  practiceOndcStatus: { sample: typeof ondcStatusPracticeSample; read: typeof readOndcStatusPractice };
+  practiceOndcStatus: { load: () => Promise<typeof import('./ondcstatuspractice')> };
   /** Invented ULIP-style consignment status, offline and sandbox only; not a ULIP specification. */
-  practiceUlip: { sample: typeof ulipPracticeSample; read: typeof readUlipPractice };
-  practiceOverhaul: { sample: typeof overhaulPracticeSample; read: typeof readOverhaulPractice };
-  practiceSapTm: { sample: typeof sapTmPracticeSample; read: typeof readSapTmPractice };
-  practiceSap: { live: false; sample: typeof sapPracticeSamples; orders: typeof readSapOrders; deliveries: typeof readSapDeliveries; purchases: typeof readSapPurchaseOrders };
+  practiceUlip: { load: () => Promise<typeof import('./ulippractice')> };
+  practiceOverhaul: { load: () => Promise<typeof import('./overhaulpractice')> };
+  practiceSapTm: { load: () => Promise<typeof import('./saptmpractice')> };
+  practiceSap: { live: false; load: () => Promise<typeof import('./sappractice')> };
   /** Recorded VDA 5050 robot messages replayed in the sandbox's 3D warehouse (#281): a file, or the sample. No broker is
    *  connected (live: false); loaded on demand so the first screen does not carry it. Throws outside the sandbox */
   practiceRobots: {
@@ -156,10 +138,10 @@ export const sources: {
    *  lender is connected (live: false); one would be an RBI-regulated provider behind this seam, after legal advice */
   lenders: { live: false; load: (ws: Workspace) => Promise<import('./earlypay').Lender[]> };
   /** Synthetic Dynamics OData orders, offline and sandbox only. */
-  practiceFourKites: { sample: typeof fourKitesPracticeSample; read: typeof readFourKitesPractice };
-  practiceDynamics: { live: false; sample: typeof dynamicsPracticeSample; orders: typeof readDynamicsOrders };
+  practiceFourKites: { load: () => Promise<typeof import('./fourkitespractice')> };
+  practiceDynamics: { live: false; load: () => Promise<typeof import('./dynamicspractice')> };
   /** Synthetic Zoho Books sales orders, offline and sandbox only. */
-  practiceZoho: { live: false; sample: typeof zohoPracticeSample; orders: typeof readZohoOrders; purchases: typeof readZohoPurchaseOrders };
+  practiceZoho: { live: false; load: () => Promise<typeof import('./zohopractice')> };
   /** the simulator's hidden world: an answer key for scoring the radar and the twin. Null in production. */
   truth: World | null;
   /** customs duty and tax rates by HS code (#103). The built-in table holds sample rates; live shipments get no duty estimate from it */
@@ -186,24 +168,24 @@ export const sources: {
   pyjobs: { id: string; label: string; simulated: true; read: (events: readonly { type: string }[], ws: Workspace) => PyJobRunView | null };
 } = {
   network: simulatedNetwork,
-  practiceAir: { enabled: false, samples: airPracticeSamples, read: readAirPractice },
-  practiceRail: { enabled: false, samples: railPracticeSamples, read: readRailPractice },
-  practiceNetSuite: { live: false, sample: netSuitePracticeSample, orders: readNetSuiteOrders },
-  practiceGst: { enabled: false, eway: practiceEway, ewayCancel: practiceEwayCancel, ewayExtend: practiceEwayExtend, ewayUpdateVehicle: practiceEwayUpdateVehicle, einvoice: practiceEinvoice, einvoiceCancel: practiceEinvoiceCancel },
-  practiceRfid: { enabled: false, samples: rfidPracticeSamples, read: readRfidPractice },
-  practiceRoadDocuments: { enabled: false, samples: roadDocumentPracticeSamples, vehicles: readPracticeVehicles, licences: readPracticeLicences, check: checkPracticeRoadDocuments },
-  practiceRoadTracking: { enabled: false, samples: roadTrackingSamples, read: readPracticeRoadTracking },
-  practiceOndcSearch: { sample: ondcSearchPracticeSample, read: readOndcSearchPractice },
-  practiceTive: { sample: tivePracticeSample, read: readTivePractice },
-  practiceOtm: { sample: otmPracticeSample, read: readOtmPractice },
-  practiceProject44: { sample: project44PracticeSample, read: readProject44Practice },
+  practiceAir: { enabled: false, load: () => import('./tracking/airpractice') },
+  practiceRail: { enabled: false, load: () => import('./railpractice') },
+  practiceNetSuite: { live: false, load: () => import('./netsuitepractice') },
+  practiceGst: { enabled: false, load: () => import('./gstpractice/payload') },
+  practiceRfid: { enabled: false, load: () => import('./tracking/rfidpractice') },
+  practiceRoadDocuments: { enabled: false, load: () => import('./roaddocpractice') },
+  practiceRoadTracking: { enabled: false, load: () => import('./tracking/practice') },
+  practiceOndcSearch: { load: () => import('./ondcsearchpractice') },
+  practiceTive: { load: () => import('./tivepractice') },
+  practiceOtm: { load: () => import('./otmpractice') },
+  practiceProject44: { load: () => import('./project44practice') },
   practiceEdi: { load: () => import('./edi/practice') },
-  tally: { read: readTallyXml, write: writeTallyXml },
-  practiceOndcStatus: { sample: ondcStatusPracticeSample, read: readOndcStatusPractice },
-  practiceUlip: { sample: ulipPracticeSample, read: readUlipPractice },
-  practiceOverhaul: { sample: overhaulPracticeSample, read: readOverhaulPractice },
-  practiceSapTm: { sample: sapTmPracticeSample, read: readSapTmPractice },
-  practiceSap: { live: false, sample: sapPracticeSamples, orders: readSapOrders, deliveries: readSapDeliveries, purchases: readSapPurchaseOrders },
+  tally: { load: () => import('./tally') },
+  practiceOndcStatus: { load: () => import('./ondcstatuspractice') },
+  practiceUlip: { load: () => import('./ulippractice') },
+  practiceOverhaul: { load: () => import('./overhaulpractice') },
+  practiceSapTm: { load: () => import('./saptmpractice') },
+  practiceSap: { live: false, load: () => import('./sappractice') },
   practiceRobots: {
     live: false,
     read: async (ws, name, text) => (await import('./robotreplay')).readRecording(ws, name, text),
@@ -214,9 +196,9 @@ export const sources: {
     observe: async (ws, rec) => (await import('./robotreplay')).observeRecording(ws, rec),
   },
   lenders: { live: false, load: async (ws) => (ws === 'sandbox' ? [(await import('./lenders/simulated')).simulatedLender] : []) },
-  practiceFourKites: { sample: fourKitesPracticeSample, read: readFourKitesPractice },
-  practiceDynamics: { live: false, sample: dynamicsPracticeSample, orders: readDynamicsOrders },
-  practiceZoho: { live: false, sample: zohoPracticeSample, orders: readZohoOrders, purchases: readZohoPurchaseOrders },
+  practiceFourKites: { load: () => import('./fourkitespractice') },
+  practiceDynamics: { live: false, load: () => import('./dynamicspractice') },
+  practiceZoho: { live: false, load: () => import('./zohopractice') },
   truth: LIVE_WORLD,
   duty: sampleDutyTable,
   tariff: logTariff,

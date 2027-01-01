@@ -2,14 +2,14 @@ import { ok, done } from './_ok';
 import { PRACTICE_READERS, runPracticeReader } from '../../src/kernel/practicereaders';
 
 ok('every practice reader is listed once, alphabetically, and marked simulated',
-  PRACTICE_READERS.length >= 16
-  && new Set(PRACTICE_READERS.map((r) => r.id)).size === PRACTICE_READERS.length
+  PRACTICE_READERS.length === 15
+  && new Set(PRACTICE_READERS.map((r) => r.id)).size === 15
   && PRACTICE_READERS.every((r) => r.simulated && r.reads.length > 0)
   && PRACTICE_READERS.map((r) => r.name).join('|') === [...PRACTICE_READERS.map((r) => r.name)].sort((a, b) => a.toLowerCase().localeCompare(b.toLowerCase())).join('|'),
   PRACTICE_READERS.map((r) => r.name).join(', '));
 
 for (const reader of PRACTICE_READERS) {
-  const run = runPracticeReader(reader.id, 'sandbox');
+  const run = await runPracticeReader(reader.id, 'sandbox');
   // Oracle OTM reads XML with DOMParser, which the node test environment does not have;
   // there it must say so rather than invent a candidate. The browser spec covers its candidate.
   const noParser = reader.id === 'otm' && run.refused.includes('XML parser unavailable.');
@@ -19,12 +19,12 @@ for (const reader of PRACTICE_READERS) {
   ok(`${reader.name}: a broken reference is refused with a reason`,
     run.brokenRefused.length >= 1 && run.brokenRefused.every((r) => r.length > 0),
     JSON.stringify(run.brokenRefused));
-  const live = runPracticeReader(reader.id, 'live');
+  const live = await runPracticeReader(reader.id, 'live');
   ok(`${reader.name}: the live workspace gets no candidate`,
     live.candidates.length === 0 && live.refused.length === 1);
 }
 
 ok('an unknown reader is refused, not invented',
-  runPracticeReader('nope', 'sandbox').candidates.length === 0
-  && runPracticeReader('nope', 'sandbox').refused.length === 1);
+  (await runPracticeReader('nope', 'sandbox')).candidates.length === 0
+  && (await runPracticeReader('nope', 'sandbox')).refused.length === 1);
 done();

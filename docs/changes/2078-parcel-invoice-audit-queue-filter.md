@@ -1,5 +1,0 @@
-## Parcels: filter the invoice audit line list by queue (#2078)
-
-Each parcel invoice’s audit lines now filter to needs attention (not as the sheet), billed above the sheet, no parcel of ours, sheet version not on record, as the sheet, or all lines, with an N of M shown count, an empty-queue message, taller filter buttons on a phone and sideways table scroll there. Filter buttons carry distinct Queue: accessible names that do not substring-match other controls on the screen (the #1963 lesson). All lines is the default, so existing flows keep their rows, and the invoice summary above the filter always stays the whole invoice.
-
-The rule is defined once in `kernel/parcel.ts` (`filterParcelAuditLines`), using the same flag and over amount each line states, with billed above the sheet over the same tolerance the audit itself uses; needs attention and as-the-sheet partition the lines. No `metrics.ts` or README change; no new events; importing, auditing and recovery findings unchanged — the filter changes only which lines are shown.

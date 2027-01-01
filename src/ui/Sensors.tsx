@@ -13,6 +13,7 @@ import { Btn, cx } from './bits';
 import { QueueFilter, queueShown, type QueueOption } from './QueueFilter';
 import { abs } from './format';
 import { practiceUploadTime } from './practiceSensorTime';
+import { PracticeSensorArrival } from './PracticeSensorArrival';
 
 const LINE = '#257de0';
 const W = 560,
@@ -203,6 +204,7 @@ export function ShipmentSensors({ s, live, now }: { s: ShipmentState; live: bool
           <span className="text-[12px] text-muted">No readings from a tracker on this shipment yet.</span>
         )}
       </div>
+      <PracticeSensorArrival shipment={s} now={now} canSimulate={k.workspace === 'sandbox' && k.canSimulate} />
       <p className="mt-1 text-[12.5px]" data-testid="sensor-limits-source">
         {lim ? (
           <>
@@ -220,8 +222,8 @@ export function ShipmentSensors({ s, live, now }: { s: ShipmentState; live: bool
         </p>
       )}
       {practiceLast && practiceLast.length > 0 && <section className="mt-2 text-[12px]" aria-label="Practice tracker latest readings" data-testid="sensor-practice-last">
-        <p className="text-muted">Practice tracker history: first and last known sample reading times, distinct sample reading times and latest sample upload recorded for each device. These recorded bounds do not indicate device health, coverage or cargo condition.</p>
-        <ul>{practiceLast.map((r) => <li key={r.deviceId}>{r.deviceId} · {r.count} distinct sample {r.count === 1 ? 'reading time' : 'reading times'} · first sample reading {Math.abs(r.firstAt) <= 8.64e15 ? abs(r.firstAt) : 'unavailable'} · last sample reading {abs(r.at)} · last sample upload recorded {practiceUploadTime(r.uploadedAt)}</li>)}</ul>
+        <p className="text-muted">Practice tracker history: sample reading and upload times and the longest interval between consecutive distinct sample readings. These observations do not establish an outage, expected reporting frequency, device health or cargo condition.</p>
+        <ul>{practiceLast.map((r) => <li key={r.deviceId}>{r.deviceId} · {r.count} distinct sample {r.count === 1 ? 'reading time' : 'reading times'} · first sample reading {Math.abs(r.firstAt) <= 8.64e15 ? abs(r.firstAt) : 'unavailable'} · last sample reading {abs(r.at)} · last sample upload recorded {practiceUploadTime(r.uploadedAt)} · {r.longestInterval ? `longest recorded interval ${(r.longestInterval.ms / 1000).toLocaleString('en-IN', { maximumFractionDigits: 3 })} seconds, ${practiceUploadTime(r.longestInterval.from)} to ${practiceUploadTime(r.longestInterval.to)}` : 'at least two distinct reading times needed for an interval'}</li>)}</ul>
       </section>}
       {v && <SensorCharts v={v} />}
       {canSet && !edit && (

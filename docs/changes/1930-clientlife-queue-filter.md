@@ -1,3 +1,0 @@
-## Client lifecycle: filter the clients-by-health list by queue (#1930)
-
-The Client lifecycle clients-by-health list now filters to needs attention, overdue governance, change requests waiting, clear, or all clients, with an N of M shown count and an empty-queue message; the filter row wraps on a phone with taller buttons there, and the detail below stays on the chosen client. The rule is defined once in `kernel/clientlife.ts` (`filterClients`), using the overdue review, waiting change and overdue commitment facts each client already states, so filter and rows never disagree. No metrics or README change; no new events; stage, review, change and commitment rules are unchanged, and nothing is recorded from the filter.

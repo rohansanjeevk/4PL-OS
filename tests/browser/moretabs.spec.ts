@@ -1,8 +1,8 @@
 // The "More" menu of an app's tabs opens over the screen, whole, at every width (#2169)
 import { test, expect } from './fixtures';
 
-for (const size of [{ width: 1040, height: 700 }, { width: 800, height: 600 }, { width: 1440, height: 900 }])
-  test(`More is seen and pressed at ${size.width} px`, async ({ app }) => {
+for (const size of [{ width: 1040, height: 700 }, { width: 800, height: 600 }, { width: 1440, height: 900 }, { width: 1512, height: 676 }])
+  test(`More is seen and pressed at ${size.width} by ${size.height} px`, async ({ app }) => {
     const { page } = app;
     await page.setViewportSize(size);
     await app.open();
@@ -22,11 +22,12 @@ for (const size of [{ width: 1040, height: 700 }, { width: 800, height: 600 }, {
     };
     // at once, before anything is scrolled
     const seen = await items.evaluateAll((es) => es.filter((e) => { const r = e.getBoundingClientRect(); return e.contains(document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2)); }).length);
-    if (size.width < 1280) expect(seen).toBeGreaterThanOrEqual(8);
+    expect(seen).toBeGreaterThanOrEqual(8);
+    if (size.width >= 1280) expect(seen).toBe(n); // room for all of it
     // and the last one after scrolling the menu
     await items.last().evaluate((e) => e.scrollIntoView({ block: 'nearest' }));
     expect(await items.last().evaluate(onTop)).toBe(true);
-    if (size.width < 1280) {
+    {
       const b = (await menu.boundingBox())!;
       expect(b.x).toBeGreaterThanOrEqual(0);
       expect(b.x + b.width).toBeLessThanOrEqual(size.width);

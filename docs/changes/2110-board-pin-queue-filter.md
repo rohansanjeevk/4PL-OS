@@ -1,5 +1,0 @@
-## My board: filter the pinned charts by queue (#2110)
-
-The pinned charts on My board (and a shared board) now filter by queue — built by rule from a question, saved workbench queries, written by Claude, or all pins — with an N of M shown count, an empty-queue message, and taller filter buttons on a phone. Filter buttons carry distinct Queue: accessible names (Queue: pinned charts built by rule / from saved queries / written in the sandbox / every pinned chart) that do not substring-match Build from the question, Ask Claude to write it, Pin to my board, Discard, Unpin or the move buttons on the same screen (the #1963 lesson). All pins is the default, so the existing board stays as it was; pin order, moving and unpinning still cover the whole board whatever queue is shown.
-
-The rule is defined once in `kernel/boards.ts` (`filterPins`), using the same source kind each pin card states, so filter and cards never disagree; the three kind queues partition the pins. No `metrics.ts` or README change; no new events; pinning, ordering, sharing and how each chart runs are unchanged.

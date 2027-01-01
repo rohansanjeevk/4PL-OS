@@ -1,3 +1,0 @@
-## Freight budget: filter the month list by queue (#1936)
-
-The Freight budget month list now filters to needs attention, over budget, under or on budget, nothing invoiced yet, no budget, or all months, with an N of M shown count and an empty-queue message; the filter row wraps on a phone with taller buttons there, and the table already scrolls sideways there instead of squeezing. The rule is defined once in `kernel/budget.ts` (`filterBudgetMonths`), using the variance each row already states, so filter and rows never disagree; a budgeted month with nothing invoiced yet is waiting, neither over nor under. No metrics or README change; no new events; budget, actual, accrued and forecast rules are unchanged, and measured and estimated figures stay separate.

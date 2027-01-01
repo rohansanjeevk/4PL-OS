@@ -1,3 +1,0 @@
-## Decarbonisation: filter the levers table by queue (#1958)
-
-The decarbonisation levers table now filters to chosen, saves money, costs money, not priced, or all levers, with an N of M shown count and an empty-queue message; the filter row wraps on a phone with taller buttons there, and the lever assumptions follow the same queue. The rule is defined once in `kernel/decarbon.ts` (`filterLevers`), using the same chosen flag and internal cost a tonne each lever row states, so filter and rows never disagree. No metrics or README change; no new events; target, lever, cost-curve and measured/estimated rules are unchanged.

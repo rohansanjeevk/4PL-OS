@@ -1,3 +1,0 @@
-## Arrival-range calibration replays at planned-journey points (#1735)
-
-Part of #1447. `calibrationErrors` replayed each delivered shipment at 20/40/60/80% of the way from creation to its actual delivery — moments nobody could know then, so the arrival ranges were calibrated on a back-test anchored on the outcome. The replay moments are now the same fractions of the planned journey (creation to planned delivery), as #1727 did for the older OS replay; shipments with no usable planned delivery give no calibration errors. Error definition, buckets, held-out coverage check and adaptive walk are unchanged. On the seeded 2,000-shipment log: same 7,992 errors, held-out coverage 74.5% to 74.3%, adaptive 79.8% to 79.9%.

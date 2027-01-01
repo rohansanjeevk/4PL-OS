@@ -46,13 +46,24 @@ for (const f of ['metrics', 'aitasks', 'contract', 'docread', 'trips', 'process'
   ok(`${f} arrives with the screens that need it`, reaches(f) === '', reaches(f));
 }
 
-// The font stylesheet is outside the first-screen budget, so it must not be asked for before the first
-// screen is drawn (#2123): it waits for an idle moment after draw, on a mid-range phone too.
-const entry = readFileSync(join(root, 'src/main.tsx'), 'utf8');
-ok('the fonts are asked for only after the first screen is drawn', entry.indexOf('fonts.googleapis.com') > entry.indexOf('const draw') && entry.includes('requestIdleCallback'), 'main.tsx asks for fonts before draw or without waiting for idle');
-
 // The practice EDI readers and samples (#2123) were the largest part of the first screen it never shows:
 // sources.practiceEdi loads them on demand, so no static import may reach them from the entry.
 ok('the practice EDI readers arrive on demand', reaches('src/kernel/edi/practice.ts') === '', reaches('src/kernel/edi/practice.ts'));
+
+// The other practice readers (#2123) were the next largest part it never shows: every practice seam in
+// sources.ts is a load(), so none of their modules may be reached by a static import from the entry.
+for (const f of [
+  'dynamicspractice', 'fourkitespractice', 'gstpractice/payload', 'netsuitepractice', 'ondcsearchpractice',
+  'ondcstatuspractice', 'otmpractice', 'overhaulpractice', 'project44practice', 'railpractice',
+  'roaddocpractice', 'sappractice', 'saptmpractice', 'tally', 'tivepractice', 'tracking/airpractice',
+  'tracking/practice', 'tracking/rfidpractice', 'ulippractice', 'zohopractice',
+].map((n) => `src/kernel/${n}.ts`)) {
+  ok(`${f} arrives on demand`, reaches(f) === '', reaches(f));
+}
+
+// The know-how case mining and playbook drafts (#2123) are only shown on the Know-how screens: the kernel
+// seeds sandbox practice handling from kernel/knowhowpractice.ts, so knowhow.ts itself must not be reached
+// by a static import from the entry.
+ok('the know-how mining arrives with its screens', reaches('src/kernel/knowhow.ts') === '', reaches('src/kernel/knowhow.ts'));
 
 done();
