@@ -35,6 +35,10 @@ ok('the Supabase client is not', reaches('@supabase/') === '', reaches('@supabas
 ok('nor is its provider', reaches('providers/supabase.ts') === '', reaches('providers/supabase.ts'));
 ok('nor is the sign-in page', reaches('ui/SignIn.tsx') === '', reaches('ui/SignIn.tsx'));
 
+// The customs tariff book (#2123) is only shown on customs screens: sources.tariff loads it on demand and
+// dutyTable lives in tariff.ts, so no static import may reach it from the entry.
+ok('the customs tariff book arrives with its screens', reaches('src/kernel/tariff.ts') === '', reaches('src/kernel/tariff.ts'));
+
 // The Academy glossary (#2123): only the Academy and lesson screens show it, and the lesson checks that read
 // it live in academycheck.ts, so no static import may reach the glossary from the entry.
 ok('the Academy glossary arrives on demand', reaches('src/kernel/glossary.ts') === '', reaches('src/kernel/glossary.ts'));
@@ -81,6 +85,12 @@ for (const f of ['src/kernel/agents/figures.ts', 'src/kernel/triage.ts', 'src/ke
 // The feed list (#2123) is only shown on the Connect screens: sources.feeds is the off seam in
 // kernel/feedserver.ts, so datafeeds.ts itself must not be reached by a static import from the entry.
 ok('the feed list arrives with its screens', reaches('src/kernel/datafeeds.ts') === '', reaches('src/kernel/datafeeds.ts'));
+
+// The taught-routine lists, validation and projection (#2123) are only shown on the agents screens:
+// the kernel and registry read the light seam in kernel/agents/taughtseam.ts, so taughtlist.ts itself
+// must not be reached by a static import from the entry.
+ok('the taught-routine lists arrive with their screens', reaches('src/kernel/agents/taughtlist.ts') === '', reaches('src/kernel/agents/taughtlist.ts'));
+
 
 // The team workload projection (#2123) is only shown on the Workload screen: the kernel's sandbox seeding
 // credits simulator steps from kernel/workloadseam.ts, so workload.ts itself must not be reached by a
