@@ -2,7 +2,7 @@ import { useMemo, useState } from 'react';
 import { useKernel } from '@/kernel/kernel';
 import { LOC, MODE_LABEL, PARTIES, PARTY } from '@/kernel/ref';
 import type { Mode } from '@/kernel/types';
-import { backtest, filterAllocationLanes, laneWeek, penaltiesIncurred, projectAllocations, sampleAllocations, weeklyVolumes, weekStart, WEEK, type Allocation, type AllocationLaneQueue } from '@/kernel/allocation';
+import { backtest, filterAllocationLanes, filterLaneWeeks, laneWeek, penaltiesIncurred, projectAllocations, sampleAllocations, weeklyVolumes, weekStart, WEEK, type Allocation, type AllocationLaneQueue, type LaneWeekQueue } from '@/kernel/allocation';
 import { Btn, cx, Empty, Intro, PageHead } from './bits';
 import { planSource, projectDemand, siteIndex } from '@/kernel/demand';
 import { wholeInr as inr } from './numberwords';
@@ -35,6 +35,8 @@ export function AllocationsView() {
   const shown = filterAllocationLanes(lanes, allocations, queue);
   const lane = shown.some((l) => l.key === sel) ? sel : shown.find((l) => allocations.some((a) => a.laneKey === l.key))?.key ?? shown[0]?.key ?? lanes[0]?.key ?? '';
   const weeks = useMemo(() => Array.from({ length: 9 }, (_, i) => laneWeek(lane, thisWeek + (i - 4) * WEEK, vols, allocations, thisWeek)), [lane, vols, allocations, thisWeek]);
+  const [weekQueue, setWeekQueue] = useState<LaneWeekQueue>('all');
+  const shownWeeks = filterLaneWeeks(weeks, weekQueue);
   const bt = useMemo(() => backtest(vols.get(lane), thisWeek), [vols, lane, thisWeek]);
   // the consensus demand plan at the lane's origin (#712): shown beside the lane forecast, never added to it
   const demand = useMemo(() => (lane ? siteIndex(projectDemand(k.events), lane.split('|')[1], thisWeek, now) : null), [k.events, lane, thisWeek]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -105,6 +107,26 @@ export function AllocationsView() {
           </p>
         )}
       </div>
+      <div className="flex flex-wrap items-center gap-1 px-5 pt-2">
+        {(
+          [
+            ['attention', 'Needs attention', 'Queue: lane weeks needing a look'],
+            ['space', 'Forecast above space', 'Queue: lane weeks forecast beyond what is held'],
+            ['minimum', 'Minimum at risk', 'Queue: lane weeks whose minimum is at risk or short'],
+            ['past', 'Past weeks', 'Queue: lane weeks already finished'],
+            ['coming', 'Coming weeks', 'Queue: lane weeks from this week on'],
+            ['all', 'All weeks', 'Queue: every week shown for this lane'],
+          ] as const
+        ).map(([v, label, aria]) => (
+          <button key={v} aria-label={aria} aria-pressed={weekQueue === v} onClick={() => setWeekQueue(v)} className={cx('min-h-[36px] rounded-[4px] px-2.5 text-[12px] sm:min-h-[26px]', weekQueue === v ? 'bg-ink text-bg' : 'hover:bg-hover')}>
+            {label}
+          </button>
+        ))}
+        <span className="ml-auto text-[12px] text-muted" data-testid="alloc-week-queue-count">
+          {shownWeeks.length} of {weeks.length} shown
+        </span>
+      </div>
+      {!shownWeeks.length && <p className="px-5 py-2 text-[12.5px] text-muted">No weeks in this queue.</p>}
       <div className="max-lg:overflow-x-auto">
       <table className="w-full text-[12.5px]" aria-label="Weeks on the lane">
         <thead className="text-left text-[11.5px] text-muted">
@@ -118,7 +140,7 @@ export function AllocationsView() {
           </tr>
         </thead>
         <tbody>
-          {weeks.map((w) => {
+          {shownWeeks.map((w) => {
             const ag = agreed.get(`${w.laneKey}|${w.week}`);
             const suggested = w.carriers.filter((c) => c.suggested > 0);
             return (
