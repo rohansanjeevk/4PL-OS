@@ -37,3 +37,13 @@ export const SOURCE_MAP: SourceRow[] = [
   { area: 'Python forecasts and process mining', feeds: 'Analytics → Forecasts', today: 'Sandbox only: the nightly Python jobs run on simulated data and their results arrive as PYJOB_FORECAST and PYJOB_RUN events marked simulated; until a run arrives the screen says so. Nothing in the live workspace', kind: 'simulated', production: 'The same jobs on the live log, through the ingest function, once the owner enables that run (code session)', seam: 'kernel/sources.ts → sources.pyjobs (PYJOB_FORECAST, PYJOB_RUN events; kernel/pyjobs.ts latestPyJobRun)' },
   { area: 'Storage', feeds: 'The event log', today: 'Artifact database (25,000-document cap) or this browser', kind: 'connected', production: 'An event store (Postgres or Kafka-backed) behind the same Backend interface', seam: 'kernel/store.ts → Backend' },
 ];
+
+export type SourceQueue = 'attention' | SourceKind | 'all';
+/** The data-sources list by queue (#2034): needs attention is an input with no live feed yet —
+ *  simulated today or entered by hand — by the same kind each row states; the four kind queues
+ *  partition the list, so filter and rows never disagree. */
+export function filterSources<T extends { kind: SourceKind }>(list: readonly T[], queue: SourceQueue): T[] {
+  if (queue === 'all') return [...list];
+  if (queue === 'attention') return list.filter((r) => r.kind === 'simulated' || r.kind === 'manual');
+  return list.filter((r) => r.kind === queue);
+}
