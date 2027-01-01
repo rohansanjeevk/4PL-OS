@@ -6,6 +6,7 @@ import { DIMENSION, DIMENSIONS, MEASURE, MEASURES, VERDICT_TEXT, buildRows, prev
 import { clearest, explain, filterDrivers, sentence, stageStats, type Driver, type DriverQueue, type Explanation } from '@/kernel/explain';
 import type { ShipmentState } from '@/kernel/types';
 import { Btn, cx, Empty, PageHead } from './bits';
+import { QueueFilter, queueShown, type QueueOption } from './QueueFilter';
 import { day } from './format';
 import { Def, fmtDelta } from './Explore';
 
@@ -211,7 +212,15 @@ function DriverTable({ e, hover, setHover }: { e: Explanation; hover: string | n
   const m = e.measure;
   const [all, setAll] = useState(false);
   const [queue, setQueue] = useState<DriverQueue>('all');
-  const shown = filterDrivers(e.drivers, queue);
+  const queueOptions: readonly QueueOption<DriverQueue>[] = [
+    ['raised', 'Raised it', 'Queue: groups that raised the figure', filterDrivers(e.drivers, 'raised').length],
+    ['lowered', 'Lowered it', 'Queue: groups that lowered the figure', filterDrivers(e.drivers, 'lowered').length],
+    ['none', 'No effect', 'Queue: groups with no effect on the figure', filterDrivers(e.drivers, 'none').length],
+    ['new', 'New', 'Queue: groups new since the period before', filterDrivers(e.drivers, 'new').length],
+    ['gone', 'Gone', 'Queue: groups gone since the period before', filterDrivers(e.drivers, 'gone').length],
+    ['all', 'All groups', 'Queue: every group in the split', filterDrivers(e.drivers, 'all').length],
+  ];
+  const shown = queueShown(e.drivers, filterDrivers(e.drivers, queue), queueOptions.map((o) => o[3]));
   const rows = all ? shown : shown.slice(0, 8);
   const head = 'border-b border-line px-3 py-1.5 text-[11.5px] font-medium text-muted';
   const cell = 'border-b border-line px-3 py-1.5 tnum';
@@ -219,25 +228,7 @@ function DriverTable({ e, hover, setHover }: { e: Explanation; hover: string | n
   const eff = (v: number) => (Math.abs(v) < 1e-12 ? '·' : fmtDelta(m, v));
   return (
     <div className="mt-4 max-w-[1100px]">
-      <div className="mb-2 flex flex-wrap items-center gap-1">
-        {(
-          [
-            ['raised', 'Raised it', 'Queue: groups that raised the figure'],
-            ['lowered', 'Lowered it', 'Queue: groups that lowered the figure'],
-            ['none', 'No effect', 'Queue: groups with no effect on the figure'],
-            ['new', 'New', 'Queue: groups new since the period before'],
-            ['gone', 'Gone', 'Queue: groups gone since the period before'],
-            ['all', 'All groups', 'Queue: every group in the split'],
-          ] as const
-        ).map(([v, label, aria]) => (
-          <button key={v} aria-label={aria} aria-pressed={queue === v} onClick={() => setQueue(v)} className={cx('min-h-[36px] rounded-[4px] px-2.5 text-[12px] sm:min-h-[26px]', queue === v ? 'bg-ink text-bg' : 'hover:bg-hover')}>
-            {label}
-          </button>
-        ))}
-        <span className="ml-auto text-[12px] text-muted">
-          {shown.length} of {e.drivers.length} shown
-        </span>
-      </div>
+      <QueueFilter options={queueOptions} value={queue} onChange={setQueue} total={e.drivers.length} shown={shown.length} groupLabel="Driver groups queue" className="mb-2" />
       {!shown.length && <p className="mb-2 text-[12.5px] text-muted">No groups in this queue.</p>}
       <div className="overflow-x-auto">
       <table className="w-full border-collapse text-[12.5px]">

@@ -8,6 +8,7 @@ import { BASE_D, WEEK_D, filterFindings, headline, scan, type Finding, type Find
 import { POOR, dataQuality, trust } from '@/kernel/dataquality';
 import { PARTY } from '@/kernel/ref';
 import { Btn, cx, Empty, Intro, PageHead } from './bits';
+import { QueueFilter, queueShown, type QueueOption } from './QueueFilter';
 import { Def } from './Explore';
 import { useUi } from './Shell';
 
@@ -29,7 +30,14 @@ export function ChangesView({ f, ships, onExplain }: { f: Filter; ships: Map<str
   const rows = useMemo(() => buildRows({ ...f, from: now - (WEEK_D + BASE_D) * D, to: now }, ships.values(), k.exceptions, k.contractFor, k.orders, k.loads, revenueOf), [f, now, ships, k.exceptions, k.contractFor, k.orders, k.loads, revenueOf]);
   const found = useMemo(() => scan(rows, now, { internal: true }), [rows, now]);
   const h = headline(found);
-  const shown = filterFindings(found, queue);
+  const queueOptions: readonly QueueOption<FindingQueue>[] = [
+    ['declines', 'Declines', 'Queue: declines this week', filterFindings(found, 'declines').length],
+    ['improvements', 'Improvements', 'Queue: improvements this week', filterFindings(found, 'improvements').length],
+    ['other', 'Other changes', 'Queue: other changes this week', filterFindings(found, 'other').length],
+    ['explained', 'Explained', 'Queue: changes explained by a narrower one', filterFindings(found, 'explained').length],
+    ['all', 'All changes', 'Queue: every change this week', filterFindings(found, 'all').length],
+  ];
+  const shown = [...queueShown(found, filterFindings(found, queue), queueOptions.map((o) => o[3]))];
   const sh = headline(shown);
   const dq = useMemo(() => dataQuality(ships.values(), now), [ships, now]);
   const sim = k.workspace === 'sandbox';
@@ -108,24 +116,7 @@ export function ChangesView({ f, ships, onExplain }: { f: Filter; ships: Map<str
         </span>
       </div>
       {found.length > 0 && (
-        <div className="mt-3 flex flex-wrap items-center gap-1">
-          {(
-            [
-              ['declines', 'Declines', 'Queue: declines this week'],
-              ['improvements', 'Improvements', 'Queue: improvements this week'],
-              ['other', 'Other changes', 'Queue: other changes this week'],
-              ['explained', 'Explained', 'Queue: changes explained by a narrower one'],
-              ['all', 'All changes', 'Queue: every change this week'],
-            ] as const
-          ).map(([v, label, aria]) => (
-            <button key={v} aria-label={aria} aria-pressed={queue === v} onClick={() => setQueue(v)} className={cx('min-h-[36px] rounded-[4px] px-2.5 text-[12px] sm:min-h-[26px]', queue === v ? 'bg-ink text-bg' : 'hover:bg-hover')}>
-              {label}
-            </button>
-          ))}
-          <span className="ml-auto text-[12px] text-muted">
-            {shown.length} of {found.length} shown
-          </span>
-        </div>
+        <QueueFilter options={queueOptions} value={queue} onChange={setQueue} total={found.length} shown={shown.length} groupLabel="Changes queue" className="mt-3" />
       )}
       {found.length === 0 ? (
         <div className="mt-3">
