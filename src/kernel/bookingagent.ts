@@ -163,6 +163,21 @@ export interface BookingState extends BookingProposal {
   made?: MadeState;
   cancelled?: { at: number; by: string; reason: string };
 }
+/** The Carrier desk's bookings-to-decide queues (#2058), by the same planned/required dates and per-leg options each card states. */
+export type WaitingBookingQueue = 'attention' | 'late' | 'nocarrier' | 'ready' | 'all';
+export interface WaitingBookingRow {
+  plannedDelivery: number;
+  requiredAt: number;
+  legs: readonly { options: readonly unknown[] }[];
+}
+export function filterWaitingBookings<T extends WaitingBookingRow>(rows: readonly T[], queue: WaitingBookingQueue): T[] {
+  if (queue === 'all') return [...rows];
+  return rows.filter((p) => {
+    const late = p.plannedDelivery > p.requiredAt;
+    const noCarrier = p.legs.some((g) => g.options.length === 0);
+    return queue === 'attention' ? late || noCarrier : queue === 'late' ? late : queue === 'nocarrier' ? noCarrier : !late && !noCarrier;
+  });
+}
 export interface BookingLimitChange {
   at: number;
   by: string;
