@@ -127,11 +127,11 @@ ok('a register with a voucher number beside debit and credit is read as bills', 
 
 // ---- finding nothing is not a clean bill of health when no price was checked ----
 const bare = run('Supplier|Bill No|Bill Date|Amount\nHeronsgate Haulage|B1|03/11/2026|500\nHeronsgate Haulage|B2|05/11/2026|700');
-ok('only repeats could be looked for, and the first line says so', bare.r.cannotSay === 'We could only look for repeats in this file. No price was checked, so this doesn’t say the bills are right.' && headline(bare.r) === bare.r.cannotSay, bare.r.cannotSay);
+ok('only repeats could be looked for, and the first line says so', bare.r.cannotSay === 'We could only look for repeats in these 2 bills. No price was checked, so this doesn’t say the bills are right.' && headline(bare.r) === bare.r.cannotSay, bare.r.cannotSay);
 const taxed = run('Supplier|Bill No|Bill Date|Taxable Value|IGST|Invoice Value\nHeronsgate Haulage|B1|03/11/2026|500|90|590');
-ok('with the tax there, it says the tax was checked', /^We could only look for repeats and check the tax and the sums/.test(taxed.r.cannotSay ?? ''), taxed.r.cannotSay);
+ok('with the tax there, it says the tax was checked', /^We could only look for repeats in this bill, check the tax on it and add up the total on it\./.test(taxed.r.cannotSay ?? ''), taxed.r.cannotSay);
 const priced = run('Supplier|Bill No|Bill Date|LR No|From|To|Particulars|Amount\nHeronsgate Haulage|B1|03/11/2026|LR501|Hubli|Belgaum|Freight|7777');
-ok('a file whose prices were checked says nothing of the kind, nor one with a finding', !priced.r.cannotSay && !twice.r.cannotSay && !old.r.cannotSay && /look for repeats and check the sums in this file/.test(half.r.cannotSay ?? ''), JSON.stringify([priced.r.cannotSay, half.r.cannotSay]));
+ok('a file whose prices were checked says nothing of the kind, nor one with a finding', !priced.r.cannotSay && !twice.r.cannotSay && !old.r.cannotSay && /^We could only look for repeats in these 10 bills and check quantity times rate on all of them\./.test(half.r.cannotSay ?? ''), JSON.stringify([priced.r.cannotSay, half.r.cannotSay]));
 
 // ---- one count of bills, and one line is one line ----
 for (const [name, x] of [['a bill sent twice', twice], ['a reversal', run('Supplier|Bill No|Bill Date|Amount\nHeronsgate Haulage|A7|03/11/2026|900\nHeronsgate Haulage|A7|03/11/2026|-900\nHeronsgate Haulage|A8|04/11/2026|700')], ['plain bills', bare]] as const)
@@ -276,4 +276,30 @@ const short = asBills('Budget 2026\nSupplier|Bill Date|Amount\nHeronsgate Haulag
 ok('a column still missing is asked for by name', !short.said.items.length && /^Missing columns: Invoice number$/.test(short.said.errors[0].msg), JSON.stringify(short.said.errors));
 const doubt = { ...guessProspect({ invoices: t(ledgerText), rates: RATES }, false), lines: readProspectInvoices(t(ledgerText.replace('V/9|0|700|1200', 'V/8|0|500|1000')), { carrier: 'Particulars', invoice: 'Entry', date: 'Date', amount: 'Balance' }, { bills: true }).items };
 ok('and a repeat read from a balance is still no claim', auditProspect(doubt, Date.UTC(2026, 11, 28)).recoverableInr === 0);
+
+// ---- a number in doubt is in doubt as a whole ----
+const V = (rows: [string, string, string?][]) => file(...rows.map(([no, amount, text], i) => B(no, `0${i + 1}/11/2026`, amount, text ?? '')));
+for (const words of ['VOID', 'Cancellation of bill 7', 'Reversal', 'Entry cancelled']) {
+  const x = V([['B/7', '100'], ['B/7', '100', words], ['B/7', '100']]);
+  ok(`an entry that says “${words}” takes one bill off though it is a plus`, !x.found && !x.asked && x.r.billedInr === 1030 && x.r.counts.invoices === 3, say(x));
+}
+const other7 = V([['B/7', '100'], ['V/1', '100', 'VOID'], ['B/7', '100']]);
+ok('under another number too', !other7.found && other7.r.billedInr === 1030, say(other7));
+const typed = run('Supplier|Bill No|Bill Date|Document Type|Amount\nHeronsgate Haulage|B/7|01/11/2026|Invoice|100\nHeronsgate Haulage|B/7|02/11/2026|Cancelled|100\nHeronsgate Haulage|B/7|03/11/2026|Invoice|100\nHeronsgate Haulage|B/8|04/11/2026|Invoice|250');
+ok('or by its document type', !typed.found && typed.r.billedInr === 350, say(typed));
+const four = V([['B/7', '100'], ['B/7', '100', 'Revised bill'], ['B/7', '100'], ['B/7', '100']]);
+ok('one row in doubt, and none of the four is claimed', !four.found && four.r.recoverableInr === 0 && four.r.queries.some((q) => q.kind === 'sent-twice'), say(four));
+const twoWays = V([['B/007', '100'], ['B-7', '100', 'Revised bill'], ['B/007', '100']]);
+ok('the number written another way is the same number', !twoWays.found, say(twoWays));
+ok('two real repeats beside two cancellations are claimed', V([['B/7', '100'], ['B/7', '-100'], ['B/7', '100'], ['B/7', '100'], ['C/9', '330'], ['C/9', '330', 'VOID'], ['C/9', '330'], ['C/9', '330']]).r.recoverableInr === 430);
+
+// ---- only what was tested is named, with the number of bills ----
+const some = run('Supplier|Bill No|Bill Date|Taxable Value|IGST|Invoice Value\nHeronsgate Haulage|T1|01/11/2026|500|90|590\nHeronsgate Haulage|T2|02/11/2026|700||700\nHeronsgate Haulage|T3|03/11/2026|800|144|944');
+ok('tax on two of three bills is said of two', some.r.tested.tax === 2 && some.r.tested.totals === 3 && /these 3 bills, check the tax on 2 and add up the total on all of them\./.test(some.r.cannotSay ?? ''), some.r.cannotSay);
+const noTotals = run('Supplier|Bill No|Bill Date|Amount|Invoice Value\nHeronsgate Haulage|T1|01/11/2026|500|590\nHeronsgate Haulage|T2|02/11/2026|700|826');
+ok('totals that hold a tax the file never shows were not tested', noTotals.r.tested.totals === 0 && noTotals.r.tested.tax === 0 && !/tax|total/.test(noTotals.r.cannotSay ?? 'tax'), noTotals.r.cannotSay);
+
+// ---- a list that leaves some charges out is no list of wrong totals ----
+const partial = run(`Supplier|Bill No|Bill Date|Freight|Fuel|Total\n${Array.from({ length: 40 }, (_, i) => `Heronsgate Haulage|P${i}|03/11/2026|1000|100|${1100 + (i % 6 ? 0 : 60 + i)}`).join('\n')}`);
+ok('totals above the lines on seven of forty bills are asked about', !partial.found && partial.r.recoverableInr === 0 && partial.r.queries.some((q) => q.kind === 'odd' && /charges that the file doesn’t show/.test(q.why)), say(partial));
 done();

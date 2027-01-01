@@ -44,6 +44,9 @@ export const CELL_KEY = CELL;
 /** Marks on a row for the audit: a credit note that was entered as a plus, and the tax rate a row names where it charges another. */
 const PLUS = own('Credit as a plus'), SAID = own('Tax rate named'), DOUBT = own('What argues against it');
 export const ROW_KEYS = { plus: PLUS, said: SAID, doubt: DOUBT };
+/** An entry that takes another back by its words: "void", "cancellation of 12". Not one that only speaks of it, or that replaces what was cancelled. */
+const TAKES_BACK = /\b(?:void(?:ed)?|cancel(?:led|ed|lation|ation|s)?|reversal|reversed|reverses|storno|contra entry)\b/i;
+const ONLY_SPEAKS = /\b(?:again|re-?sent|re-?issued?|re-?entered|re-?entry|replac\w*|instead|pending|request\w*|not|awaiting|after|new|fresh|corrected|revised)\b/i;
 export const GAP_KEYS = { gap: GAP, column: GAP_COLUMN };
 
 const words = (h: string) => ` ${h.toLowerCase().replace(/[^a-z0-9%₹]+/g, ' ').trim()} `;
@@ -287,6 +290,13 @@ export function accountsList(t: Table, fields: Field[], currencyColumn?: string)
   if (main) {
     const cols = headers.filter((h) => !!h && isNumeric(records, h) && (h === main || TAX_WORD.test(words(h)) || TOTAL_WORD.test(words(h)) || CHARGE_WORD.test(words(h))) && !isPercent(records, h));
     records = records.map((x) => (isCredit(x) && n(x.r[main]) > 0 ? { ...x, r: { ...x.r, ...Object.fromEntries(cols.filter((h) => n(x.r[h])).map((h) => [h, money(-Math.abs(n(x.r[h])))])), [PLUS]: 'yes' } } : x));
+  }
+  // an entry that says it takes another back does, though it was typed as a plus
+  if (main) {
+    const words1 = headers.filter((h) => !!h && !isNumeric(records, h));
+    const cols = headers.filter((h) => !!h && isNumeric(records, h) && (h === main || TAX_WORD.test(words(h)) || TOTAL_WORD.test(words(h)) || CHARGE_WORD.test(words(h))) && !isPercent(records, h));
+    const back = (x: TableRow) => words1.some((h) => TAKES_BACK.test(x.r[h] ?? '') && !ONLY_SPEAKS.test(x.r[h] ?? ''));
+    records = records.map((x) => (n(x.r[main]) > 0 && back(x) ? { ...x, r: { ...x.r, ...Object.fromEntries(cols.filter((h) => n(x.r[h])).map((h) => [h, money(-Math.abs(n(x.r[h])))])) } } : x));
   }
   if (main) {
     const taxed = headers.filter((h) => !!h && h !== main && TAX_WORD.test(words(h)) && isNumeric(records, h) && !isPercent(records, h));
