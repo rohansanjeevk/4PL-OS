@@ -8,12 +8,13 @@ export interface RoadDocumentRow { document: DocumentName; validThrough?: string
 export interface RoadDocumentLeg { seq: number; rows: RoadDocumentRow[]; refused: string[] }
 const vehicleDocs: DocumentName[] = ['registration', 'fitness', 'insurance', 'permit', 'tax'];
 
-export function roadPracticeView(ws: Workspace, load: LoadState, vehicleText: string, licenceText: string, drivers: Record<number, string>): { legs: RoadDocumentLeg[]; errors: string[] } {
+export async function roadPracticeView(ws: Workspace, load: LoadState, vehicleText: string, licenceText: string, drivers: Record<number, string>): Promise<{ legs: RoadDocumentLeg[]; errors: string[] }> {
   if (ws !== 'sandbox' || !load.simulated || load.status !== 'Booked') return { legs: [], errors: ['This check is available only for booked simulated loads in the sandbox.'] };
-  const vehicles = sources.practiceRoadDocuments.vehicles(ws, vehicleText);
-  const licences = sources.practiceRoadDocuments.licences(ws, licenceText);
+  const m = await sources.practiceRoadDocuments.load(); // on demand (#2123)
+  const vehicles = m.readPracticeVehicles(ws, vehicleText);
+  const licences = m.readPracticeLicences(ws, licenceText);
   const assignments = Object.entries(drivers).filter(([, licence]) => licence.trim()).map(([seq, licence]) => ({ simulated: true as const, loadId: load.id, legSeq: Number(seq), licence: licence.trim() }));
-  const checked = sources.practiceRoadDocuments.check(ws, [load], vehicles.records, licences.records, assignments);
+  const checked = m.checkPracticeRoadDocuments(ws, [load], vehicles.records, licences.records, assignments);
   const errors = [vehicles.error, licences.error, ...vehicles.refused.map(r => `Vehicle record ${r.index}: ${r.reason}`), ...licences.refused.map(r => `Licence record ${r.index}: ${r.reason}`)].filter((s): s is string => !!s);
   const legs = load.legs.filter(l => l.mode === 'road').map(leg => {
     const refused = checked.refused.filter(r => r.loadId === load.id && r.legSeq === leg.seq).map(r => r.reason);

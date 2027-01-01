@@ -44,7 +44,7 @@ export function PracticeReaders() {
                     <Btn
                       kind="line"
                       disabled={!k.canSimulate}
-                      onClick={() => setRuns((prev) => ({ ...prev, [reader.id]: runPracticeReader(reader.id, 'sandbox') }))}
+                      onClick={() => void runPracticeReader(reader.id, 'sandbox').then((run) => setRuns((prev) => ({ ...prev, [reader.id]: run })))}
                     >
                       Load {reader.name} sample
                     </Btn>

@@ -1,11 +1,12 @@
 import { ok, done } from './_ok';
 import { sources } from '../../src/kernel/sources';
+const practiceRail = await sources.practiceRail.load(); // on demand, so the first screen does not carry it (#2123)
 import { projectPracticeRail } from '../../src/kernel/railpractice';
 import type { ShipmentState } from '../../src/kernel/types';
-const now = Date.UTC(2026, 11, 16, 7), sample = sources.practiceRail.samples('sandbox')[0];
+const now = Date.UTC(2026, 11, 16, 7), sample = practiceRail.railPracticeSamples('sandbox')[0];
 const ship = { id: 'S1', plan: { sim: { seed: 1, profile: 'practice' } }, events: [{ type: 'SHIPMENT_CREATED' }], legs: [] } as unknown as ShipmentState;
 const ships = new Map([[ship.id, ship]]), link = { rake: 'SIM-RAKE-01', shipmentId: 'S1', stations: ['SIM-STATION-01', 'SIM-STATION-02'] };
-const read = (rs = [sample], ls = [link], ss = ships) => sources.practiceRail.read('sandbox', rs, ls, ss, now);
+const read = (rs = [sample], ls = [link], ss = ships) => practiceRail.readRailPractice('sandbox', rs, ls, ss, now);
 const r = read(), e = r.events[0];
 ok('arrival yields a simulated movement for the linked shipment', e?.type === 'PRACTICE_RAIL_MOVEMENT' && e.shipmentId === 'S1' && e.station === 'SIM-STATION-01' && e.movement === 'arrival' && e.at === Date.UTC(2026, 11, 16, 6) && e.source === 'sim' && !e.ws && r.simulated);
 ok('same reading gets the same ID', !!e && read().events[0]?.id === e.id);
@@ -18,5 +19,5 @@ ok('invalid and future times refused', !read([{ ...sample, at: '2026-02-30T06:00
 ok('live history and non-simulated shipment refused', !read([sample], [link], new Map([['S1', { ...ship, plan: { ...ship.plan, sim: undefined } }]])).events.length && !read([sample], [link], new Map([['S1', { ...ship, events: [{ type: 'SHIPMENT_CREATED', ws: 'live' } as ShipmentState['events'][number]] }]])).events.length);
 ok('duplicate movements deduplicate', read([sample, sample]).events.length === 1 && read([sample, sample]).known === 1);
 ok('unknown movement type refused', !read([{ ...sample, movement: 'moving' as 'arrival' }]).events.length);
-let denied = 0; try { sources.practiceRail.samples('live'); } catch { denied++; } try { sources.practiceRail.read('live', [sample], [link], ships, now); } catch { denied++; } ok('live workspace refused', denied === 2);
+let denied = 0; try { practiceRail.railPracticeSamples('live'); } catch { denied++; } try { practiceRail.readRailPractice('live', [sample], [link], ships, now); } catch { denied++; } ok('live workspace refused', denied === 2);
 done();

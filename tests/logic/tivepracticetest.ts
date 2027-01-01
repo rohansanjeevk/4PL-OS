@@ -1,11 +1,12 @@
 import { ok, done } from './_ok';
 import { sources } from '../../src/kernel/sources';
+const practiceTive = await sources.practiceTive.load(); // on demand, so the first screen does not carry it (#2123)
 import { readingsOf } from '../../src/kernel/sensors';
 import type { ShipmentState } from '../../src/kernel/types';
-const now = Date.UTC(2026, 11, 16, 15), sample = sources.practiceTive.sample('sandbox');
+const now = Date.UTC(2026, 11, 16, 15), sample = practiceTive.tivePracticeSample('sandbox');
 const payload = JSON.parse(sample.text), ship = { id: 'S1', plan: { sim: { seed: 1, profile: 'practice' } }, events: [] } as unknown as ShipmentState;
 const ships = new Map([[ship.id, ship]]), links = [{ deviceId: 'SIM-TIVE-001', shipmentId: 'S1', providerShipmentId: 'SIM-PROVIDER-SHIPMENT' }];
-const read = (p = payload, ls = links, ss = ships) => sources.practiceTive.read('sandbox', JSON.stringify(p), ls, ss, now);
+const read = (p = payload, ls = links, ss = ships) => practiceTive.readTivePractice('sandbox', JSON.stringify(p), ls, ss, now);
 const clone = () => JSON.parse(JSON.stringify(payload));
 const good = read(), e = good.events[0];
 ok('all five kinds reach one simulated sensor event', !!(e?.type === 'SENSOR_READINGS' && e.source === 'sim' && !e.ws && e.readings.tempC?.includes(5.2) && e.readings.humidityPct?.includes(48) && e.readings.shockG?.includes(2.5) && e.readings.lux?.includes(12) && e.readings.lat?.includes(19.07) && e.readings.lon?.includes(72.88))); 
@@ -22,5 +23,5 @@ b = clone(); b.ShipmentId = 'other'; ok('mismatched provider shipment refused', 
 ok('unknown or ambiguous device refused', !read(payload, []).events.length && !read(payload, [links[0], links[0]]).events.length);
 ok('live shipment refused', !read(payload, links, new Map([['S1', { ...ship, plan: { ...ship.plan, sim: undefined } }]])).events.length);
 b = clone(); b.Temperature.Celsius = null; const nullEvent = read(b).events[0]; ok('null does not become zero', nullEvent?.type === 'SENSOR_READINGS' && !nullEvent.readings.tempC);
-let denied = 0; try { sources.practiceTive.sample('live'); } catch { denied++; } try { sources.practiceTive.read('live', sample.text, links, ships, now); } catch { denied++; } ok('live workspace refused', denied === 2);
+let denied = 0; try { practiceTive.tivePracticeSample('live'); } catch { denied++; } try { practiceTive.readTivePractice('live', sample.text, links, ships, now); } catch { denied++; } ok('live workspace refused', denied === 2);
 done();

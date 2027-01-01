@@ -1,9 +1,10 @@
 import { ok, done } from './_ok';
 import { sources } from '../../src/kernel/sources';
+const practiceSapTm = await sources.practiceSapTm.load(); // on demand, so the first screen does not carry it (#2123)
 import type { LoadState } from '../../src/kernel/orders';
-const sample = sources.practiceSapTm.sample('sandbox'), body = JSON.parse(sample.text);
+const sample = practiceSapTm.sapTmPracticeSample('sandbox'), body = JSON.parse(sample.text);
 const load = { id: 'load1', ref: 'SAMPLE-LOAD', simulated: true } as LoadState;
-const read = (p = body, loads = [load]) => sources.practiceSapTm.read('sandbox', JSON.stringify(p), loads);
+const read = (p = body, loads = [load]) => practiceSapTm.readSapTmPractice('sandbox', JSON.stringify(p), loads);
 const clone = () => JSON.parse(JSON.stringify(body));
 const good = read();
 ok('complete synthetic freight order matches simulated load', good.candidates.length === 1 && good.candidates[0].loadId === 'load1' && good.candidates[0].simulated && good.candidates[0].transportationMode === '01');
@@ -15,6 +16,6 @@ ok('ambiguous load reference refused', !!read(body, [load, { ...load, id: 'load2
 b = clone(); b.value.push({ ...b.value[0] }); ok('duplicate record refused', read(b).refused.length === 1);
 b = clone(); b['@odata.nextLink'] = 'next'; ok('incomplete paging refused', !!read(b).error);
 b = clone(); delete b.value[0].Carrier; ok('absent carrier is not invented', !('carrier' in read(b).candidates[0]));
-ok('malformed JSON refused', !!sources.practiceSapTm.read('sandbox', '{', []).error);
-let denied = 0; try { sources.practiceSapTm.sample('live'); } catch { denied++; } try { sources.practiceSapTm.read('live', sample.text, [load]); } catch { denied++; } ok('live workspace refused', denied === 2);
+ok('malformed JSON refused', !!practiceSapTm.readSapTmPractice('sandbox', '{', []).error);
+let denied = 0; try { practiceSapTm.sapTmPracticeSample('live'); } catch { denied++; } try { practiceSapTm.readSapTmPractice('live', sample.text, [load]); } catch { denied++; } ok('live workspace refused', denied === 2);
 done();

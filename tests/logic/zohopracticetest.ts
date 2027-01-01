@@ -1,8 +1,9 @@
 import { ok, done } from './_ok';
 import { sources } from '../../src/kernel/sources';
+const practiceZoho = await sources.practiceZoho.load(); // on demand, so the first screen does not carry it (#2123)
 import type { ZohoPracticeMapping } from '../../src/kernel/zohopractice';
-const s = sources.practiceZoho.sample('sandbox');
-const read = (text = s.text, mapping: ZohoPracticeMapping = s.mapping) => sources.practiceZoho.orders('sandbox', text, mapping);
+const s = practiceZoho.zohoPracticeSample('sandbox');
+const read = (text = s.text, mapping: ZohoPracticeMapping = s.mapping) => practiceZoho.readZohoOrders('sandbox', text, mapping);
 const r = read();
 ok('sample maps a simulated order, customer and item without a write', !sources.practiceZoho.live && r.simulated && r.records.length === 1 && !r.refused.length && r.records[0].order.clientId === 'KES' && r.records[0].order.lines[0].sku === 'SIM-SKU-1' && r.records[0].order.lines[0].qty === 2);
 ok('physical and planning fields come from explicit mappings', r.records[0].mappingSupplied && r.records[0].order.weightKg === 10 && r.records[0].order.volumeCbm === 0.2 && r.records[0].order.readyAt === s.mapping.orders['SIM-ZOHO-1'].readyAt);
@@ -15,9 +16,9 @@ ok('missing item, wrong unit, non-goods and missing line list are refused', deni
 ok('closed or missing status cannot become an open order candidate', ['void', 'closed', 'draft', ''].every(status => denied(read(change(x => x.salesorder.status = status)))));
 ok('duplicate lines and orders are refused', denied(read(change(x => x.salesorder.line_items.push(structuredClone(x.salesorder.line_items[0]))))) && (() => { const x = read(change(j => j.salesorder = [j.salesorder, structuredClone(j.salesorder)])); return !x.records.length && x.refused.length === 2; })());
 ok('non-success, incomplete pages, invalid JSON and oversized files are refused', !!read(change(x => x.code = 2)).error && !!read(change(x => x.page_context = { has_more_page: true })).error && !!read('{').error && !!read('x'.repeat(2_000_001)).error);
-ok('live access is inert for reader and sample', !!sources.practiceZoho.orders('live', s.text, s.mapping).error && (() => { try { sources.practiceZoho.sample('live'); return false; } catch { return true; } })());
-const po = sources.practiceZoho.purchases('sandbox', s.purchase, s.purchaseMapping);
+ok('live access is inert for reader and sample', !!practiceZoho.readZohoOrders('live', s.text, s.mapping).error && (() => { try { practiceZoho.zohoPracticeSample('live'); return false; } catch { return true; } })());
+const po = practiceZoho.readZohoPurchaseOrders('sandbox', s.purchase, s.purchaseMapping);
 ok('purchase order maps vendor, place and item as a review candidate only', po.simulated && po.records.length === 1 && po.records[0].vendor.includes('simulated') && po.records[0].place === 'BHW' && po.records[0].items[0].qty === 3 && !('events' in po));
-ok('unmapped vendor, item or place and closed purchase orders are refused', [{ ...s.purchaseMapping, vendors: {} }, { ...s.purchaseMapping, items: {} }, { ...s.purchaseMapping, places: {} }].every(m => { const r = sources.practiceZoho.purchases('sandbox', s.purchase, m); return !r.records.length && !!r.refused[0]?.reason; }) && (() => { const x = JSON.parse(s.purchase); x.purchaseorder.status = 'closed'; const r = sources.practiceZoho.purchases('sandbox', JSON.stringify(x), s.purchaseMapping); return !r.records.length && !!r.refused[0]?.reason; })());
-ok('live access is inert for purchase orders', !!sources.practiceZoho.purchases('live', s.purchase, s.purchaseMapping).error);
+ok('unmapped vendor, item or place and closed purchase orders are refused', [{ ...s.purchaseMapping, vendors: {} }, { ...s.purchaseMapping, items: {} }, { ...s.purchaseMapping, places: {} }].every(m => { const r = practiceZoho.readZohoPurchaseOrders('sandbox', s.purchase, m); return !r.records.length && !!r.refused[0]?.reason; }) && (() => { const x = JSON.parse(s.purchase); x.purchaseorder.status = 'closed'; const r = practiceZoho.readZohoPurchaseOrders('sandbox', JSON.stringify(x), s.purchaseMapping); return !r.records.length && !!r.refused[0]?.reason; })());
+ok('live access is inert for purchase orders', !!practiceZoho.readZohoPurchaseOrders('live', s.purchase, s.purchaseMapping).error);
 done();
