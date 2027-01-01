@@ -7,6 +7,7 @@ import { exemptionErrors, filterExemptions, filterSchedules, LEVEL_LABEL, lookup
 import { scheduleDate } from '@/kernel/sheetreads';
 import { dutyOn } from '@/kernel/landed';
 import { Btn, cx, Intro } from './bits';
+import { QueueFilter, queueShown, type QueueOption } from './QueueFilter';
 import { Loading, SheetImport } from './screens';
 
 const field = 'h-7 rounded-[4px] border border-line bg-raise px-2 text-[12.5px]';
@@ -164,7 +165,16 @@ function Exemptions() {
   };
   const list = [...book.exemptions.values()].sort((a, b) => a.notification.localeCompare(b.notification));
   const [queue, setQueue] = useState<ExemptionQueue>('all');
-  const shown = filterExemptions(list, queue, k.now);
+  const queueOptions: readonly QueueOption<ExemptionQueue>[] = (
+    [
+      ['now', 'Holding now', 'Queue: exemption notifications holding now'],
+      ['not-yet', 'Not yet holding', 'Queue: exemption notifications not yet holding'],
+      ['ended', 'Ended', 'Queue: ended exemption notifications'],
+      ['undated', 'No dates given', 'Queue: exemption notifications with no dates given'],
+      ['all', 'All notifications', 'Queue: every exemption notification'],
+    ] as const
+  ).map(([v, label, aria]) => [v, label, aria, filterExemptions(list, v, k.now).length]);
+  const shown = queueShown(list, filterExemptions(list, queue, k.now), queueOptions.map((o) => o[3]));
   return (
     <section className="border-b border-line px-4 py-3 text-[12.5px]" aria-label="Exemptions">
       <h2 className="text-[13px] font-semibold">Exemption notifications</h2>
@@ -215,24 +225,7 @@ function Exemptions() {
         </p>
       )}
       {list.length > 0 && (
-        <div className="mt-2 flex flex-wrap items-center gap-1">
-          {(
-            [
-              ['now', 'Holding now'],
-              ['not-yet', 'Not yet holding'],
-              ['ended', 'Ended'],
-              ['undated', 'No dates given'],
-              ['all', 'All notifications'],
-            ] as const
-          ).map(([v, label]) => (
-            <button key={v} aria-pressed={queue === v} onClick={() => setQueue(v)} className={cx('h-[26px] rounded-[4px] px-2.5 text-[12px]', queue === v ? 'bg-ink text-bg' : 'hover:bg-hover')}>
-              {label}
-            </button>
-          ))}
-          <span className="ml-auto text-[12px] text-muted" data-testid="exemption-queue-count">
-            {shown.length} of {list.length} shown
-          </span>
-        </div>
+        <QueueFilter options={queueOptions} value={queue} onChange={setQueue} total={list.length} shown={shown.length} groupLabel="Filter exemption notifications by queue" countTestId="exemption-queue-count" />
       )}
       {list.length > 0 && !shown.length && <p className="mt-2 text-[12.5px] text-muted">No exemption notifications in this queue.</p>}
       {shown.length > 0 && (
