@@ -51,6 +51,15 @@ export function projectRetention(events: Iterable<{ type: string; recordedAt: nu
   }
   return r;
 }
+/** Which personal-data kinds the retention list shows (#2000, part of #564). */
+export type RetentionQueue = 'changed' | 'default' | 'year' | 'under-year' | 'all';
+/** The kinds in one queue, from the same days and default facts each row states:
+ *  changed and at-the-default partition the list, as do a year or more and under a year.
+ *  A kind kept exactly 365 days is in the year queue, never under a year. The order given is kept. */
+export function filterRetentionKinds<T extends { kind: Kind; days: number }>(rows: readonly T[], queue: RetentionQueue): T[] {
+  if (queue === 'all') return [...rows];
+  return rows.filter((x) => (queue === 'changed' ? x.days !== DEFAULT_DAYS[x.kind] : queue === 'default' ? x.days === DEFAULT_DAYS[x.kind] : queue === 'year' ? x.days >= 365 : x.days < 365));
+}
 const due = (e: KernelEvent, kind: Kind, r: Retention, now: number) => now - e.recordedAt > r.days[kind] * D;
 
 /** The fields of one event to purge now: present, not yet purged, and older than their period. */
