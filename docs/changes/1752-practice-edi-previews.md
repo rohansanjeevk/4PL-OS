@@ -1,3 +1,0 @@
-## Practice EDI panel previews the 945, 856 and 940 samples (#1752)
-
-The Practice EDI panel in Intake now previews the synthetic X12 945 warehouse shipping advice, 856 ship notice and 940 warehouse shipping order samples beside the 990 tender preview. Each preview runs the built-in sample through the existing sandbox reader and shows the candidate summary (ids, ship-to, items and total) for review only: nothing is recorded, and no stock movement, receipt or shipping order is recorded. Refusals are shown in the panel. The panel stays hidden in the live workspace, where the reader still refuses.

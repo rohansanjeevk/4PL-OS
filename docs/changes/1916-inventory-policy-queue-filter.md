@@ -1,3 +1,0 @@
-## Inventory policy: filter the target list by queue (#1916)
-
-The Inventory policy target-stock list now filters to targets needing attention (a shortfall or an excess), shortfall, excess, in range, or all targets, with an N of M shown count and an empty-queue message; the filter row wraps on a phone with taller buttons there, and the table scrolls sideways there. The rule is defined once in `kernel/stockpolicy.ts` (`filterTargets`), using the same flag each row already states, so filter and rows never disagree. No metrics or README change; no new events; target, service-level and adoption rules are unchanged, and nothing is recorded from the filter.

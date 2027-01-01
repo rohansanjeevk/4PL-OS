@@ -1,3 +1,0 @@
-## Team notes: filter the notes list by queue (#2008)
-
-The Team notes list on a shipment, exception or claim now filters to needs attention (mentions me, not seen yet), mentions someone, edited, or all notes, with an N of M shown count and an empty-queue message; the filter row wraps on a phone with taller buttons there, and the filter buttons carry distinct Queue: accessible names that do not substring-match Add a note, Edit or Mark as seen. The rule is defined once in `kernel/notes.ts` (`filterNotes`), using the same mentions, opened-by and edited facts each note states, so filter and rows never disagree. No metrics or README change; no new events; adding, editing, mentions and marking seen are unchanged, and notes stay internal, never shown to clients.

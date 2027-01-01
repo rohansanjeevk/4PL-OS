@@ -1,3 +1,0 @@
-## Lanes: filter the lane list by queue (#1964)
-
-The Master data lanes list now filters to added by the team, sample, for a client, any client, or all lanes, with an N of M shown count and an empty-queue message; the filter row wraps on a phone with taller buttons there and the table scrolls sideways instead of squeezing. The rule is defined once in `kernel/lanes.ts` (`filterLanes`), using the same source and client-scope facts each row states, so filter and rows never disagree; a lane naming clients is never in the any-client queue. No metrics or README change; no new events; lane adding, removing, routing and weather warnings are unchanged.
