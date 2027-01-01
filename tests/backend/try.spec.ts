@@ -67,6 +67,24 @@ test('the link opens the whole app on practice data and asks the server for noth
   await expect(page.locator('main')).toContainText(/1\d\d shipments/, { timeout: 60_000 }); // still there
 });
 
+test('the welcome’s four doors work here too', async ({ page }) => {
+  test.setTimeout(300_000);
+  const seen = await watch(page);
+  const note = page.getByTestId('door-note');
+  await page.goto('/?try');
+  await page.getByRole('button', { name: /Check freight invoices/ }).first().click();
+  await expect(note).toBeVisible({ timeout: 60_000 });
+  await expect(page.getByTestId('prospect-headline')).toBeInViewport();
+  await note.getByRole('button', { name: /^Next: see a late shipment/ }).click();
+  await expect(page.getByText(/equally likely arrivals, an estimate/)).toBeVisible({ timeout: 90_000 });
+  await note.getByRole('button', { name: /^Next: watch agents/ }).click();
+  await expect(page.getByText('Awaiting your decision').first()).toBeVisible({ timeout: 90_000 });
+  await note.getByRole('button', { name: /^Next: look around/ }).click();
+  await expect(page.locator('main[data-route="tower"]')).toContainText('Arrivals, next two weeks', { timeout: 60_000 });
+  expect(seen.server).toEqual([]);
+  expect(seen.errors).toEqual([]);
+});
+
 test('the sign-in card leads there, and the bar leads back', async ({ page }) => {
   await watch(page);
   await page.goto('/');

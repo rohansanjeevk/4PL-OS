@@ -4,6 +4,7 @@
 // A new top-level screen goes here, not as a static import in Shell.tsx.
 import { reportError } from '@/kernel/errorreport';
 import { Component, lazy, Suspense, type ComponentType, type ErrorInfo, type ReactNode } from 'react';
+import { WelcomeSoon } from './WelcomeHead';
 import { Btn, Waiting } from './bits';
 import { Skeleton, type Shape } from './Skeleton';
 
@@ -47,7 +48,14 @@ export const Briefing = on(() => import('./Briefing'), 'Briefing');
 export const StockPanel = on(() => import('./Stock'), 'StockPanel');
 export const SlaBudgetPanel = on(() => import('./SlaBudget'), 'SlaBudgetPanel');
 // The welcome (#1073): what an empty sandbox opens on, and the command palette's "Show the welcome"
-export const Welcome = on(() => import('./Welcome'), 'Welcome');
+const WelcomeDoors = on(() => import('./Welcome'), 'Welcome');
+/** Its headline is there at once; the doors follow (#1624). */
+export const Welcome = (p: { onTour?: () => void; onClose: () => void }) => (
+  <Suspense fallback={<WelcomeSoon />}>
+    <WelcomeDoors {...p} />
+  </Suspense>
+);
+export const Doors = on(() => import('./Doors'), 'Doors'); // carries out what the welcome offers (#1624)
 export const Detail = on(() => import('./Detail'), 'Detail');
 export const Demo = on(() => import('./Demo'), 'Demo');
 // The Academy (#542): its screen, and the lesson bar shown across screens while a lesson is open

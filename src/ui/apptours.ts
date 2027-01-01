@@ -212,7 +212,7 @@ export const APP_TOURS: AppTour[] = [
     lesson: 'money-audit',
     screens: ['Audit', 'FinanceDesk', 'ProspectAudit', 'Recoveries', 'EuCarbon', 'BillsAtArrival', 'CustomsReady'],
     title: 'Audit',
-    blurb: 'Carrier invoices checked against the contract, rate cards, charges for waiting, money recovered from carriers, client billing at home and abroad, and the free audit for a prospect.',
+    blurb: 'Carrier invoices checked against the contract, rate cards, charges for waiting, money recovered from carriers, client billing at home and abroad, and a check of any invoices against agreed rates.',
     steps: [
       { title: 'Carrier invoices', body: 'The [[freight audit]]: each invoice line checked against the [[rate card]] and what actually happened. Differences go to a person; approving needs an admin. “Where the money goes” shows what was questioned and what came of it. “[[Before paying]]” puts every bill in one of three places as it arrives. The [[Finance desk]] tab proposes the next step for each invoice and follows a dispute to its credit note.', route: 'audit', click: ['Invoices'], target: 'Invoices' },
       { title: 'Rate cards', body: 'The agreed prices per carrier and lane, with every version kept. Paste a contract and the OS proposes the card.', route: 'audit', click: ['Rate cards'], target: 'Rate cards' },
@@ -221,7 +221,7 @@ export const APP_TOURS: AppTour[] = [
       { title: 'EU carbon surcharges', body: 'What ocean carriers bill for the [[EU ETS]] and [[FuelEU Maritime]]. A line above the contract can become a recovery case; one only above the estimate is a question to the carrier; one on a leg that never touches the EU is flagged.', route: 'audit', click: ['EU carbon'], target: 'EU carbon', lesson: 'money-eu-carbon' },
       { title: 'Client billing', body: 'Client invoices drafted from delivered shipments for a person to approve. Margin stays internal. Clients billed from outside India get [[VAT]] or [[sales tax]] in place of GST, set under “Tax by country”.', route: 'audit', click: ['Client billing'], target: 'Client billing', lesson: 'money-tax-markets' },
       { title: 'Payables and duty financing', body: 'What is owed to carriers, payment runs a person approves, and cash by week. In the sandbox, early payment and duty financing show a simulated lender’s practice terms; a person requests them and nothing is sent or paid.', route: 'audit', click: ['Payables & cash'], target: 'Payables & cash' },
-      { title: 'Prospect audit', body: 'Load a prospective client’s carrier invoices and see what could be recovered. It runs in the page and stores nothing.', route: 'audit', click: ['Prospect audit'], target: 'Prospect audit' },
+      { title: 'Check your invoices', body: 'Load carrier invoices and the agreed rates, your own or a prospect’s, and see what was overcharged. It runs in the page and stores nothing.', route: 'audit', click: ['Check your invoices'], target: 'Check your invoices' },
     ],
   },
   {
@@ -320,6 +320,7 @@ export const NOT_APPS: Record<string, string> = {
   LiveSetup: 'the empty-live-workspace setup panel on the Tower',
   Briefing: 'a panel at the top of the Tower',
   StockPanel: 'a panel on the Tower',
+  Doors: 'carries out what the welcome and the command bar offer (#1624), over whichever app it opens',
   SlaBudgetPanel: 'a panel on the Tower',
   TimeControl: 'the top-bar control that opens an earlier day (#1379), over whichever app is showing',
   PastBar: 'the bar across the top while looking at an earlier day (#1379)',
@@ -328,7 +329,7 @@ export const NOT_APPS: Record<string, string> = {
 };
 
 /** Tours for this kind of team (#494): no tour of a screen it does not have, and no step on a tab it does not have. */
-const SHIPPER_TAB_LABELS = /^(Quotes|Client billing|Prospect audit|Shared loads|Cost to serve|Value delivered|Client report pack|Plan in money)/;
+const SHIPPER_TAB_LABELS = /^(Quotes|Client billing|Shared loads|Cost to serve|Value delivered|Client report pack|Plan in money)/;
 export function toursFor<T extends { app?: string; steps: { route: string; click?: string[] }[] }>(kind: TeamKind, list: T[]): T[] {
   return list
     .filter((t) => !t.app || shown(kind, t.app))
