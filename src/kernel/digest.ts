@@ -54,6 +54,15 @@ export interface DigestInput {
   kind?: TeamKind;
 }
 export const MAX_ITEMS = 5;
+
+/** Which digest lines a queue shows, by the tone each line states. */
+export type DigestQueue = 'attention' | 'good' | 'other' | 'all';
+export function filterDigestItems<T extends { tone?: DigestItem['tone'] }>(list: readonly T[], queue: DigestQueue): T[] {
+  if (queue === 'all') return [...list];
+  if (queue === 'attention') return list.filter((x) => x.tone === 'warn');
+  if (queue === 'good') return list.filter((x) => x.tone === 'ok');
+  return list.filter((x) => x.tone !== 'warn' && x.tone !== 'ok');
+}
 const OPS_DIMS = new Set(['carrier', 'lane', 'carrierLane', 'mode', 'origin', 'destination']);
 const fmt = (m: string, v: number) => MEASURE[m].format(v);
 const range = (m: string, c: { lo?: number; hi?: number }) => (c.lo != null && c.hi != null ? ` (${fmt(m, c.lo)} to ${fmt(m, c.hi)})` : '');

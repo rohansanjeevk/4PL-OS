@@ -9,6 +9,12 @@ import { useMemo, useState } from 'react';
 import { useKernel } from '@/kernel/kernel';
 import { adjustmentFor, adjustmentNeedsSecondPerson, approveWmsBill, asnDifferences, atDock, bookWmsSlot, carrierLinkFor, carrierLinkUrl, customerView, liveSlotFor, nextPick, pickListFromOrder, pickShortfall, practicePickOrder, projectWms, sampleWms, stockOf, suggestLocation, wmsBill, wmsBillId, wmsInvoiceLine, wmsKey, wmsMonthlyBill, wmsRefusal, yardView, WMS_ADJUST_REASONS, WMS_TASK_KINDS, WMS_TASK_UNITS, WMS_NOTE, WMS_SAC, type WmsAdjustReason, type WmsAsn, type WmsCustomer, type WmsEvent, type WmsPick, type WmsTaskKind, type WmsTaskUnit, type WmsSlot, type WmsSlotKind } from '@/kernel/wms';
 import { draftInvoice } from '@/kernel/billing';
+import { practiceStockAge, practiceExpectedWithoutReceipt } from '@/kernel/wmsage';
+import { practiceNoticesWithoutExpectedTime } from '@/kernel/wmsnoticepractice';
+import { practiceDispatchRequests, practiceRequestPastWanted } from '@/kernel/wmsrequests';
+import { OTHER_DEFINITIONS } from '@/kernel/metrics';
+import { Def } from './Explore';
+import { WarehouseAgeing } from './WarehouseAgeing';
 import { CLIENT, LOC } from '@/kernel/ref';
 import { entityForClient, projectTaxMarkets } from '@/kernel/taxmarkets';
 import { Btn, cx, Intro, PageHead } from './bits';
@@ -145,6 +151,10 @@ export function WarehouseCustomers() {
       await write({ type: 'WMS_TASK_DONE', taskId: `task-${customerId}-${taskKind}-${at}`, customerId, kind: taskKind, quantity: Number(taskQty), unit: taskUnit, at, ...(live ? {} : { simulated: true }) });
       setTaskQty('');
     });
+  const practiceRequests = as ? practiceDispatchRequests(st, as, k.canSimulate) : null;
+  const age = as ? practiceStockAge(st, as, k.now, k.canSimulate) : null;
+  const awaitingReceipt = as ? practiceExpectedWithoutReceipt(st, as, k.now, k.canSimulate) : null;
+  const uncheckableNotices = as ? practiceNoticesWithoutExpectedTime(st, as, k.workspace === 'sandbox' && k.canSimulate) : null;
   const viewBill = (as && bills.get(as)) || null;
   const view = as && viewBill ? customerView(events, as, viewBill.from, viewBill.to) : null;
   const needSlot = [
@@ -239,6 +249,16 @@ export function WarehouseCustomers() {
                     ))}
                   </tbody>
                 </table>
+                {age && <WarehouseAgeing rows={age} />}
+                {awaitingReceipt && <section className="mt-4" aria-label="Practice notices needing a receipt check" data-testid="wms-expected-check">
+                  <h3 className="text-section font-semibold">{OTHER_DEFINITIONS.warehouseExpectedWithoutReceipt.name}: {awaitingReceipt.length} <Def name={OTHER_DEFINITIONS.warehouseExpectedWithoutReceipt.name} text={OTHER_DEFINITIONS.warehouseExpectedWithoutReceipt.definition} /></h3>
+                  <p className="text-small text-muted">Practice only: expected time has passed and no receipt is recorded. This does not establish that goods or a truck are late.</p>
+                  {awaitingReceipt.length ? <ul>{awaitingReceipt.map((n) => <li key={n.asnId}>{n.ref} · expected {abs(n.expectedAt)}</li>)}</ul> : <p className="text-small text-muted">No practice notices need a receipt check.</p>}
+                </section>}
+                {uncheckableNotices && uncheckableNotices.length > 0 && <section className="mt-2 text-small text-amber" aria-label="Practice notices without a usable expected time">
+                  <p>Practice notices with no usable expected time: their timing cannot be checked. This does not say whether goods or a truck are late.</p>
+                  <ul>{uncheckableNotices.map((n) => <li key={n.id}>{n.ref}</li>)}</ul>
+                </section>}
                 <ul className="mt-2 text-[12.5px]">
                   {view.notices.map((n) => (
                     <li key={n.ref}>
@@ -247,6 +267,11 @@ export function WarehouseCustomers() {
                     </li>
                   ))}
                 </ul>
+                {practiceRequests && <section className="mt-4" aria-label="Practice dispatch requests" data-testid="wms-practice-requests">
+                  <h3 className="text-section font-semibold">Dispatch requests (practice)</h3>
+                  <p className="text-small text-muted">Simulated requests and recorded warehouse status. A request is not a dispatch.</p>
+                  {practiceRequests.length ? <ul>{practiceRequests.map((r) => <li key={r.id}>{r.orderRef} · wanted {day(r.wantedAt)} · {r.status}{practiceRequestPastWanted(st, r.id, as, k.now, k.workspace === 'sandbox' && k.canSimulate) ? ' · wanted time passed, no warehouse answer recorded (practice)' : ''}{r.reason ? ` · ${r.reason}` : ''}: {r.lines.map((line) => `${line.sku} ${line.units.toLocaleString('en-IN')} units`).join(', ')}</li>)}</ul> : <p className="text-small text-muted">No practice dispatch requests for this customer.</p>}
+                </section>}
                 <ul className="mt-2 text-[12.5px]" aria-label="Customer pick lists">
                   {view.pickLists.map((pk) => (
                     <li key={pk.orderRef}>
@@ -335,7 +360,7 @@ export function WarehouseCustomers() {
                 <p className="mt-1 text-[12.5px] text-muted">
                   {live ? 'An' : 'A practice'} order becomes a pick list in whole pallets. Picks take the oldest putaway first; storage stops on dispatch, and handling is charged per pallet out.
                 </p>
-                {live && <Requests {...forms} />}
+                {live ? <Requests {...forms} /> : k.canSimulate && <Requests {...forms} practice />}
                 {live && <PickForm {...forms} />}
                 {!live && <div className="mt-2 flex flex-wrap gap-2">
                   {customers.map((c) => (

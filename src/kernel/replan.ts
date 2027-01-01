@@ -165,6 +165,14 @@ export function projectReplan(events: Iterable<Ev>): ReplanState {
   return { thresholds, thresholdsSet, proposals: [...byId.values()].sort((a, b) => b.raisedAt - a.raisedAt), seen };
 }
 
+/** The queues the Re-planning decided list can be filtered to (#1924): one decided
+ *  status each, in the same status meanings each row already states. Filtering
+ *  changes only what is shown. */
+export type DecidedQueue = 'approved' | 'turned down' | 'all';
+export function filterDecided<T extends Pick<ProposalState, 'status'>>(rows: readonly T[], queue: DecidedQueue): T[] {
+  return queue === 'all' ? [...rows] : rows.filter((x) => x.status === queue);
+}
+
 // ---------- open plans and their fingerprints ----------
 export interface PlanGroup {
   key: string;

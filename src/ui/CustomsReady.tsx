@@ -2,7 +2,7 @@
 // time left, who holds it and the message to them. A person sends the message; nothing is filed from here.
 import { useMemo, useState } from 'react';
 import { useKernel } from '@/kernel/kernel';
-import { answersIn, askedEvent, askedFor, basisText, customsReadiness, projectAsked, READY_DAYS, SOURCES, type AskedState, type ChaseDraft, type Gap, type ReadyRow, type Waiting } from '@/kernel/customsready';
+import { answersIn, askedEvent, askedFor, basisText, customsReadiness, filterReadyRows, projectAsked, READY_DAYS, SOURCES, type AskedState, type ChaseDraft, type Gap, type ReadyRow, type ReadyRowQueue, type Waiting } from '@/kernel/customsready';
 import { comparedCases, isStopped, modeOf, projectAgents, waitingFor, type AgentBook } from '@/kernel/agents/book';
 import { projectBills } from '@/kernel/etrade';
 import { OTHER_DEFINITIONS } from '@/kernel/metrics';
@@ -44,6 +44,8 @@ export function CustomsReady() {
   const book = useMemo(() => projectAgents(k.events), [k.events]);
   const proposed = useMemo(() => new Map(waitingFor(book, DUTY).map((p) => [String(p.params?.message), p.id])), [book]);
   const [open, setOpen] = useState<string | null | undefined>(undefined);
+  const [queue, setQueue] = useState<ReadyRowQueue>('all');
+  const shownRows = filterReadyRows(rows, queue);
   const wait = rows.filter((r) => !r.ready);
   const none = wait.filter((r) => r.gaps.some((g) => g.kind === 'none')).length;
   const shown = open === undefined ? rows[0]?.shipmentId : open;
@@ -62,11 +64,33 @@ export function CustomsReady() {
           <div className="border-b border-line px-5 py-3">
             <Intro more={<HowItWorks />}>Nothing is filed with customs from here and no customs code is chosen. A person sends each message.</Intro>
           </div>
-          <ul>
-            {rows.map((r) => (
-              <Row key={r.shipmentId} r={r} asked={asked.get(r.shipmentId) ?? []} proposed={proposed} open={shown === r.shipmentId} toggle={() => setOpen(shown === r.shipmentId ? null : r.shipmentId)} />
+          <div className="flex flex-wrap items-center gap-1 border-b border-line px-5 py-2" role="group" aria-label="Imports by queue">
+            {(
+              [
+                ['attention', 'Needs attention', 'Queue: imports still to settle'],
+                ['none', 'No papers yet', 'Queue: imports with no papers on record'],
+                ['waiting', 'Asked, waiting', 'Queue: imports asked and waiting'],
+                ['ready', 'Ready', 'Queue: imports ready to clear'],
+                ['all', 'All imports', 'Queue: every import due'],
+              ] as [ReadyRowQueue, string, string][]
+            ).map(([v, label, aria]) => (
+              <button key={v} type="button" aria-label={aria} aria-pressed={queue === v} onClick={() => setQueue(v)} className={cx('min-h-[36px] rounded-[4px] px-2.5 text-[12px] sm:min-h-[26px]', queue === v ? 'bg-ink text-bg' : 'hover:bg-hover')}>
+                {label}
+              </button>
             ))}
-          </ul>
+            <span className="ml-auto text-[12px] text-muted" data-testid="customs-queue-count">
+              {shownRows.length} of {rows.length} shown
+            </span>
+          </div>
+          {shownRows.length ? (
+            <ul>
+              {shownRows.map((r) => (
+                <Row key={r.shipmentId} r={r} asked={asked.get(r.shipmentId) ?? []} proposed={proposed} open={shown === r.shipmentId} toggle={() => setOpen(shown === r.shipmentId ? null : r.shipmentId)} />
+              ))}
+            </ul>
+          ) : (
+            <p className="px-5 py-3 text-muted">No imports in this queue.</p>
+          )}
         </>
       ) : (
         <Empty title="Nothing on its way">Ocean and air shipments from another country appear here from {READY_DAYS} days before they arrive.</Empty>

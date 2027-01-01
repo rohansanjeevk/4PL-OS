@@ -87,6 +87,19 @@ export function daysLeft(k: Pick<FeedKey, 'expiresAt' | 'revokedAt'>, now: numbe
   return Math.floor((k.expiresAt - now) / 86_400_000);
 }
 
+/** The queues the feed key list filters by (#1966): the same state, days-left and last-used facts each row
+ * states. Expiring soon is a working key with at most 30 days left (the row’s amber warning); never used is a
+ * working key Power BI has not read with yet, so an expired or revoked key is in neither queue. */
+export type FeedKeyQueue = 'working' | 'expiring' | 'never' | 'expired' | 'revoked' | 'all';
+export function filterFeedKeys(keys: FeedKey[], queue: FeedKeyQueue, now: number): FeedKey[] {
+  if (queue === 'all') return keys;
+  if (queue === 'working') return keys.filter((k) => keyState(k, now) === 'live');
+  if (queue === 'expired') return keys.filter((k) => keyState(k, now) === 'expired');
+  if (queue === 'revoked') return keys.filter((k) => keyState(k, now) === 'revoked');
+  if (queue === 'expiring') return keys.filter((k) => { const left = daysLeft(k, now); return left !== null && left <= 30; });
+  return keys.filter((k) => keyState(k, now) === 'live' && k.lastUsedAt === null);
+}
+
 /** The address to paste into Power BI (README "Analytics feed for BI tools"); a client key adds its scope and client. */
 export function feedUrl(base: string, team: string, client?: string | null): string {
   const root = base.replace(/\/+$/, '');

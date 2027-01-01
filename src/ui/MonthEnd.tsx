@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useKernel } from '@/kernel/kernel';
 import { runTwin } from '@/kernel/twin';
-import { monthEnd, monthOf, sameScope, score, type Band, type MonthEnd as ME } from '@/kernel/monthend';
+import { filterKeptForecasts, monthEnd, monthOf, sameScope, score, type Band, type KeptForecastQueue, type MonthEnd as ME } from '@/kernel/monthend';
 import { buildRows, contractCostInr, OTHER_DEFINITIONS } from '@/kernel/metrics';
 import type { Filter } from '@/kernel/analytics';
 import { CLIENT } from '@/kernel/ref';
@@ -49,6 +49,13 @@ export function MonthEndView({ f }: { f: Filter }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [all, k.exceptions, grids, k.contractFor, k.orders, k.loads, f.client, f.mode, from, to]);
   const kept = k.keptForecasts.filter((x) => sameScope(x.scope, scope));
+  const [queue, setQueue] = useState<KeptForecastQueue>('all');
+  const keptRows = kept.map((x) => {
+    const over = x.month < month;
+    const s = over ? score(x, finalFor(x.month, all, k.exceptions, scope, k)) : null;
+    return { x, s, month: x.month, inside: s ? [s.onTime, s.delivered, s.exceptions].filter(Boolean).length : null };
+  });
+  const shown = filterKeptForecasts(keptRows, queue, month);
   const sim = k.workspace === 'sandbox';
   if (!m.delivered && !m.open) return <Empty title="Nothing this month">No shipment in scope delivers or is in flight this month.</Empty>;
   return (
@@ -94,36 +101,54 @@ export function MonthEndView({ f }: { f: Filter }) {
         {!kept.length ? (
           <p className="mt-1 text-[12.5px] text-muted">None kept for this scope yet. Keep one now and again later in the month; once the month is over, each is scored on whether the actual landed inside its range.</p>
         ) : (
-          <table className="mt-2 w-full text-[12.5px]" aria-label="Forecasts kept">
-            <thead className="text-left text-[11.5px] text-muted">
-              <tr className="border-b border-line">
-                <th className="py-1 font-normal">Month</th>
-                <th className="font-normal">Made</th>
-                <th className="font-normal">On time</th>
-                <th className="font-normal">Deliveries</th>
-                <th className="font-normal">Exceptions</th>
-                <th className="font-normal">Result</th>
-              </tr>
-            </thead>
-            <tbody>
-              {kept.map((x, i) => {
-                const over = x.month < month;
-                const s = over ? score(x, finalFor(x.month, all, k.exceptions, scope, k)) : null;
-                return (
-                  <tr key={i} className="tnum border-b border-line">
-                    <td className="py-1">{x.month}</td>
-                    <td>
-                      {abs(x.madeAt)} · {k.nameOf(x.by)}
-                    </td>
-                    <td>{bandText(x.onTime, pct)}</td>
-                    <td>{bandText(x.delivered, String)}</td>
-                    <td>{bandText(x.exceptions, String)}</td>
-                    <td className="text-muted">{s ? `inside the range on ${[s.onTime, s.delivered, s.exceptions].filter(Boolean).length} of 3` : 'month not over'}</td>
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
+          <>
+            <div className="mt-2 flex flex-wrap items-center gap-1" role="group" aria-label="Kept forecasts queue">
+              {([
+                ['missed', 'Missed a range', 'Queue: scored forecasts that missed a range'],
+                ['inside', 'Inside every range', 'Queue: scored forecasts inside every range'],
+                ['waiting', 'Month not over', 'Queue: forecasts whose month is still running'],
+                ['all', 'All kept', 'Queue: every kept forecast'],
+              ] as [KeptForecastQueue, string, string][]).map(([val, label, aria]) => (
+                <button key={val} aria-label={aria} aria-pressed={queue === val} onClick={() => setQueue(val)} className={`min-h-[36px] rounded-[4px] px-2.5 text-[12px] sm:min-h-[26px] ${queue === val ? 'bg-ink text-bg' : 'hover:bg-hover'}`}>
+                  {label}
+                </button>
+              ))}
+              <span className="ml-auto text-[12px] text-muted" data-testid="kept-forecast-queue-count">
+                {shown.length} of {kept.length} shown
+              </span>
+            </div>
+            {shown.length === 0 && <p className="mt-2 text-[12.5px] text-muted">No kept forecasts in this queue.</p>}
+            {shown.length > 0 && (
+              <div className="mt-2 overflow-x-auto">
+                <table className="w-full text-[12.5px]" aria-label="Forecasts kept">
+                  <thead className="text-left text-[11.5px] text-muted">
+                    <tr className="border-b border-line">
+                      <th className="py-1 font-normal">Month</th>
+                      <th className="font-normal">Made</th>
+                      <th className="font-normal">On time</th>
+                      <th className="font-normal">Deliveries</th>
+                      <th className="font-normal">Exceptions</th>
+                      <th className="font-normal">Result</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {shown.map(({ x, inside }, i) => (
+                      <tr key={i} className="tnum border-b border-line">
+                        <td className="py-1">{x.month}</td>
+                        <td>
+                          {abs(x.madeAt)} · {k.nameOf(x.by)}
+                        </td>
+                        <td>{bandText(x.onTime, pct)}</td>
+                        <td>{bandText(x.delivered, String)}</td>
+                        <td>{bandText(x.exceptions, String)}</td>
+                        <td className="text-muted">{inside != null ? `inside the range on ${inside} of 3` : 'month not over'}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </>
         )}
       </section>
     </div>

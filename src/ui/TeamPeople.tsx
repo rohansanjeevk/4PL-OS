@@ -7,7 +7,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useKernel } from '@/kernel/kernel';
 import { CLIENTS, CLIENT } from '@/kernel/ref';
 import type { Role } from '@/kernel/roles';
-import { inviteErrors, leavesNoAdmin, ROLE_WORDS, teamChanges, type TeamPeople as People } from '@/kernel/team';
+import { filterMembers, inviteErrors, leavesNoAdmin, ROLE_WORDS, teamChanges, type MemberQueue, type TeamPeople as People } from '@/kernel/team';
 import { planRefusal, planUsage, projectPlan } from '@/kernel/plans';
 import { Btn, cx, Waiting } from './bits';
 import { abs } from './format';
@@ -110,6 +110,7 @@ export function TeamPeople() {
   const [people, setPeople] = useState<People | null>(null);
   const [err, setErr] = useState<string | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
+  const [queue, setQueue] = useState<MemberQueue>('all');
   const load = useCallback(async () => {
     if (!t) return;
     try {
@@ -170,7 +171,19 @@ export function TeamPeople() {
         !err && <Waiting className="mt-2 text-[12px]">Loading the team…</Waiting>
       ) : (
         <>
-          <table aria-label="Team members" className="mt-3 w-full max-w-[860px] text-[12.5px]">
+          <div className="mt-3 flex flex-wrap items-center gap-1" role="group" aria-label="Team members queue">
+            {([['admin', 'Admins'], ['contributor', 'Contributors'], ['viewer', 'Viewers'], ['not-signed-in', 'Not signed in yet'], ['all', 'All members']] as [MemberQueue, string][]).map(([val, label]) => (
+              <button key={val} aria-pressed={queue === val} onClick={() => setQueue(val)} className={cx('min-h-[36px] rounded-[4px] px-2.5 text-[12px] sm:min-h-[26px]', queue === val ? 'bg-ink text-bg' : 'hover:bg-hover')}>
+                {label}
+              </button>
+            ))}
+            <span className="ml-auto text-[12px] text-muted" data-testid="team-members-queue-count">
+              {filterMembers(people.members, queue).length} of {people.members.length} shown
+            </span>
+          </div>
+          {!!people.members.length && !filterMembers(people.members, queue).length && <p className="mt-1 text-[12px] text-muted">No members in this queue.</p>}
+          <div className="overflow-x-auto">
+          <table aria-label="Team members" className="mt-1 w-full min-w-[560px] max-w-[860px] text-[12.5px]">
             <thead>
               <tr>
                 <th className={th}>Member</th>
@@ -180,7 +193,7 @@ export function TeamPeople() {
               </tr>
             </thead>
             <tbody>
-              {people.members.map((m) => (
+              {filterMembers(people.members, queue).map((m) => (
                 <tr key={m.userId} className="border-t border-line2">
                   <td className="py-1 pr-3">
                     {m.email}
@@ -221,6 +234,7 @@ export function TeamPeople() {
               ))}
             </tbody>
           </table>
+          </div>
           <h3 className="mt-4 text-[12.5px] font-semibold">Client users</h3>
           {people.clientUsers.length === 0 ? (
             <p className="text-[12px] text-muted">None yet. Invite one above as a client user.</p>

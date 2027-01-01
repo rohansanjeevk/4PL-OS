@@ -1,13 +1,14 @@
 import { useState } from 'react';
 import { DOC_LABEL, FIELD_LABEL, type Doc } from '@/kernel/docs';
 import { hasUnresolvedHs } from '@/kernel/docEvidence';
-import { compareDocumentSet, suggestHs } from '@/kernel/exporter';
+import { compareDocumentSet, filterDifferences, suggestHs, type DifferenceQueue } from '@/kernel/exporter';
 import { dutyOn } from '@/kernel/landed';
 import { LOC } from '@/kernel/ref';
 import { dutyTable } from '@/kernel/sources';
 import { tariffBook, tariffDate } from '@/kernel/tariff';
 import type { ShipmentState } from '@/kernel/types';
 import { useKernel } from '@/kernel/kernel';
+import { cx } from './bits';
 
 /** A read-only working pack; the classification is chosen by a person and is not saved to the shipment. */
 export function ExporterPack({ s, docs }: { s: ShipmentState; docs: Doc[] }) {
@@ -15,11 +16,13 @@ export function ExporterPack({ s, docs }: { s: ShipmentState; docs: Doc[] }) {
   const [description, setDescription] = useState('');
   const [selected, setSelected] = useState('');
   const [assessable, setAssessable] = useState('');
+  const [queue, setQueue] = useState<DifferenceQueue>('all');
   const live = k.workspace === 'live';
   const book = tariffBook(k.events, live);
   const table = dutyTable({ events: k.events, live });
   const suggestions = suggestHs(description, book.current);
   const differences = compareDocumentSet(docs);
+  const shown = filterDifferences(differences, queue);
   const missing = (['INVOICE', 'PACKING_LIST', 'SHIPPING_BILL'] as const).filter((kind) => !docs.some((d) => d.kind === kind)).map((kind) => DOC_LABEL[kind]);
   if (!docs.some((d) => d.kind === 'BL' || d.kind === 'AWB')) missing.push('Bill of lading or air waybill');
   const origin = LOC[s.plan.origin]?.country;
@@ -36,9 +39,30 @@ export function ExporterPack({ s, docs }: { s: ShipmentState; docs: Doc[] }) {
       <h3 className="font-semibold">Exporter document pack</h3>
       {missing.length > 0 && <p className="text-muted">Not attached: {missing.join(', ')}. Only fields read with passages can be compared.</p>}
       {docs.length < 2 ? <p className="text-muted">Attach at least two documents to compare them.</p> : differences.length === 0 ? <p className="text-muted">No differences found among fields with passages in both documents. Missing fields were not checked.</p> : (
-        <ul className="space-y-2">
-          {differences.map((d, i) => <li key={i} className="rounded border border-line2 p-2"><strong>{FIELD_LABEL[d.field]}</strong><p>{DOC_LABEL[d.first.kind]} ({d.first.document}): {d.first.value} — “{d.first.evidence}”</p><p>{DOC_LABEL[d.second.kind]} ({d.second.document}): {d.second.value} — “{d.second.evidence}”</p></li>)}
-        </ul>
+        <>
+          <div className="flex flex-wrap items-center gap-1">
+            {(
+              [
+                ['quantity', 'Quantity', 'Queue: document differences about quantity'],
+                ['terms', 'Value and terms', 'Queue: document differences about value and terms'],
+                ['parties', 'Parties', 'Queue: document differences about the parties'],
+                ['hs', 'HS codes', 'Queue: document differences about HS codes'],
+                ['all', 'All differences', 'Queue: every document difference'],
+              ] as const
+            ).map(([v, label, aria]) => (
+              <button key={v} type="button" aria-label={aria} aria-pressed={queue === v} onClick={() => setQueue(v)} className={cx('min-h-[36px] rounded-[4px] px-2.5 text-[12px] sm:min-h-[26px]', queue === v ? 'bg-ink text-raise' : 'hover:bg-hover')}>
+                {label}
+              </button>
+            ))}
+            <span className="ml-auto text-[12px] text-muted">
+              {shown.length} of {differences.length} shown
+            </span>
+          </div>
+          <ul className="space-y-2">
+            {shown.map((d, i) => <li key={i} className="rounded border border-line2 p-2"><strong>{FIELD_LABEL[d.field]}</strong><p>{DOC_LABEL[d.first.kind]} ({d.first.document}): {d.first.value} — “{d.first.evidence}”</p><p>{DOC_LABEL[d.second.kind]} ({d.second.document}): {d.second.value} — “{d.second.evidence}”</p></li>)}
+            {!shown.length && <li className="text-muted">No differences in this queue.</li>}
+          </ul>
+        </>
       )}
       <label className="block">Goods description for a classification suggestion
         <input className="mt-1 block w-full rounded border border-line bg-bg p-1" value={description} onChange={(e) => { setDescription(e.target.value); setSelected(''); }} />

@@ -3,7 +3,7 @@ import { useKernel } from '@/kernel/kernel';
 import { LOC, PARTY } from '@/kernel/ref';
 import { CHARGE_LABEL, money, type ChargeCode } from '@/kernel/audit';
 import { OTHER_DEFINITIONS } from '@/kernel/metrics';
-import { approvedTotalInr, groupSpend, spendLines, UNMATCHED, type SpendDim } from '@/kernel/spend';
+import { approvedTotalInr, filterSpendGroups, groupSpend, spendLines, UNMATCHED, type SpendDim, type SpendQueue } from '@/kernel/spend';
 import { MarketSection } from './MarketSpend';
 import { CategorySection } from './CategorySpend';
 import { RateRequestsSection } from './RateRequests';
@@ -36,7 +36,9 @@ export function SpendView() {
   const lines = useMemo(() => spendLines(k.invoices, k.shipments), [k.invoices, k.shipments]);
   const total = useMemo(() => approvedTotalInr(k.invoices), [k.invoices]);
   const [dim, setDim] = useState<SpendDim>('carrier');
+  const [queue, setQueue] = useState<SpendQueue>('all');
   const groups = useMemo(() => groupSpend(lines, dim), [lines, dim]);
+  const shownGroups = filterSpendGroups(groups, queue);
   const months = useMemo(() => {
     // every month from the first to the last, a month with no approved spend shown as zero
     const g = new Map(groupSpend(lines, 'month').map((x) => [x.key, x]));
@@ -107,12 +109,34 @@ export function SpendView() {
           </svg>
           <div className="mt-3 flex flex-wrap items-center gap-1">
             {DIMS.map(([d, l]) => (
-              <button key={d} className={cx('rounded-[4px] px-2 py-1', dim === d ? 'bg-ink text-raise' : 'hover:bg-hover')} onClick={() => setDim(d)}>
+              <button key={d} className={cx('min-h-[36px] rounded-[4px] px-2 py-1 sm:min-h-[26px]', dim === d ? 'bg-ink text-raise' : 'hover:bg-hover')} onClick={() => setDim(d)}>
                 {l}
               </button>
             ))}
           </div>
-          <table className="mt-2 w-full max-w-[1000px]" aria-label="Spend breakdown">
+          {groups.length > 0 && (
+            <div className="mt-2 flex flex-wrap items-center gap-1">
+              {(
+                [
+                  ['attention', 'Needs attention', 'Queue: spend groups needing attention'],
+                  ['leakage', 'With leakage', 'Queue: spend groups carrying leakage'],
+                  ['unmatched', 'Not matched', 'Queue: spend not matched to a shipment'],
+                  ['clean', 'No leakage', 'Queue: spend groups without leakage'],
+                  ['all', 'All groups', 'Queue: every spend group'],
+                ] as const
+              ).map(([v, label, aria]) => (
+                <button key={v} aria-label={aria} aria-pressed={queue === v} onClick={() => setQueue(v)} className={cx('min-h-[36px] rounded-[4px] px-2.5 text-[12px] sm:min-h-[26px]', queue === v ? 'bg-ink text-raise' : 'hover:bg-hover')}>
+                  {label}
+                </button>
+              ))}
+              <span className="ml-auto text-[12px] text-muted">
+                {shownGroups.length} of {groups.length} shown
+              </span>
+            </div>
+          )}
+          {groups.length > 0 && shownGroups.length === 0 && <p className="mt-2 text-[12.5px] text-muted">No groups in this queue.</p>}
+          <div className="max-lg:overflow-x-auto">
+          <table className="mt-2 w-full max-w-[1000px] max-sm:min-w-[720px]" aria-label="Spend breakdown">
             <thead>
               <tr className="border-b border-line text-left text-muted">
                 <th className="py-1 font-medium">{DIMS.find((x) => x[0] === dim)![1]}</th>
@@ -123,7 +147,7 @@ export function SpendView() {
               </tr>
             </thead>
             <tbody>
-              {groups.map((g) => (
+              {shownGroups.map((g) => (
                 <tr key={g.key} className="tnum border-b border-line2">
                   <td className="py-1.5">{LABEL[dim](g.key)}</td>
                   <td className="text-right">{inr(g.inr)}</td>
@@ -141,6 +165,7 @@ export function SpendView() {
               ))}
             </tbody>
           </table>
+          </div>
           <h2 className="mt-5 text-section font-semibold">Leakage: charges with no contract basis</h2>
           {leaks.length === 0 ? (
             <p className="mt-1 text-muted">Every approved line has a contract basis.</p>

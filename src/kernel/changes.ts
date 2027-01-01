@@ -9,7 +9,7 @@
 //               double), so a big change on a busy lane ranks above the same change on a quiet one. Each
 //               finding also states what the change means in its own unit: shipments late, hours, exceptions,
 //               rupees (internal) or kilograms of CO2e (an estimate)
-//   folded      a wider finding whose change disappears once a narrower finding's shipments are taken out is
+//   folded      a wider finding whose change disappears once a narrower finding’s shipments are taken out is
 //               shown under the narrower one as explained by it, and ranked after every finding of its own
 //   slices      the whole book, each client, lane, carrier, mode, origin and destination, and each carrier on
 //               each lane, where a slip usually starts; a slice needs 8 shipments on each side
@@ -36,7 +36,7 @@ export interface Finding {
   impact: number;
   /** what the change means this week, in the measure's own terms */
   effect: string;
-  /** a wider slice whose change disappears once a narrower finding's shipments are taken out: the narrower one's label */
+  /** a wider slice whose change disappears once a narrower finding’s shipments are taken out: the narrower one's label */
   explainedBy?: string;
   internal: boolean;
   estimate: boolean;
@@ -160,4 +160,18 @@ export function scan(rows: Row[], now: number, opts: { internal?: boolean; measu
 export function headline(f: Finding[]): { worse: Finding[]; better: Finding[]; other: Finding[]; explained: Finding[] } {
   const own = f.filter((x) => !x.explainedBy);
   return { worse: own.filter((x) => x.verdict === 'worse'), better: own.filter((x) => x.verdict === 'better'), other: own.filter((x) => x.verdict === 'changed'), explained: f.filter((x) => x.explainedBy) };
+}
+
+/** The queues the What changed screen filters its findings by (#1998, part of #564): declines and
+ *  improvements are a finding’s own verdict, a wider finding explained by a narrower one sits in the
+ *  explained queue whatever its verdict, and other changes are clear but neither good nor bad. The four
+ *  queues partition the findings, by the same meanings `headline()` groups and the summary counts. */
+export type FindingQueue = 'declines' | 'improvements' | 'other' | 'explained' | 'all';
+export function filterFindings(f: Finding[], queue: FindingQueue): Finding[] {
+  if (queue === 'all') return [...f];
+  const h = headline(f);
+  if (queue === 'declines') return h.worse;
+  if (queue === 'improvements') return h.better;
+  if (queue === 'other') return h.other;
+  return h.explained;
 }

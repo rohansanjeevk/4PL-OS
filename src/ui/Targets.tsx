@@ -7,7 +7,7 @@ import { CLIENT } from '@/kernel/ref';
 import { DIMENSION, MEASURE, OTHER_DEFINITIONS, buildRows } from '@/kernel/metrics';
 import { HISTORY_W, FC_MEASURES, leanText } from '@/kernel/mforecast';
 import { targetFor } from '@/kernel/slabudget';
-import { newRisks, projectMTargets, tKey, views, type Standing, type TargetDim } from '@/kernel/mtargets';
+import { filterTargets, newRisks, projectMTargets, tKey, views, type Standing, type TargetDim, type TargetQueue } from '@/kernel/mtargets';
 import { Btn, cx, Empty, Intro, PageHead } from './bits';
 import { Def } from './Explore';
 
@@ -35,6 +35,7 @@ export function TargetsView({ f, ships }: { f: Filter; ships: Map<string, Shipme
   const admin = k.can('MEASURE_TARGET_SET');
   const [form, setForm] = useState<{ measure: string; dim: TargetDim; key: string; value: string } | null>(null);
   const [msg, setMsg] = useState<{ ok: boolean; t: string } | null>(null);
+  const [queue, setQueue] = useState<TargetQueue>('all');
   // a target that has turned unlikely is recorded as at risk, once per target per week, for the alert channels
   useEffect(() => {
     if (!k.canWrite) return;
@@ -53,7 +54,8 @@ export function TargetsView({ f, ships }: { f: Filter; ships: Map<string, Shipme
     setMsg({ ok: true, t: 'Target saved.' });
   };
   const sim = k.workspace === 'sandbox';
-  const counts = { unlikely: list.filter((x) => x.standing === 'unlikely').length, uncertain: list.filter((x) => x.standing === 'uncertain').length };
+  const counts = { unlikely: filterTargets(list, 'unlikely').length, uncertain: filterTargets(list, 'uncertain').length };
+  const shown = filterTargets(list, queue);
   return (
     <div className="scroll-y h-full text-body" aria-label="Targets">
       <PageHead
@@ -128,6 +130,28 @@ export function TargetsView({ f, ships }: { f: Filter; ships: Map<string, Shipme
           <Empty title="No targets yet">Add a target on any measure; clients’ on-time targets appear here once they have shipments.</Empty>
         </div>
       ) : (
+        <>
+        <div className="mt-3 flex flex-wrap items-center gap-1">
+          {(
+            [
+              ['attention', 'Needs attention'],
+              ['unlikely', 'Unlikely to be met'],
+              ['uncertain', 'Uncertain'],
+              ['likely', 'Likely to be met'],
+              ['unknown', 'Not enough weeks to tell'],
+              ['all', 'All targets'],
+            ] as const
+          ).map(([v, label]) => (
+            <button key={v} aria-pressed={queue === v} onClick={() => setQueue(v)} className={cx('min-h-[36px] rounded-[4px] px-2.5 text-[12px] sm:min-h-[26px]', queue === v ? 'bg-ink text-bg' : 'hover:bg-hover')}>
+              {label}
+            </button>
+          ))}
+          <span className="ml-auto text-[12px] text-muted" data-testid="targets-queue-count">
+            {shown.length} of {list.length} shown
+          </span>
+        </div>
+        {!shown.length && <p className="mt-2 text-muted">No targets in this queue.</p>}
+        <div className="overflow-x-auto">
         <table className="mt-3 w-full max-w-[1200px]" aria-label="Target list">
           <thead>
             <tr className="border-b border-line text-left text-muted">
@@ -141,7 +165,7 @@ export function TargetsView({ f, ships }: { f: Filter; ships: Map<string, Shipme
             </tr>
           </thead>
           <tbody>
-            {list.map((x) => (
+            {shown.map((x) => (
               <tr key={tKey(x)} className="tnum border-b border-line2">
                 <td className="py-1.5">
                   {MEASURE[x.measure].name}
@@ -172,6 +196,8 @@ export function TargetsView({ f, ships }: { f: Filter; ships: Map<string, Shipme
             ))}
           </tbody>
         </table>
+        </div>
+        </>
       )}
       </div>
     </div>

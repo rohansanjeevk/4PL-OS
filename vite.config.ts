@@ -51,6 +51,37 @@ function backendConfig(): Plugin {
   };
 }
 
+// What a link to the standalone site shows when it is posted elsewhere (#1625). Here and not in index.html: the artifact is
+// built from that file too, and may not name an outside host.
+const SITE = "https://4pl-os.pages.dev";
+const TITLE = "4PL OS: check freight bills and see late shipments coming";
+const ABOUT = "Follow every shipment from order to invoice, check carriers' bills against what was agreed, and see which ones look likely to be late. Try it with made-up shipments, without an account.";
+function shareTags(): Plugin {
+  const meta = (attrs: Record<string, string>) => ({ tag: "meta", attrs, injectTo: "head" as const });
+  return {
+    name: "share-tags",
+    transformIndexHtml: {
+      order: "pre",
+      handler(html, ctx) {
+        if (!ctx.path.endsWith("/index.html")) return; // the pages for drivers, carriers and suppliers keep their own
+        return {
+          html: html.replace(/<title>[^<]*<\/title>/, `<title>${TITLE}</title>`),
+          tags: [
+            meta({ name: "description", content: ABOUT }),
+            meta({ property: "og:type", content: "website" }),
+            meta({ property: "og:site_name", content: "4PL OS" }),
+            meta({ property: "og:title", content: TITLE }),
+            meta({ property: "og:description", content: ABOUT }),
+            meta({ property: "og:url", content: `${SITE}/` }),
+            meta({ property: "og:image", content: `${SITE}/check-share.png` }),
+            meta({ name: "twitter:card", content: "summary_large_image" }),
+          ],
+        };
+      },
+    },
+  };
+}
+
 // dist/_headers: the security headers Cloudflare Pages sends with every page (scripts/security-headers.mjs)
 function securityHeaders(): Plugin {
   return {
@@ -63,7 +94,7 @@ function securityHeaders(): Plugin {
 }
 
 export default defineConfig({
-  plugins: [react(), backendConfig(), securityHeaders()],
+  plugins: [react(), backendConfig(), shareTags(), securityHeaders()],
   // act.html: the page behind alert links (issue #104), pod.html: proof of delivery from the driver's phone (#135),
   // tender.html: a carrier answers a tender (#381); rates.html: a transporter quotes a weekly rate request (#406); supplier.html: a supplier updates its purchase order lines (#497); supplier-plan.html: a supplier confirms or proposes the quantities a supply plan asks of it (#760); track.html: a consignee follows one shipment (#382); all get the same backend settings as index.html
   build: { rollupOptions: { input: { main: path.resolve(import.meta.dirname, "index.html"), act: path.resolve(import.meta.dirname, "act.html"), pod: path.resolve(import.meta.dirname, "pod.html"), tender: path.resolve(import.meta.dirname, "tender.html"), rates: path.resolve(import.meta.dirname, "rates.html"), supplier: path.resolve(import.meta.dirname, "supplier.html"), supplierPlan: path.resolve(import.meta.dirname, "supplier-plan.html"), track: path.resolve(import.meta.dirname, "track.html"), consent: path.resolve(import.meta.dirname, "oauth-consent.html") } } },

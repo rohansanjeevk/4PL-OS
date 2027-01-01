@@ -16,6 +16,7 @@
 // message; and a message that gives instructions always goes to a person. Pure: events, items and time in,
 // proposals out, no AI, so it runs the same in the browser and in the worker.
 import type { ShipmentState } from './types';
+import { dateFormat } from './intl';
 import { buildIndex, postable, REF_KEYS, resolve, type Candidate, type RefType, type StagingItem } from './intake';
 import { candidatesOf, EXPECTED, invoiceOf, READ_KIND_LABEL, READ_LABEL, readDocument, referencesOf, summaryOf, SURE, type ReadKey, type ReadKind, type Reading } from './docread';
 import { DOC_LABEL, mismatches, placeOf, FIELD_LABEL, type Doc, type FieldKey } from './docs';
@@ -410,7 +411,7 @@ export function judgeIntake(staging: readonly StagingItem[], ships: Map<string, 
 
 // ---------- practice mail (sandbox only: the screen checks k.canSimulate) ----------
 const local = (t: number, tz: string) => {
-  const p = Object.fromEntries(new Intl.DateTimeFormat('en-GB', { timeZone: tz, year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).formatToParts(t).map((x) => [x.type, x.value]));
+  const p = Object.fromEntries(dateFormat('en-GB', { timeZone: tz, year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).formatToParts(t).map((x) => [x.type, x.value]));
   return `${p.day}-${p.month}-${p.year} ${p.hour}:${p.minute}`;
 };
 /** Four simulated messages about practice shipments: a clear one, a doubtful one, one with its receiver missing, and

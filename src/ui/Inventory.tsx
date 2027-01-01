@@ -4,7 +4,7 @@ import { LOC, LOCATIONS } from '@/kernel/ref';
 import { OTHER_DEFINITIONS } from '@/kernel/metrics';
 import { ordersByShipment, type Forecast } from '@/kernel/stock';
 import { fitSteps, runTwin } from '@/kernel/twin';
-import { CAPACITY_WINDOW_D, HORIZON_D, MIN_COVER_D, actionErrors, shipmentImpact, projectInventory, sampleStock, type Position, type StockAction } from '@/kernel/inventory';
+import { CAPACITY_WINDOW_D, HORIZON_D, MIN_COVER_D, actionErrors, filterStockPositions, shipmentImpact, projectInventory, sampleStock, type Position, type StockAction, type StockQueue } from '@/kernel/inventory';
 import { Btn, cx, Empty, Intro, PageHead } from './bits';
 import { day } from './format';
 import { Def } from './Explore';
@@ -31,6 +31,7 @@ export function InventoryView() {
   const [fc, setFc] = useState<{ map: Forecast; at: number } | null>(null);
   const [busy, setBusy] = useState(false);
   const [site, setSite] = useState('');
+  const [queue, setQueue] = useState<StockQueue>('all');
   const [msg, setMsg] = useState<{ ok: boolean; t: string } | null>(null);
   const [form, setForm] = useState({ kind: 'count', site: '', sku: '', qty: '' });
   const [cap, setCap] = useState<Record<string, string>>({});
@@ -83,7 +84,8 @@ export function InventoryView() {
     setForm({ ...form, sku: '', qty: '' });
     setMsg({ ok: true, t: 'Recorded.' });
   };
-  const shown = inv.positions.filter((p) => !site || p.site === site);
+  const atSite = inv.positions.filter((p) => !site || p.site === site);
+  const shown = filterStockPositions(atSite, queue);
   const low = inv.positions.filter((p) => p.state === 'low' || p.state === 'out').length;
   const siteIds = [...new Set(inv.positions.map((p) => p.site))].sort();
   return (
@@ -222,7 +224,27 @@ export function InventoryView() {
                 </option>
               ))}
             </select>
+            <span className="ml-auto text-[12px] text-muted" data-testid="stock-queue-count">
+              {shown.length} of {atSite.length} shown
+            </span>
           </div>
+          <div className="mt-2 flex flex-wrap items-center gap-1">
+            {(
+              [
+                ['attention', 'Needs attention'],
+                ['recount', 'Recount'],
+                ['short', `Out or under ${MIN_COVER_D} days`],
+                ['covered', 'Covered'],
+                ['no-rate', 'No rate yet'],
+                ['all', 'All positions'],
+              ] as const
+            ).map(([v, label]) => (
+              <button key={v} aria-pressed={queue === v} onClick={() => setQueue(v)} className={cx('h-[26px] rounded-[4px] px-2.5 text-[12px]', queue === v ? 'bg-ink text-bg' : 'hover:bg-hover')}>
+                {label}
+              </button>
+            ))}
+          </div>
+          {atSite.length > 0 && !shown.length && <p className="mt-2 text-muted">No positions in this queue{site ? ` at ${place(site)}` : ''}.</p>}
           <div className="max-lg:overflow-x-auto">
           <table className="mt-1 w-full" aria-label="Stock positions">
             <thead>
@@ -297,7 +319,7 @@ export function InventoryView() {
             </tbody>
           </table>
           </div>
-          {shown.length > 120 && <p className="mt-1 text-muted">Showing the 120 most pressing of {shown.length}. Choose a site to narrow the list.</p>}
+          {shown.length > 120 && <p className="mt-1 text-muted">Showing the 120 most pressing of {shown.length}. Choose a site or queue to narrow the list.</p>}
           <p className="mt-1 text-[12px] text-muted">Cover with inbound is an estimate: it assumes dispatches continue at the recent rate and each arrival lands at the middle of its range.</p>
 
           <h2 className="mt-6 text-section font-semibold">

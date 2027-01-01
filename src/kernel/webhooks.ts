@@ -59,6 +59,18 @@ export interface HookAttempt {
 }
 export const hookState = (w: WebhookRow): 'on' | 'paused' => (w.pausedAt != null ? 'paused' : 'on');
 
+/** The queues the client webhook list filters by (#1970): the same state and failures facts each row states.
+ * Failing is a working webhook with failures in a row; a paused webhook is in neither the failing nor the
+ * working queue, and needs attention (paused or failing) and working partition the list. */
+export type WebhookQueue = 'attention' | 'paused' | 'failing' | 'working' | 'all';
+export function filterWebhooks(rows: WebhookRow[], queue: WebhookQueue): WebhookRow[] {
+  if (queue === 'all') return rows;
+  if (queue === 'paused') return rows.filter((w) => hookState(w) === 'paused');
+  if (queue === 'failing') return rows.filter((w) => hookState(w) === 'on' && w.failures > 0);
+  if (queue === 'working') return rows.filter((w) => hookState(w) === 'on' && w.failures === 0);
+  return rows.filter((w) => hookState(w) === 'paused' || w.failures > 0);
+}
+
 /** Pauses in the log as inbox items, for the team's admins: a paused webhook sends nothing until resumed. */
 export function fromWebhookPauses(events: KernelEvent[], clientName: (id: string) => string): InboxItem[] {
   const out: InboxItem[] = [];

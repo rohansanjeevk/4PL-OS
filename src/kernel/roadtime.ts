@@ -17,6 +17,7 @@
 //
 // Pure and plain-data, so it runs in the trip planner's background worker.
 import { CLASS_NAMES } from './roads';
+import { dateFormat } from './intl';
 import type { FamilyId } from './eventfamily';
 
 export type RoadClass = (typeof CLASS_NAMES)[number];
@@ -128,6 +129,17 @@ export function roadTimeSettings(events: Ev[], live: boolean): RoadTimeSettings 
   return memo.s;
 }
 
+export type WindowQueue = TruckSize | 'sample' | 'all';
+
+/** The city no-entry window list queue filter (#2016, part of #564): a truck-size queue is every window whose
+ *  vehicles include that size, sample is the made-up practice windows, all is every window on file. Uses the
+ *  same vehicles and sample facts each row states, so filter and rows never disagree. */
+export function filterWindows<T extends Pick<NoEntry, 'sample' | 'vehicles'>>(list: readonly T[], queue: WindowQueue): T[] {
+  if (queue === 'all') return [...list];
+  if (queue === 'sample') return list.filter((w) => w.sample);
+  return list.filter((w) => w.vehicles.includes(queue));
+}
+
 // ---------- local time ----------
 const offsets = new Map<string, number>();
 /** Minutes east of UTC for a zone at a moment (cached by the hour). */
@@ -137,7 +149,7 @@ function offsetMin(tz: string, ms: number): number {
   let v = offsets.get(key);
   if (v == null) {
     try {
-      const p = Object.fromEntries(new Intl.DateTimeFormat('en-US', { timeZone: tz, hourCycle: 'h23', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' }).formatToParts(new Date(ms)).map((x) => [x.type, x.value]));
+      const p = Object.fromEntries(dateFormat('en-US', { timeZone: tz, hourCycle: 'h23', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' }).formatToParts(new Date(ms)).map((x) => [x.type, x.value]));
       v = Math.round((Date.UTC(+p.year, +p.month - 1, +p.day, +p.hour, +p.minute) - Math.floor(ms / 6e4) * 6e4) / 6e4);
     } catch {
       v = 330;

@@ -1,0 +1,7 @@
+---
+section: session-log
+---
+- #1472 Exceptions idle slice: scouted open unclaimed issues first — the unclaimed list is epics, server/external-account work, warehouse (#1264, Codex lane), Evolution and owner/legal items, and the #749/#763 tour steps already landed (only database enforcement remains), so this takes the #1472 speed slice instead. Offline at 10,000 shipments the Exceptions page pipeline itself is cheap; the shared cost is deriveExceptions (~19 ms), where the four sensor rules each rescanned every shipment’s events for its own limits and its excursions, and three milestone rules flattened every leg into fresh objects per pass.
+- Fix: a shipment’s own sensor limits and its excursions are cached per shipment object in kernel/sensors.ts, checked against its event list (and the limits object for excursions); client limits are still looked up fresh because applySensorLimits can change them. MILESTONE_OVERDUE, CUSTOMS_DWELL and MISSING_MILESTONE count milestone indexes in place.
+- Proof: seeded exception hash identical before and after at 2,000 shipments (e3400ea, pinned in tests/logic/scale1472exceptionstest.ts) and at 10,000 offline (a35a8573); deriveExceptions steady-state min ~16 ms → ~11 ms offline at 10,000 (busy machine, interleaved A/B by stashing). Cache invalidation cases in the new test: event list growing, clearing own limits, and a caller emptying its returned excursions copy.
+- #1472 stays open: Shipments idle, Network idle (map lane), scale.spec.ts limits at 1,000 and browser re-measure of the fixed tabs remain.

@@ -262,6 +262,23 @@ export interface LostRow { clientId: string; laneFamily: string; renewalMonth: s
 export interface CapacityMonth { needed: Band; held: Band | null; gap: Band | null; status: 'short' | 'at risk' | 'enough' | 'not judged' }
 export interface CapacityRow { resource: Resource; through: number; throughBasis: string; heldToday: number | null; heldBasis: string; byMonth: CapacityMonth[] }
 export interface QuarterRow extends VersionQuarter { months: string[]; status: Partial<Record<Resource, CapacityMonth['status']>> }
+export type PlanQuarterQueue = 'attention' | 'short' | 'atrisk' | 'notjudged' | 'enough' | 'all';
+
+/**
+ * The plan quarters in one queue (#2072), by the same per-resource status each row states; a resource
+ * with no status on the row counts as not judged, as its cell shows. Needs attention is every quarter
+ * that is not enough everywhere, so needs attention and enough everywhere partition the list; a quarter
+ * can be short, at risk and not judged at once, on different resources.
+ */
+export function filterPlanQuarters<T extends Pick<QuarterRow, 'status'>>(quarters: readonly T[], queue: PlanQuarterQueue): T[] {
+  if (queue === 'all') return [...quarters];
+  return quarters.filter((x) => {
+    const statuses = RESOURCES.map((r) => x.status[r] ?? 'not judged');
+    if (queue === 'enough') return statuses.every((s) => s === 'enough');
+    if (queue === 'attention') return statuses.some((s) => s !== 'enough');
+    return statuses.includes(queue === 'atrisk' ? 'at risk' : queue === 'notjudged' ? 'not judged' : 'short');
+  });
+}
 export interface LongPlan {
   startMonth: string;
   months: string[];

@@ -4,6 +4,7 @@
 import { test, expect, loadDemo, WITH_3D } from './fixtures';
 
 test.use(WITH_3D);
+test.use({ viewport: { width: 1440, height: 1000 } }); // a close-up fits the window, and roads are drawn from a zoom a small one does not reach
 
 test('lanes map close up over Maharashtra: 1:10m coast, main roads and labels, nothing from outside', async ({ app, page, site }) => {
   test.setTimeout(180_000);

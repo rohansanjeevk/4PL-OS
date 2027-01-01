@@ -214,6 +214,7 @@ const ALIASES: Record<'party' | 'client' | 'location', Map<string, string>> = { 
 /** The canonical id for a reference id (#727): a merged duplicate counts under the record that stayed.
  *  Grouping readers use this; the events themselves keep the id they were written with. */
 export function canonicalRef(kind: 'party' | 'client' | 'location', id: string): string {
+  if (!ALIASES[kind].has(id)) return id; // the common case (#1472): no merged duplicate, no set to build
   let cur = id;
   const seen = new Set([cur]);
   for (;;) {

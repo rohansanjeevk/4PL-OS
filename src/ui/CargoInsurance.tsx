@@ -8,6 +8,7 @@ import {
   bindEvent,
   claimEvent,
   commissionEvent,
+  filterInsurancePolicies,
   laneRecord,
   laneText,
   partnerFor,
@@ -15,7 +16,9 @@ import {
   quoteEvent,
   requestFor,
   type GoodsType,
+  type InsuranceQueue,
 } from '@/kernel/insurance';
+import { cargoInsuranceSummary } from '@/kernel/metrics';
 import { Btn, cx } from './bits';
 
 const inr = (v: number) => `₹${Math.round(v).toLocaleString('en-IN')}`;
@@ -167,37 +170,58 @@ export function InsuranceLedger() {
   const ins = useMemo(() => projectInsurance(k.events), [k.events]);
   const policies = [...ins.byShipment.entries()].filter(([, x]) => x.policy);
   const [msg, setMsg] = useState<{ ok: boolean; t: string } | null>(null);
+  const [queue, setQueue] = useState<InsuranceQueue>('all');
+  const shown = filterInsurancePolicies(policies, queue, k.now);
   if (!k.canSimulate && !policies.length) return null;
   return (
     <section className="mt-6 text-[12.5px]" aria-label="Cargo insurance policies" data-testid="insurance-ledger">
       <h3 className="font-semibold">Cargo insurance</h3>
       <p className="text-muted">{k.canSimulate ? 'Practice: the partner and its policies are simulated.' : NO_LIVE_PARTNER}</p>
       {msg && <p className={msg.ok ? 'text-ok' : 'text-red'}>{msg.t}</p>}
+      {ins.byShipment.size > 0 && (() => { const sum = cargoInsuranceSummary(ins.byShipment.values(), k.now); return (
+        <p className="mt-1 text-muted" data-testid="insurance-summary">
+          {sum.liveQuotes} live {sum.liveQuotes === 1 ? 'quote' : 'quotes'} unbound · {sum.inForce} {sum.inForce === 1 ? 'policy' : 'policies'} in force (cover {inr(sum.coverInr)}, premium {inr(sum.premiumInr)}) · {sum.ended} ended · {sum.claimsSent} {sum.claimsSent === 1 ? 'claim' : 'claims'} sent ({inr(sum.claimsSentInr)})
+        </p>
+      ); })()}
       {policies.length === 0 ? (
         <p className="text-muted">No shipment is insured yet. Ask for a quote from a shipment.</p>
       ) : (
-        <table className="mt-1 w-full">
-          <thead className="text-left text-muted">
-            <tr>
-              <th className="py-1 font-normal">Shipment</th>
-              <th className="font-normal">Policy</th>
-              <th className="text-right font-normal">Cover</th>
-              <th className="text-right font-normal">Premium</th>
-              <th className="font-normal">Claims sent</th>
-            </tr>
-          </thead>
-          <tbody>
-            {policies.map(([sid, x]) => (
-              <tr key={sid} className="border-t border-line">
-                <td className="py-1">{(k.shipments.get(sid) ?? k.archived.get(sid))?.plan.ref ?? sid}</td>
-                <td className="mono">{x.policy!.number}</td>
-                <td className="text-right">{inr(x.policy!.coverInr)}</td>
-                <td className="text-right">{inr(x.policy!.premiumInr)}</td>
-                <td>{x.claims.length ? x.claims.map((c) => `${inr(c.amountInr)} (${c.ackRef})`).join(', ') : '–'}</td>
-              </tr>
+        <>
+          <div className="mt-2 flex flex-wrap items-center gap-1" role="group" aria-label="Show policies">
+            {([['all', 'All'], ['in-force', 'In force'], ['ended', 'Ended'], ['claim-sent', 'Claim sent']] as const).map(([v, label]) => (
+              <button key={v} aria-pressed={queue === v} onClick={() => setQueue(v)} className={`h-[26px] rounded-[4px] px-2.5 text-[12px] ${queue === v ? 'bg-ink text-bg' : 'hover:bg-hover'}`}>
+                {label}
+              </button>
             ))}
-          </tbody>
-        </table>
+            <span className="text-muted">Showing {shown.length} of {policies.length}</span>
+          </div>
+          {shown.length === 0 ? (
+            <p className="mt-1 text-muted">No policy is in this queue.</p>
+          ) : (
+            <table className="mt-1 w-full">
+              <thead className="text-left text-muted">
+                <tr>
+                  <th className="py-1 font-normal">Shipment</th>
+                  <th className="font-normal">Policy</th>
+                  <th className="text-right font-normal">Cover</th>
+                  <th className="text-right font-normal">Premium</th>
+                  <th className="font-normal">Claims sent</th>
+                </tr>
+              </thead>
+              <tbody>
+                {shown.map(([sid, x]) => (
+                  <tr key={sid} className="border-t border-line">
+                    <td className="py-1">{(k.shipments.get(sid) ?? k.archived.get(sid))?.plan.ref ?? sid}</td>
+                    <td className="mono">{x.policy!.number}</td>
+                    <td className="text-right">{inr(x.policy!.coverInr)}</td>
+                    <td className="text-right">{inr(x.policy!.premiumInr)}</td>
+                    <td>{x.claims.length ? x.claims.map((c) => `${inr(c.amountInr)} (${c.ackRef})`).join(', ') : '–'}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          )}
+        </>
       )}
       {k.canSimulate && policies.length > 0 && (
         <div className="mt-2 flex flex-wrap items-center gap-2">

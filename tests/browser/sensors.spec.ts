@@ -39,6 +39,8 @@ test('cargo sensors: sample readings, client limits, a shipment charted and its 
     if (found) break;
   }
   expect(found, 'an Aurum shipment with sample readings').toBe(true);
+  await expect(sec.getByTestId('sensor-practice-last')).toContainText('Practice tracker history');
+  await expect(sec.getByTestId('sensor-practice-last')).toContainText('SIM-');
   await expect(sec).toContainText('practice readings, not real');
   await expect(sec.getByTestId('sensor-limits-source')).toContainText("Aurum Pharma's limits");
   await expect(sec.locator('[data-testid="sensor-chart"][data-measure="temp"]')).toBeVisible();

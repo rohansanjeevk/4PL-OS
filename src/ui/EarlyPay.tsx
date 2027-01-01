@@ -7,9 +7,13 @@ import { PARTY } from '@/kernel/ref';
 import { sources } from '@/kernel/sources';
 import { earlyPayBlock, earlyPayRequest, EARLYPAY_NOTE, paidInvoiceIds, projectEarlyPay, requestFor, type EarlyPayState, type Lender } from '@/kernel/earlypay';
 import type { PayState } from '@/kernel/payables';
+import { earlyPayRows, filterEarlyPay, EARLYPAY_PAGE_SIZE, type EarlyPayQueue } from '@/kernel/earlypayqueue';
+import { earlyPaySummary } from '@/kernel/metrics';
+import { practiceExpiringOffers } from '@/kernel/earlypaypractice';
 import { Btn } from './bits';
-import { day } from './format';
+import { abs, day } from './format';
 
+const input = 'h-7 rounded-[4px] border border-line bg-raise px-2 text-[16px] sm:text-[12.5px]';
 const inr = (v: number) => `₹${Math.round(v).toLocaleString('en-IN')}`;
 const STATUS: Record<EarlyPayState['status'], string> = {
   requested: 'asked',
@@ -23,14 +27,20 @@ const STATUS: Record<EarlyPayState['status'], string> = {
 
 export function EarlyPayPanel({ st }: { st: PayState }) {
   const k = useKernel();
-  const now = Date.now();
+  const now = k.now;
   const [msg, setMsg] = useState('');
   const [busy, setBusy] = useState('');
-  const paid = useMemo(() => paidInvoiceIds(st.payables, st.runs, now), [st]); // eslint-disable-line react-hooks/exhaustive-deps
-  const ep = useMemo(() => projectEarlyPay(k.events, now, paid), [k.events, paid]); // eslint-disable-line react-hooks/exhaustive-deps
+  const [visible, setVisible] = useState(EARLYPAY_PAGE_SIZE);
+  const [queue, setQueue] = useState<EarlyPayQueue>('all');
+  const paid = useMemo(() => paidInvoiceIds(st.payables, st.runs, now), [st, now]);
+  const ep = useMemo(() => projectEarlyPay(k.events, now, paid), [k.events, paid, now]);
+  const expiring = useMemo(() => practiceExpiringOffers(st.payables, k.events, now, k.workspace, k.canSimulate), [st.payables, k.events, now, k.workspace, k.canSimulate]);
   if (k.workspace !== 'sandbox') return null;
   const admin = k.can('EARLYPAY_DECIDED');
-  const rows = st.payables.filter((p) => !p.paid || requestFor(ep, p.invoiceId)).slice(0, 25);
+  const eligible = earlyPayRows(st.payables, ep);
+  const filtered = filterEarlyPay(eligible, ep, queue, now);
+  const rows = filtered.slice(0, visible);
+  const hasMore = filtered.length > visible;
   const ask = async (invoiceId: string) => {
     setBusy(invoiceId);
     setMsg('');
@@ -38,8 +48,8 @@ export function EarlyPayPanel({ st }: { st: PayState }) {
       const [lender] = (await sources.lenders.load(k.workspace)) as Lender[];
       if (!lender) throw new Error('No lender is available here.');
       const p = st.payables.find((x) => x.invoiceId === invoiceId)!;
-      const requestId = `ep_${invoiceId}_${Date.now().toString(36)}`;
-      for (const e of earlyPayRequest({ payable: p, lender, requestId, now: Date.now(), ws: k.workspace, st: ep })) await k.record(e, 'earlypay', `${requestId}:${e.type}`);
+      const requestId = `ep_${invoiceId}_${now.toString(36)}`;
+      for (const e of earlyPayRequest({ payable: p, lender, requestId, now, ws: k.workspace, st: ep })) await k.record(e, 'earlypay', `${requestId}:${e.type}`);
     } catch (x) {
       setMsg((x as Error).message);
     } finally {
@@ -65,6 +75,30 @@ export function EarlyPayPanel({ st }: { st: PayState }) {
           {msg}
         </p>
       )}
+      {ep.size > 0 && (() => { const sum = earlyPaySummary(ep.values(), expiring.total); return (
+        <p className="mt-2 text-[12.5px] text-muted" data-testid="earlypay-summary">
+          {sum.waiting} simulated offer{sum.waiting === 1 ? '' : 's'} waiting{sum.expiringSoon ? ` · ${sum.expiringSoon} expiring within 24 hours` : ''}
+          {sum.accepted ? ` · ${sum.accepted} accepted awaiting repayment (${inr(sum.acceptedAdvanceInr)} advanced, simulated)` : ''}
+          {sum.finished ? ` · ${sum.settled} of ${sum.finished} finished requests settled (${Math.round((sum.settledShare ?? 0) * 100)}%)${sum.medianFeeShare != null ? `, median lender fee ${(sum.medianFeeShare * 100).toFixed(1)}% of the invoice net` : ''}` : ' · no finished requests yet'}
+        </p> ); })()}
+      {expiring.total > 0 && <section className="mt-2 text-[12px]" aria-label="Simulated offers nearing expiry">
+        <p className="text-amber">Simulated offers expiring within 24 hours (practice):</p>
+        <ul>{expiring.rows.map((r) => <li key={r.requestId}>Invoice {r.number} · stands until {abs(r.expiresAt)}</li>)}</ul>
+        {expiring.total > expiring.rows.length && <p>And {expiring.total - expiring.rows.length} more simulated offers.</p>}
+      </section>}
+      {eligible.length > 0 && (
+        <div className="mt-3 flex flex-wrap items-center gap-2">
+          <label className="text-[12.5px] text-muted" htmlFor="earlypay-queue">Show</label>
+          <select id="earlypay-queue" aria-label="Early payment queue" className={input} value={queue} onChange={(e) => { setQueue(e.target.value as EarlyPayQueue); setVisible(EARLYPAY_PAGE_SIZE); }}>
+            <option value="all">All invoices</option>
+            <option value="waiting">Simulated offer waiting</option>
+            <option value="expiringSoon">Expiring within 24 hours</option>
+            <option value="accepted">Accepted, awaiting repayment</option>
+            <option value="finished">Finished</option>
+          </select>
+          <span className="text-[12.5px] text-muted" data-testid="earlypay-queue-count">{filtered.length} of {eligible.length} shown</span>
+        </div>
+      )}
       <table className="tnum mt-2 w-full max-w-[1000px]" aria-label="Early payment">
         <thead className="text-left text-[11.5px] text-muted">
           <tr className="border-b border-line">
@@ -89,7 +123,7 @@ export function EarlyPayPanel({ st }: { st: PayState }) {
                   {r && <div>{STATUS[r.status]}{r.refusal ? `: ${r.refusal}` : ''}</div>}
                   {r?.offer && r.status === 'offered' && (
                     <div className="text-[12px]">
-                      The lender pays the carrier {inr(r.offer.advanceInr)} on {day(r.offer.payOn)} (fee {inr(r.offer.feeInr)} for {r.offer.days} days), and the payment run repays {inr(r.offer.netInr)} on {day(r.offer.repayOn)}. Stands until {day(r.offer.expiresAt)}.
+                      The lender pays the carrier {inr(r.offer.advanceInr)} on {day(r.offer.payOn)} (fee {inr(r.offer.feeInr)} for {r.offer.days} days), and the payment run repays {inr(r.offer.netInr)} on {day(r.offer.repayOn)}. Stands until {abs(r.offer.expiresAt)}.
                       <div className="mt-1 flex gap-2">
                         <Btn kind="solid" disabled={!admin} title={admin ? undefined : 'Accepting needs admin access'} onClick={() => decide(r, 'accepted')}>
                           Accept for the carrier
@@ -121,7 +155,9 @@ export function EarlyPayPanel({ st }: { st: PayState }) {
           })}
         </tbody>
       </table>
-      {!rows.length && <p className="mt-1 text-muted">No approved carrier invoice to pay yet.</p>}
+      {hasMore && <Btn kind="line" onClick={() => setVisible((n) => n + EARLYPAY_PAGE_SIZE)}>Show more invoices</Btn>}
+      {eligible.length > 0 && !filtered.length && <p className="mt-1 text-[12.5px] text-muted">No invoices in this queue.</p>}
+      {!eligible.length && <p className="mt-1 text-muted">No approved carrier invoice to pay yet.</p>}
     </section>
   );
 }

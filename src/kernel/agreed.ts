@@ -14,6 +14,7 @@
 // context (`ctx` null, callers that have no rate cards to pass) a load is ranked as it always was, except a live one, which has
 // no price then.
 import { cardAt, cardForClient, conv, legContract, money, noSizeText, SAMPLE_CARD_SOURCE, type CardState, type ChargeEvidence } from './audit';
+import { dateFormat } from './intl';
 import type { BookingPrice } from './bookingagent';
 import { sizeOnCard } from './cardsize';
 import { H } from './ids';
@@ -30,6 +31,8 @@ export interface AgreedCtx {
   now: number;
   /** the live workspace: agreed or typed prices only (#1513) */
   live?: boolean;
+  /** Carriers on booked loads in this workspace, regardless of lane. */
+  bookedCarriers?: ReadonlySet<string>;
 }
 export interface NoRate {
   partyId: string;
@@ -83,10 +86,20 @@ export function contractPrice(load: LoadState, legSeq: number, partyId: string, 
 const isSample = (c: { publishedBy: string; source?: string }) => c.publishedBy === 'system' || c.source === SAMPLE_CARD_SOURCE;
 /** A sample client, or a plant of the practice shipper: its loads are practice from end to end. */
 export const isPracticeClient = (id: string) => isBuiltin.client(id);
-const day = (t: number) => new Date(t).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' });
+const day = (t: number) => dateFormat('en-GB', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' }).format(t);
 
 /** A carrier as the app ships it. One the team has edited is the team's own. */
 const isListed = (p: (typeof PARTIES)[number]) => isBuiltin.party(p.id) && !isBuiltin.edited(p);
+
+/** Bookings identify a working relationship, but do not supply a price for another leg. */
+export function bookedCarriers(loads: Iterable<LoadState>, live: boolean): Set<string> {
+  const ids = new Set<string>();
+  for (const load of loads) {
+    if (load.status !== 'Booked' || (live && !load.live)) continue;
+    for (const leg of load.legs) if (leg.accepted?.partyId) ids.add(leg.accepted.partyId);
+  }
+  return ids;
+}
 
 /** The carriers on record that can run a leg: the practice catalogue's own, and those the team added. */
 export function carriersOn(leg: { mode: LoadState['legs'][number]['mode']; from: string; to: string }, rateCards?: Map<string, CardState>) {
@@ -126,6 +139,10 @@ export function legOffers(load: LoadState, legSeq: number, score: Map<string, Sc
   if (!ctx) return load.live ? { basis: 'none', ranked: [], noRate: [] } : { basis: 'catalogue', ranked: rank(), noRate: [] };
   const leg = laneLegTemplates(load.laneId).find((l) => l.seq === legSeq)!;
   const all = carriersOn(leg, ctx.rateCards);
+  const known = new Set(ctx.bookedCarriers ?? []);
+  for (const card of ctx.rateCards.values()) {
+    if ((card.versions?.length ? card.versions : [card]).some((v) => !isSample(v))) known.add(card.partyId);
+  }
   const t = startOf(load, ctx.now);
   const agreed = new Map<string, BookingPrice>();
   for (const p of all) {
@@ -134,7 +151,7 @@ export function legOffers(load: LoadState, legSeq: number, score: Map<string, Sc
     const price = contractPrice(load, legSeq, p.id, ctx);
     if (price) agreed.set(p.id, price);
   }
-  const rest = (skip: (id: string) => boolean) => all.filter((p) => !skip(p.id)).map((p): NoRate => ({ partyId: p.id, why: whyNoRate(load, leg, p.id, ctx), ...(ctx.live && isListed(p) && !ctx.rateCards.has(`rc:${p.id}:${leg.from}:${leg.to}`) ? { listed: true as const } : {}) })).sort((a, b) => Number(!!a.listed) - Number(!!b.listed));
+  const rest = (skip: (id: string) => boolean) => all.filter((p) => !skip(p.id)).map((p): NoRate => ({ partyId: p.id, why: whyNoRate(load, leg, p.id, ctx), ...(ctx.live && isListed(p) && !known.has(p.id) ? { listed: true as const } : {}) })).sort((a, b) => Number(!!a.listed) - Number(!!b.listed));
   if (agreed.size) {
     const price = (q: Quote): Quote => {
       const a = agreed.get(q.partyId)!;

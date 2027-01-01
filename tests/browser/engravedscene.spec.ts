@@ -57,7 +57,8 @@ test('on a phone a press on a pile chooses its day', async ({ app }) => {
   const floating = scene.locator('[data-box]').first();
   await expect(floating).toBeVisible();
   const box = (await scene.locator('[data-box]').evaluateAll((all) => all.map((b) => b.getBoundingClientRect()).map((r) => ({ w: r.width, h: r.height })))).sort((a, b) => b.h - a.h)[0];
-  expect(box.h, 'a line cut deep is at least 8 px high').toBeGreaterThanOrEqual(8);
+  // they share the space, so 25 open exceptions make each about 6.7 px; a fine line's box is 4 (#879)
+  expect(box.h, 'a line cut deep is at least 5 px high').toBeGreaterThanOrEqual(5);
   await floating.locator('rect').click(); // the swell: the way in to it belongs to the days it crosses
   await expect(scene.getByRole('group', { name: /^Days due/ }).locator('[aria-pressed="true"]')).toHaveCount(1);
   await expect(page.locator('main')).toBeVisible();

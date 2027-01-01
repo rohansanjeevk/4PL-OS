@@ -122,6 +122,20 @@ export interface Verdict {
   firstBreak?: { index: number; id: string; what: string };
   seals: number;
 }
+
+/** The queues the History integrity results can be filtered to (#1940): needs
+ *  attention is a broken or never-sealed history, or an intact one with events
+ *  recorded since its seal and not yet covered. Filtering changes only what is
+ *  shown; sealing and verification are unchanged. */
+export type VerdictQueue = 'attention' | 'broken' | 'unsealed' | 'since' | 'covered' | 'all';
+export function filterVerdicts<T extends Pick<Verdict, 'since' | 'status'>>(rows: readonly T[], queue: VerdictQueue): T[] {
+  if (queue === 'all') return [...rows];
+  if (queue === 'attention') return rows.filter((x) => x.status !== 'intact' || x.since > 0);
+  if (queue === 'since') return rows.filter((x) => x.status === 'intact' && x.since > 0);
+  if (queue === 'covered') return rows.filter((x) => x.status === 'intact' && x.since === 0);
+  return rows.filter((x) => x.status === queue);
+}
+
 /** Check a shipment's history against its seals. */
 export async function verify(shipmentId: string, events: KernelEvent[]): Promise<Verdict> {
   const seals = events

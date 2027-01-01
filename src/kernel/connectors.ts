@@ -10,6 +10,7 @@
 // Connectors that hold credentials run on the server (#551, #552); this file is the seam and the log. The only
 // provider in the browser is the simulated ERP, which runs in the sandbox only (rule 6) and says so (rule 8).
 import type { Order } from './orders';
+import { dateFormat } from './intl';
 import { sampleOrders } from './orders';
 import type { Product, ProductMaster } from './product';
 import { readProducts, sampleProductRows } from './product';
@@ -84,8 +85,9 @@ export const MAX_REFUSED_LOGGED = 50;
 const ERP_ORDER_FIELDS = ['Purchasing document', 'Sold-to party', 'Shipping point', 'Ship-to location', 'Material availability', 'Requested delivery', 'Incoterms', 'Material', 'Short text', 'Order quantity', 'Gross weight (KG)', 'Volume (M3)'];
 const day = (t: number) => Math.floor(t / 864e5);
 const when = (t: number, tz: string) => {
-  const p = Object.fromEntries(new Intl.DateTimeFormat('en-GB', { timeZone: tz, year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).formatToParts(t).map((x) => [x.type, x.value]));
-  return `${p.day}-${p.month}-${p.year} ${p.hour}:${p.minute}`;
+  const p = Object.fromEntries(dateFormat('en-GB', { timeZone: tz, year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).formatToParts(t).map((x) => [x.type, x.value]));
+  // year first: 03-01-2027 fits both day first and month first, so on days 1 to 12 every order would be refused
+  return `${p.year}-${p.month}-${p.day} ${p.hour}:${p.minute}`;
 };
 /** The simulated ERP's open orders for a day: the same records all day, so a second sync finds them all already in. Two records do not fit, on purpose. */
 export function simErpOrders(now: number, shipper?: ShipperPlanning): ExternalRecord[] {
@@ -250,6 +252,18 @@ export function syncLog(events: readonly Ev[], connectionId?: string): (SyncRun 
     out.push({ ...r, refused: Array.isArray(r.refused) ? r.refused : [], at: e0.recordedAt, by: e0.actor });
   }
   return out.sort((a, b) => b.at - a.at);
+}
+/** The queues a Connectors sync log can be filtered to (#1922): needs attention is a
+ *  failed run or one with records refused, in the same error, refused and test facts
+ *  each row already states. Filtering changes only what is shown. */
+export type SyncQueue = 'attention' | 'failed' | 'refused' | 'test' | 'real' | 'all';
+export function filterSyncRuns<T extends Pick<SyncRun, 'error' | 'refused' | 'refusedCount' | 'test'>>(rows: readonly T[], queue: SyncQueue): T[] {
+  const refused = (x: T) => (x.refusedCount ?? x.refused.length) > 0;
+  if (queue === 'all') return [...rows];
+  if (queue === 'attention') return rows.filter((x) => !!x.error || refused(x));
+  if (queue === 'failed') return rows.filter((x) => !!x.error);
+  if (queue === 'refused') return rows.filter(refused);
+  return rows.filter((x) => x.test === (queue === 'test'));
 }
 export const runText = (r: SyncRun) =>
   r.error && !r.fetched

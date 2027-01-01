@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react';
 import { useKernel } from '@/kernel/kernel';
 import type { Filter } from '@/kernel/analytics';
-import { DEFAULT_ASSUMPTIONS, valueDelivered, type ValueLine } from '@/kernel/value';
+import { DEFAULT_ASSUMPTIONS, filterValueLines, valueDelivered, type ValueLine, type ValueQueue } from '@/kernel/value';
 import { useUi } from './Shell';
 import { Chevron, cx, PageHead } from './bits';
 import { day } from './format';
@@ -15,6 +15,7 @@ export function Value({ f }: { f: Filter }) {
   const ui = useUi();
   const [mins, setMins] = useState({ u: String(DEFAULT_ASSUMPTIONS.minutesPerUpdate), i: String(DEFAULT_ASSUMPTIONS.minutesPerInvoice) });
   const [open, setOpen] = useState<string | null>('overbilling');
+  const [queue, setQueue] = useState<ValueQueue>('all');
   const a = { minutesPerUpdate: Math.max(0, Number(mins.u) || 0), minutesPerInvoice: Math.max(0, Number(mins.i) || 0) };
   const v = useMemo(
     // the period ends "now"; allow a minute for records stamped just after the last clock tick
@@ -22,6 +23,7 @@ export function Value({ f }: { f: Filter }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [f, k.invoices, k.plans, k.staging, k.exceptions, k.shipments, k.archived, a.minutesPerUpdate, a.minutesPerInvoice],
   );
+  const shown = filterValueLines(v.lines, queue);
   const field = 'tnum h-6 w-12 rounded-[4px] border border-line bg-raise px-1.5 text-[12px]';
   return (
     <div className="h-full overflow-y-auto">
@@ -36,8 +38,26 @@ export function Value({ f }: { f: Filter }) {
         sub={<div className="max-w-[90ch]">The first figure is measured from invoices. The second is an estimate from the twin and rests on an assumed cost per late delivery. They are shown side by side and never added together.</div>}
       />
       {k.workspace === 'sandbox' && <p className="border-b border-line bg-amberbg px-5 py-1.5 text-[12px] text-amber">Sandbox: the invoices, plans and shipments behind these figures are simulated.</p>}
+      <div className="flex flex-wrap items-center gap-1 border-b border-line px-5 py-2" role="group" aria-label="Delivered value queue">
+        {(
+          [
+            ['attention', 'Needs attention', 'Queue: delivered-value lines needing a look'],
+            ['measured', 'Measured', 'Queue: delivered-value lines from records'],
+            ['estimated', 'Estimated', 'Queue: delivered-value lines from assumptions'],
+            ['delivered', 'Measured, delivered', 'Queue: delivered-value lines from records with something delivered'],
+            ['all', 'All lines', 'Queue: every delivered-value line'],
+          ] as const
+        ).map(([val, label, aria]) => (
+          <button key={val} aria-label={aria} aria-pressed={queue === val} onClick={() => setQueue(val)} className={cx('min-h-[36px] rounded-[4px] px-2.5 text-[12px] sm:min-h-[26px]', queue === val ? 'bg-ink text-bg' : 'hover:bg-hover')}>
+            {label}
+          </button>
+        ))}
+        <span className="ml-auto text-[12px] text-muted">
+          {shown.length} of {v.lines.length} shown
+        </span>
+      </div>
       <div className="stat-row border-b border-line">
-        {v.lines.map((l) => (
+        {shown.map((l) => (
           <button key={l.id} onClick={() => setOpen(open === l.id ? null : l.id)} className={cx('border-r border-line px-5 py-3 text-left last:border-r-0 hover:bg-raise', open === l.id && 'bg-raise')}>
             <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11.5px] text-muted">
               {l.title}
@@ -47,7 +67,7 @@ export function Value({ f }: { f: Filter }) {
           </button>
         ))}
       </div>
-      {v.lines.map((l) => (
+      {shown.map((l) => (
         <section key={l.id} className="border-b border-line">
           <button className="flex w-full flex-wrap items-baseline gap-x-3 gap-y-1 px-5 py-3 text-left hover:bg-raise" onClick={() => setOpen(open === l.id ? null : l.id)} aria-expanded={open === l.id}>
             <Chevron open={open === l.id} className="self-center" />
@@ -95,6 +115,7 @@ export function Value({ f }: { f: Filter }) {
           )}
         </section>
       ))}
+      {!shown.length && <p className="px-5 py-3 text-[12.5px] text-muted">No value lines in this queue.</p>}
       <p className="max-w-[100ch] px-5 py-3 text-[12px] text-muted">
         Not counted here, because it cannot be measured honestly yet: demurrage and detention avoided after a free-time warning, and the time a warning saved. This board is for the team; it is not part of the client report.
       </p>

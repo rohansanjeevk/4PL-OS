@@ -3,7 +3,7 @@ import { useMemo, useState } from 'react';
 import { useKernel } from '@/kernel/kernel';
 import { LOC, LOCATIONS } from '@/kernel/ref';
 import { OTHER_DEFINITIONS } from '@/kernel/metrics';
-import { LATE_GRACE_MIN, bookErrors, dayStart, dayView, isClientSite, projectDocks, proposals, sampleDocks, siteStats, tzOffset, type ApptState, type DockSetup, type Proposal } from '@/kernel/docks';
+import { LATE_GRACE_MIN, bookErrors, dayStart, dayView, isClientSite, filterProposals, projectDocks, proposals, sampleDocks, siteStats, tzOffset, type ApptState, type DockSetup, type Proposal, type ProposalQueue } from '@/kernel/docks';
 import { Btn, cx, Empty, Intro, PageHead } from './bits';
 import { Def } from './Explore';
 import { useUi } from './Shell';
@@ -33,6 +33,7 @@ export function DocksView() {
   const site = st.setup.has(siteSel) ? siteSel : (sites[0] ?? '');
   const [dayOff, setDayOff] = useState(0);
   const [mode, setMode] = useState<'appts' | 'yard'>('appts');
+  const [queue, setQueue] = useState<ProposalQueue>('all');
   const [msg, setMsg] = useState<{ ok: boolean; t: string } | null>(null);
   const [reason, setReason] = useState<Record<string, string>>({});
   const [form, setForm] = useState({ site: '', docks: '3', slotMin: '60', openFrom: '6', openTo: '22', freeH: '2' });
@@ -76,8 +77,9 @@ export function DocksView() {
     setSite(s.site);
     setMsg({ ok: true, t: `Docks set up at ${place(s.site)}.` });
   };
-  const ownMoves = mine.filter((p) => p.kind === 'move' && !p.clientSite);
-  const books = mine.filter((p) => p.kind === 'book');
+  const ownMoves = filterProposals(mine, 'move').filter((p) => !p.clientSite);
+  const books = filterProposals(mine, 'book');
+  const shown = filterProposals(mine, queue);
   return (
     <div className="scroll-y h-full text-body" aria-label="Dock appointments">
       <PageHead
@@ -190,6 +192,24 @@ export function DocksView() {
             <p className="mt-1 text-muted">Every delivery on its way here has an appointment that fits when it is expected.</p>
           ) : (
             <>
+              <div className="mt-1 flex flex-wrap items-center gap-1">
+                {(
+                  [
+                    ['book', 'To book'],
+                    ['move', 'To move'],
+                    ['own-approval', 'Needs its own approval'],
+                    ['all', 'All'],
+                  ] as const
+                ).map(([v, label]) => (
+                  <button key={v} aria-pressed={queue === v} onClick={() => setQueue(v)} className={cx('min-h-[36px] rounded-[4px] px-2.5 text-[12px] sm:min-h-[26px]', queue === v ? 'bg-ink text-bg' : 'hover:bg-hover')}>
+                    {label}
+                  </button>
+                ))}
+                <span className="ml-auto text-[12px] text-muted" data-testid="dock-queue-count">
+                  {shown.length} of {mine.length} shown
+                </span>
+              </div>
+              {!shown.length && <p className="mt-1 text-muted">Nothing in this queue at {place(site)}.</p>}
               <div className="mt-1 flex flex-wrap gap-2">
                 {books.length > 0 && (
                   <Btn kind="solid" disabled={!k.canWrite} onClick={() => book(books)}>
@@ -208,9 +228,10 @@ export function DocksView() {
                   </Btn>
                 )}
               </div>
-              <table className="mt-2 w-full max-w-[1100px]" aria-label="Appointments to book or move">
+              <div className="max-lg:overflow-x-auto">
+              <table className="mt-2 w-full min-w-[640px] max-w-[1100px]" aria-label="Appointments to book or move">
                 <tbody>
-                  {mine.slice(0, 40).map((p) => (
+                  {shown.slice(0, 40).map((p) => (
                     <tr key={`${p.kind}:${p.sid}`} className="tnum border-b border-line2 align-middle">
                       <td className={cx('w-[70px] py-1.5 font-medium', p.kind === 'move' && 'text-amber')}>{p.kind === 'book' ? 'Book' : 'Move'}</td>
                       <td className="w-[130px] py-1.5">
@@ -245,6 +266,7 @@ export function DocksView() {
                   ))}
                 </tbody>
               </table>
+              </div>
             </>
           )}
 

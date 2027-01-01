@@ -52,6 +52,15 @@ export interface Reading {
   injection?: string;
 }
 
+/** The queues the terms read filter to on the contract reader (#2084), by the same kind each row states. */
+export type TermQueue = 'money' | 'freetime' | 'parties' | 'all';
+export function filterTerms<T extends Pick<Term, 'kind'>>(list: readonly T[], queue: TermQueue): T[] {
+  if (queue === 'all') return [...list];
+  if (queue === 'money') return list.filter((t) => t.kind === 'base' || t.kind === 'charge');
+  if (queue === 'freetime') return list.filter((t) => t.kind === 'demurrage' || t.kind === 'detention' || t.kind === 'storage');
+  return list.filter((t) => t.kind === 'carrier' || t.kind === 'lane' || t.kind === 'pol' || t.kind === 'pod' || t.kind === 'validity');
+}
+
 // ---------- shared helpers ----------
 export { locate };
 const CCY: [RegExp, Ccy][] = [

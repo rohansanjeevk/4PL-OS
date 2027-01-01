@@ -8,7 +8,7 @@ import { conv, money, type RateCard } from '@/kernel/audit';
 import { LOC, LOCATIONS } from '@/kernel/ref';
 import { allLanes } from '@/kernel/lanes';
 import { weekLabel, weekStart } from '@/kernel/surcharges';
-import { DEFAULT_INPUTS, DEFAULT_TRUCK, INPUT_LABEL, TRUCK_LABEL, TRUCKS, gapToRate, inputErrors, isTruck, shouldCost, tollErrors, type CostLeg, type Estimate, type ShouldCostInputs, type TollEntry, type TruckInputs } from '@/kernel/shouldcost';
+import { DEFAULT_INPUTS, DEFAULT_TRUCK, INPUT_LABEL, TRUCK_LABEL, TRUCKS, filterTolls, gapToRate, inputErrors, isTruck, shouldCost, tollErrors, type CostLeg, type Estimate, type ShouldCostInputs, type TollEntry, type TollQueue, type TruckInputs } from '@/kernel/shouldcost';
 import { Btn, cx, Intro, PageHead } from './bits';
 import { NumberBox } from './NumberBox';
 import { abs } from './format';
@@ -280,6 +280,8 @@ function Tolls({ admin }: { admin: boolean }) {
   const [msg, setMsg] = useState<{ ok: boolean; t: string } | null>(null);
   const [importing, setImporting] = useState(false);
   const rows = useMemo(() => [...st.tolls.values()].sort((a, b) => a.from.localeCompare(b.from) || a.to.localeCompare(b.to) || a.truck.localeCompare(b.truck)), [st.tolls]);
+  const [queue, setQueue] = useState<TollQueue>('all');
+  const shown = filterTolls(rows, queue, k.now);
   return (
     <section aria-label="Tolls" className="space-y-2">
       <h2 className="text-section font-semibold">Tolls</h2>
@@ -353,8 +355,29 @@ function Tolls({ admin }: { admin: boolean }) {
           </Later>
         </div>
       )}
-      {rows.length > 0 ? (
-        <table className="w-full text-[12.5px]" aria-label="Tolls by lane and truck">
+      {rows.length > 0 && (
+        <div className="flex flex-wrap items-center gap-1">
+          {(
+            [
+              ['stale', 'Checked before the revision', 'Queue: tolls checked before the revision'],
+              ['fresh', 'Checked since', 'Queue: tolls checked since the revision'],
+              ['noPlazas', 'Plazas not recorded', 'Queue: tolls with plazas not recorded'],
+              ['all', 'All tolls', 'Queue: every toll'],
+            ] as const
+          ).map(([v, label, aria]) => (
+            <button key={v} aria-label={aria} aria-pressed={queue === v} onClick={() => setQueue(v)} className={cx('min-h-[36px] rounded-[4px] px-2.5 text-[12px] sm:min-h-[26px]', queue === v ? 'bg-ink text-bg' : 'hover:bg-hover')}>
+              {label}
+            </button>
+          ))}
+          <span className="ml-auto text-[12px] text-muted">
+            {shown.length} of {rows.length} shown
+          </span>
+        </div>
+      )}
+      {rows.length > 0 && shown.length === 0 && <p className="text-[12.5px] text-muted">No tolls in this queue.</p>}
+      {shown.length > 0 ? (
+        <div className="scroll-x">
+        <table className="w-full text-[12.5px] max-sm:min-w-[560px]" aria-label="Tolls by lane and truck">
           <thead>
             <tr className="text-left text-[11.5px] text-muted">
               <th className="py-1 font-medium">Lane</th>
@@ -366,7 +389,7 @@ function Tolls({ admin }: { admin: boolean }) {
             </tr>
           </thead>
           <tbody>
-            {rows.map((r) => (
+            {shown.map((r) => (
               <tr key={`${r.from}|${r.to}|${r.truck}`} className="border-t border-line2">
                 <td className="py-1.5">
                   {placeName(r.from)} → {placeName(r.to)}
@@ -382,9 +405,10 @@ function Tolls({ admin }: { admin: boolean }) {
             ))}
           </tbody>
         </table>
-      ) : (
+        </div>
+      ) : rows.length === 0 ? (
         <p className="text-[12.5px] text-muted">No tolls yet.</p>
-      )}
+      ) : null}
     </section>
   );
 }

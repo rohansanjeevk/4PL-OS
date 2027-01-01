@@ -29,6 +29,16 @@ export const delayLimitH = (mode: Mode) => MODE_SLA[mode].etaDriftH;
 /** Per-lane overrides of the mode thresholds, keyed `mode|from|to` (#99). Filled by applySla from SLA_SET events. */
 export const LANE_SLA: Record<string, Partial<ModeThresholds>> = {};
 export const laneSlaKey = (mode: Mode, from: string, to: string) => `${mode}|${from}|${to}`;
+
+/** The lane-override queues (#2010): by which of the three shown values an override sets; every value is all three. */
+export type LaneOverrideQueue = 'customs' | 'drift' | 'grace' | 'every' | 'all';
+export function filterLaneOverrides<T extends Partial<ModeThresholds>>(rows: readonly (readonly [string, T])[], queue: LaneOverrideQueue): (readonly [string, T])[] {
+  if (queue === 'customs') return rows.filter(([, o]) => o.customsH != null);
+  if (queue === 'drift') return rows.filter(([, o]) => o.etaDriftH != null);
+  if (queue === 'grace') return rows.filter(([, o]) => o.milestoneGraceH != null);
+  if (queue === 'every') return rows.filter(([, o]) => o.etaDriftH != null && o.milestoneGraceH != null && o.customsH != null);
+  return [...rows];
+}
 /** The thresholds for one leg: its lane's own values where set, its mode's otherwise. */
 export function legSla(l: { mode: Mode; from: string; to: string }): ModeThresholds {
   const o = LANE_SLA[laneSlaKey(l.mode, l.from, l.to)];

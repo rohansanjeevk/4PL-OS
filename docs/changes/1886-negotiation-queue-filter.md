@@ -1,0 +1,3 @@
+## Counter-offers: filter the negotiation list by queue (#1886)
+
+The Counter-offers list now filters to needs a person, open, settled, stopped, ended or all talks, with an N of M shown count and an empty-queue message; the filter row wraps on a phone and its buttons are taller there. The rule is defined once in `kernel/negotiation.ts` (`filterNegotiations`), using the same status each talk already shows, so ended is every talk no longer open and the queues agree with the record counts above the list. Bids that can still be negotiated stay listed under All talks and Open. No metrics or README change; no new events; limits, rounds, the gate and award rules are unchanged, carriers stay simulated and nothing is sent.

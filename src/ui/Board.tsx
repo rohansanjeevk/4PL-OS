@@ -4,7 +4,7 @@ import { useKernel } from '@/kernel/kernel';
 import { useEvolution, type ViewSpec } from '@/kernel/evolution';
 import type { ModuleDef } from '@/kernel/evolve';
 import { getSample } from '@/kernel/ai';
-import { moved, type Board as BoardT, type Pin } from '@/kernel/boards';
+import { filterPins, moved, type Board as BoardT, type Pin, type PinQueue } from '@/kernel/boards';
 import { questionView } from '@/kernel/boardquestion';
 import { ViewRender } from './Evolution';
 import { Btn, cx, Empty, PageHead, Waiting } from './bits';
@@ -18,10 +18,12 @@ export function BoardView() {
   const [err, setErr] = useState<string | null>(null);
   const [draft, setDraft] = useState<{ spec: ViewSpec; title: string; q: string; module?: ModuleDef } | null>(null);
   const [viewing, setViewing] = useState<string>(k.me);
+  const [queue, setQueue] = useState<PinQueue>('all');
   const mine: BoardT = k.boards.get(k.me) ?? { owner: k.me, pins: [], shared: false };
   const shared = [...k.boards.values()].filter((b) => b.owner !== k.me && b.shared && b.pins.length);
   const board = viewing === k.me ? mine : (k.boards.get(viewing) ?? mine);
   const own = board.owner === k.me;
+  const shown = filterPins(board.pins, queue);
   const byRules = () => {
     const v = questionView(q.trim(), k.list, k.exceptions, k.now);
     setDraft({ spec: v, title: v.title, q: q.trim() });
@@ -110,12 +112,36 @@ export function BoardView() {
       {!board.pins.length ? (
         <Empty title="Nothing pinned yet">Ask for a chart above and pin it. It will be here, up to date, every time.</Empty>
       ) : (
-        <div className="grid gap-px bg-line lg:grid-cols-2">
-          {board.pins.map((p, i) => (
-            <PinCard key={p.id} p={p} own={own} first={i === 0} last={i === board.pins.length - 1} order={board.pins.map((x) => x.id)} />
-          ))}
-          {board.pins.length % 2 === 1 && <div className="hidden bg-bg lg:block" />}
-        </div>
+        <>
+          <div className="flex flex-wrap items-center gap-1 border-b border-line px-5 py-2" role="group" aria-label="Pinned chart queue">
+            {(
+              [
+                ['question', 'By rule', 'Queue: pinned charts built by rule'],
+                ['query', 'Saved queries', 'Queue: pinned charts from saved queries'],
+                ['module', 'Written by Claude', 'Queue: pinned charts written in the sandbox'],
+                ['all', 'All pins', 'Queue: every pinned chart'],
+              ] as const
+            ).map(([val, label, aria]) => (
+              <button key={val} aria-label={aria} aria-pressed={queue === val} onClick={() => setQueue(val)} className={cx('min-h-[36px] rounded-[4px] px-2.5 text-[12px] sm:min-h-[26px]', queue === val ? 'bg-ink text-bg' : 'hover:bg-hover')}>
+                {label}
+              </button>
+            ))}
+            <span className="ml-auto text-[12px] text-muted">
+              {shown.length} of {board.pins.length} shown
+            </span>
+          </div>
+          {!shown.length ? (
+            <p className="px-5 py-3 text-[12.5px] text-muted">No pinned charts in this queue.</p>
+          ) : (
+            <div className="grid gap-px bg-line lg:grid-cols-2">
+              {shown.map((p) => {
+                const i = board.pins.indexOf(p);
+                return <PinCard key={p.id} p={p} own={own} first={i === 0} last={i === board.pins.length - 1} order={board.pins.map((x) => x.id)} />;
+              })}
+              {shown.length % 2 === 1 && <div className="hidden bg-bg lg:block" />}
+            </div>
+          )}
+        </>
       )}
     </div>
   );

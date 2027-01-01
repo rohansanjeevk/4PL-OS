@@ -12,6 +12,7 @@ import {
   LOW_COVER_D,
   concentration,
   disruptionErrors,
+  filterConcentration,
   isTier1,
   linkErrors,
   nodeErrors,
@@ -23,6 +24,7 @@ import {
   supplierName,
   tierOf,
   tier1Site,
+  type ConcentrationQueue,
   type SubSupplier,
   type SupplyDisruption,
   type SupplyKind,
@@ -56,9 +58,12 @@ export function SupplierRisk() {
   const conc = useMemo(() => concentration(map, k.shipments.values(), k.orders.values(), byShip), [map, k.shipments, k.orders, byShip]);
   const clients = useMemo(() => [...new Set([...[...st.keys()].map((x) => x.slice(0, x.indexOf('|'))), ...[...map.nodes.values()].map((n) => n.clientId)])].sort(), [st, map]);
   const [client, setClient] = useState('');
+  const [concQueue, setConcQueue] = useState<ConcentrationQueue>('all');
   const cl = client || clients[0] || '';
   const tier1 = useMemo(() => [...new Set([...[...st.keys()].filter((x) => x.startsWith(`${cl}|`)), ...[...map.links.values()].filter((l) => l.clientId === cl && isTier1(l.to)).map((l) => l.to)])].sort(), [st, map, cl]);
   const subs = [...map.nodes.values()].filter((n) => n.clientId === cl).sort((a, b) => (tierOf(map, a.id) ?? 99) - (tierOf(map, b.id) ?? 99) || a.name.localeCompare(b.name));
+  const concRows = conc.filter((c) => !cl || c.clientId === cl);
+  const shownConc = filterConcentration(concRows, concQueue);
   const name = (r: string) => supplierName(map, r, named);
   const [msg, setMsg] = useState<{ ok: boolean; t: string } | null>(null);
   const [nf, setNf] = useState({ name: '', country: '', region: '', supplies: '' });
@@ -436,34 +441,53 @@ export function SupplierRisk() {
         <h2 className="text-section font-semibold">Items that depend on one supplier or one country</h2>
         <Def name={OTHER_DEFINITIONS.supplyConcentration.name} text={OTHER_DEFINITIONS.supplyConcentration.definition} />
       </div>
-      {conc.filter((c) => !cl || c.clientId === cl).length === 0 ? (
+      {concRows.length === 0 ? (
         <p className="text-muted">None for this client.</p>
       ) : (
-        <table className="mt-1 w-full" aria-label="Concentration">
-          <thead className="text-left text-muted">
-            <tr>
-              <th className="py-1 font-normal">Item</th>
-              <th className="px-2 font-normal">Tier 1 suppliers</th>
-              <th className="px-2 font-normal">Depends on</th>
-            </tr>
-          </thead>
-          <tbody>
-            {conc
-              .filter((c) => !cl || c.clientId === cl)
-              .slice(0, 200)
-              .map((c) => (
-                <tr key={`${c.clientId}|${c.sku}`} className="border-t border-line">
-                  <td className="py-1">
-                    <span className="mono">{c.sku}</span> <span className="text-muted">{c.description}</span>
-                  </td>
-                  <td className="px-2">{c.tier1.map(name).join(', ')}</td>
-                  <td className="px-2">
-                    {[c.tier1.length === 1 ? `one tier 1 supplier, ${name(c.tier1[0])}` : '', c.chokepoints.length ? `${c.chokepoints.map(name).join(', ')} behind every tier 1 supplier` : '', c.oneCountry ? `tier 1 suppliers all in ${c.oneCountry}` : ''].filter(Boolean).join('; ')}
-                  </td>
+        <>
+          <div className="mt-2 flex flex-wrap items-center gap-1">
+            {(
+              [
+                ['one-tier1', 'One tier 1 supplier'],
+                ['chokepoint', 'Chokepoint behind every tier 1'],
+                ['one-country', 'Tier 1 all in one country'],
+                ['all', 'All'],
+              ] as const
+            ).map(([v, label]) => (
+              <button key={v} aria-pressed={concQueue === v} onClick={() => setConcQueue(v)} className={cx('min-h-[36px] rounded-[4px] px-2.5 text-[12px] sm:min-h-[26px]', concQueue === v ? 'bg-ink text-bg' : 'hover:bg-hover')}>
+                {label}
+              </button>
+            ))}
+            <span className="ml-auto text-[12px] text-muted" data-testid="concentration-queue-count">
+              {shownConc.length} of {concRows.length} shown
+            </span>
+          </div>
+          {!shownConc.length && <p className="mt-1 text-muted">No items in this queue.</p>}
+          <div className="overflow-x-auto">
+            <table className="mt-1 w-full" aria-label="Concentration">
+              <thead className="text-left text-muted">
+                <tr>
+                  <th className="py-1 font-normal">Item</th>
+                  <th className="px-2 font-normal">Tier 1 suppliers</th>
+                  <th className="px-2 font-normal">Depends on</th>
                 </tr>
-              ))}
-          </tbody>
-        </table>
+              </thead>
+              <tbody>
+                {shownConc.slice(0, 200).map((c) => (
+                  <tr key={`${c.clientId}|${c.sku}`} className="border-t border-line">
+                    <td className="py-1">
+                      <span className="mono">{c.sku}</span> <span className="text-muted">{c.description}</span>
+                    </td>
+                    <td className="px-2">{c.tier1.map(name).join(', ')}</td>
+                    <td className="px-2">
+                      {[c.tier1.length === 1 ? `one tier 1 supplier, ${name(c.tier1[0])}` : '', c.chokepoints.length ? `${c.chokepoints.map(name).join(', ')} behind every tier 1 supplier` : '', c.oneCountry ? `tier 1 suppliers all in ${c.oneCountry}` : ''].filter(Boolean).join('; ')}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </>
       )}
       <Inbound />
       </div>

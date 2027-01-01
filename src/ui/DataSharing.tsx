@@ -15,7 +15,7 @@ import { POOL_MIN_PRICES, POOL_MIN_TEAMS, poolSink, sendAll, shownBenchmarks, tu
 import type { SharingBatch } from '@/kernel/datasharing';
 import { Btn, cx } from './bits';
 import { abs } from './format';
-import { DATA_INDEX_LICENCE, DATA_INDEX_METHODOLOGY, DATA_INDEX_METHODOLOGY_VERSION, dataIndexAccess, dataIndicesCsv, dataIndicesJson, sampleDataIndices } from '@/kernel/dataindices';
+import { DATA_INDEX_LICENCE, DATA_INDEX_METHODOLOGY, DATA_INDEX_METHODOLOGY_VERSION, dataIndexAccess, dataIndicesCsv, dataIndicesJson, filterDataIndices, sampleDataIndices, type DataIndexQueue } from '@/kernel/dataindices';
 import { saveFile } from './savefile';
 
 const PREVIEW_ROWS = 12;
@@ -363,6 +363,8 @@ function DataIndicesPanel({ now, contributor }: { now: number; contributor: bool
   const indices = useMemo(() => sampleDataIndices(now), [now]);
   const access = dataIndexAccess(contributor);
   const [msg, setMsg] = useState<string | null>(null);
+  const [queue, setQueue] = useState<DataIndexQueue>('all');
+  const shown = filterDataIndices(indices, queue);
   const figure = (f: { value: number; low: number; high: number; teams: number; observations: number } | undefined, format: (v: number) => string) =>
     f ? (
       <>
@@ -377,6 +379,26 @@ function DataIndicesPanel({ now, contributor }: { now: number; contributor: bool
       <p className="mt-1 text-[12.5px] text-muted">
         Practice indices for banks, analysts and large shippers, built only from simulated opted-in contributions. Rate, transit and on-time figures appear only where at least {POOL_MIN_TEAMS} teams and {POOL_MIN_PRICES} observations stand behind them, as medians with ranges and counts. {access.note}
       </p>
+      <div className="mt-2 flex flex-wrap items-center gap-1">
+        {(
+          [
+            ['attention', 'Needs attention', 'Queue: simulated lane weeks with a figure missing'],
+            ['no-rate', 'No rate yet', 'Queue: simulated lane weeks with no rate index'],
+            ['no-transit', 'No transit yet', 'Queue: simulated lane weeks with no transit index'],
+            ['no-ontime', 'No on-time yet', 'Queue: simulated lane weeks with no on-time index'],
+            ['complete', 'Every figure present', 'Queue: simulated lane weeks with every figure present'],
+            ['all', 'All lane weeks', 'Queue: every simulated lane week'],
+          ] as const
+        ).map(([v, label, aria]) => (
+          <button key={v} aria-label={aria} aria-pressed={queue === v} onClick={() => setQueue(v)} className={cx('min-h-[36px] rounded-[4px] px-2.5 text-[12px] sm:min-h-[26px]', queue === v ? 'bg-ink text-bg' : 'hover:bg-hover')}>
+            {label}
+          </button>
+        ))}
+        <span className="ml-auto text-[12px] text-muted" data-testid="data-index-queue-count">
+          {shown.length} of {indices.length} shown
+        </span>
+      </div>
+      {!shown.length && <p className="mt-2 text-[12px] text-muted">{indices.length ? 'No lane weeks in this queue.' : 'No simulated lane weeks yet.'}</p>}
       <div className="mt-2 overflow-x-auto">
         <table className="w-full text-[12px]" data-testid="data-indices-table">
           <thead>
@@ -391,7 +413,7 @@ function DataIndicesPanel({ now, contributor }: { now: number; contributor: bool
             </tr>
           </thead>
           <tbody>
-            {indices.map((x) => (
+            {shown.map((x) => (
               <tr key={`${x.week}|${x.mode}|${x.from}|${x.to}|${x.unit}`} className="border-t border-line2 align-top">
                 <td className="tnum py-1 pr-2">{x.week}</td>
                 <td className="py-1 pr-2">{MODE_LABEL[x.mode] ?? x.mode}</td>

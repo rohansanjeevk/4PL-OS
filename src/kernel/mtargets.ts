@@ -99,6 +99,16 @@ export function views(rows: Row[], set: Map<string, MTarget & { by: string; at: 
   const rank: Record<Standing, number> = { unlikely: 0, uncertain: 1, unknown: 2, likely: 3 };
   return out.sort((a, b) => rank[a.standing] - rank[b.standing] || a.label.localeCompare(b.label));
 }
+/** The queues the Targets list can be filtered to (#1904): needs attention is unlikely or
+ *  uncertain, in the same standing meanings the summary already counts; the rest are one
+ *  standing each. Filtering changes only what is shown; it never sets a target or records
+ *  one as at risk. */
+export type TargetQueue = 'attention' | Standing | 'all';
+export function filterTargets<T extends { standing: Standing }>(rows: readonly T[], queue: TargetQueue): T[] {
+  if (queue === 'all') return [...rows];
+  if (queue === 'attention') return rows.filter((x) => x.standing === 'unlikely' || x.standing === 'uncertain');
+  return rows.filter((x) => x.standing === queue);
+}
 /** The at-risk events still to record this week: unlikely targets not yet flagged for this week. */
 export function newRisks(v: TargetView[], risks: Map<string, number[]>, now: number): MTargetEvent[] {
   const week = weekOf(now);

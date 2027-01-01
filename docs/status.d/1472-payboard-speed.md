@@ -1,0 +1,4 @@
+---
+section: session-log
+---
+- Before paying board speed (#1472): `payBoard` 60–101 ms offline at 10,000 simulated shipments (20,819 invoices), carbon scan about 1 ms of it (no ETS/FUELEU lines in the simulated invoices); copy keys for every invoice were the largest cost, then judging and repeated money words. Keys now only for a staged candidate's carrier, judging is one walk with money words kept per board, and the board uses new `carbonQuestions` (same judge, words and order as `carbonLines` questions; no contract, lazy estimate, no full line built). Interleaved on a busy machine about 123 → 61 ms best at 10,000. Figures and reasons identical by seeded hash at 2,000 (`ee36536b`) and 10,000 (`5351703`); planted carbon verdicts and a staged copy pinned in `scale1472payboardtest`. No event, seam or KernelApi change; `PayInput.contractFor` is still accepted but the board no longer asks it.

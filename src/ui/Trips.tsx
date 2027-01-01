@@ -14,7 +14,7 @@ import type { OrderState } from '@/kernel/orders';
 import { Btn, cx, Intro, PageHead } from './bits';
 import { TripTimeline } from './TripTimeline';
 import { abs } from './format';
-import { DEFAULT_ROAD_TIMING, noEntryErrors, partsText, roadTimeSettings, sampleNoEntry, SIZE_LABEL, timingErrors, timingNote, type NoEntry, type RoadTiming, type TruckSize } from '@/kernel/roadtime';
+import { DEFAULT_ROAD_TIMING, filterWindows, noEntryErrors, partsText, roadTimeSettings, sampleNoEntry, SIZE_LABEL, timingErrors, timingNote, type NoEntry, type RoadTiming, type TruckSize, type WindowQueue } from '@/kernel/roadtime';
 import { CLASS_NAMES } from '@/kernel/roads';
 
 // the trip's route on a map (#705): MapLibre and the basemap load only when it is opened
@@ -351,6 +351,8 @@ function RoadTimePanel() {
   const cur = t ?? road.timing;
   const tErr = timingErrors(cur);
   const [msg, setMsg] = useState('');
+  const [queue, setQueue] = useState<WindowQueue>('all');
+  const shown = filterWindows(road.windows, queue);
   const canT = k.canWrite && k.can('ROAD_TIMING_SET');
   const canW = k.canWrite && k.can('NO_ENTRY_SET');
   const saveTiming = async (x: RoadTiming) => {
@@ -416,7 +418,29 @@ function RoadTimePanel() {
         <section aria-label="City no-entry hours">
           <h3 className="font-semibold">City no-entry hours</h3>
           <p className="text-muted">The hours when trucks of some sizes may not enter a city, as the team has found them in the city's notices: entered here with where they come from and the day they were checked. They are not presented as current law; check them before relying on a time. A truck reaching a city inside one waits at the edge until it ends. Size is judged from the truck's payload.</p>
+          {road.windows.length > 0 && (
+            <div className="mt-1.5 flex flex-wrap items-center gap-1">
+              {(
+                [
+                  ['heavy', 'Heavy trucks', 'Queue: windows covering heavy trucks'],
+                  ['medium', 'Medium trucks', 'Queue: windows covering medium trucks'],
+                  ['light', 'Light trucks', 'Queue: windows covering light trucks'],
+                  ['sample', 'Sample', 'Queue: sample windows for practice'],
+                  ['all', 'All windows', 'Queue: every window on file'],
+                ] as const
+              ).map(([v, label, aria]) => (
+                <button key={v} aria-label={aria} aria-pressed={queue === v} onClick={() => setQueue(v)} className={cx('min-h-[36px] rounded-[4px] px-2.5 text-[12px] sm:min-h-[26px]', queue === v ? 'bg-ink text-bg' : 'hover:bg-hover')}>
+                  {label}
+                </button>
+              ))}
+              <span className="ml-auto text-[12px] text-muted">
+                {shown.length} of {road.windows.length} shown
+              </span>
+            </div>
+          )}
+          {road.windows.length > 0 && shown.length === 0 && <p className="mt-1.5 text-muted">No windows in this queue.</p>}
           {road.windows.length > 0 ? (
+            <div className="overflow-x-auto">
             <table className="mt-1 text-[12.5px]" aria-label="No-entry windows">
               <thead className="text-left text-[11.5px] text-muted">
                 <tr>
@@ -429,7 +453,7 @@ function RoadTimePanel() {
                 </tr>
               </thead>
               <tbody>
-                {road.windows.map((w) => (
+                {shown.map((w) => (
                   <tr key={w.id} className="border-t border-line2">
                     <td className="py-1 pr-3">
                       {w.city}
@@ -452,6 +476,7 @@ function RoadTimePanel() {
                 ))}
               </tbody>
             </table>
+            </div>
           ) : (
             <p className="mt-1 text-muted">None on file: trip times assume trucks may enter any city at any hour.</p>
           )}

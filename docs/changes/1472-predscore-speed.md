@@ -1,0 +1,3 @@
+## Prediction quality opens faster at 10,000 shipments (#1472)
+
+The Prediction quality tab was the slowest Analytics tab at 10,000 simulated shipments (7,853 ms long task). Profiling `scoreClaims` offline put most of the cost in formatting a day label for every claim with `toLocaleDateString`; labels are now cached per UTC day, since the label depends only on the date. The scorecard's week buckets also push into their arrays instead of spread-copying them per claim. Offline on the seeded 10,000-shipment log, `scoreClaims` went from about 2,005 ms to about 523 ms, with the claims hash identical to the old code's.

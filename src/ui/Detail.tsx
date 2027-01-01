@@ -37,6 +37,8 @@ import { TrackingLink } from './TrackingLink';
 import { bandsFor } from '@/kernel/tracklink';
 import { primaryMode } from '@/kernel/analytics';
 import { Journey, type JourneyTarget } from './Journey';
+import { milestoneShape } from './journeyshapes';
+import { DOT_SHAPE } from './markshape';
 import { JourneyScene } from './JourneyScene';
 import { SeeAsItWas, ThenAndNow } from './TimeMachine';
 
@@ -373,7 +375,7 @@ function Timeline({ s, now, canRecord }: { s: ShipmentState; now: number; canRec
                   return (
                     <tr key={m.code} id={`step-${key}`} className="group border-t border-line2 align-top">
                       <td className="py-1 pr-2">
-                        <span className={cx('mr-1.5 inline-block h-2 w-2 rounded-full', m.act != null ? 'bg-ok' : overdue ? 'bg-red' : m.est != null ? 'bg-amber' : 'border border-faint')} />
+                        <span aria-hidden className={cx('mr-1.5 inline-block h-2 w-2 rounded-full', m.act != null ? 'bg-ok' : overdue ? 'bg-red' : m.est != null ? 'bg-amber' : 'border border-faint', DOT_SHAPE[milestoneShape(m.act != null, overdue)])} />
                         <span title={std ? `Standard code: ${std}` : undefined}>{MILESTONE_LABEL[m.code]}</span>
                         {m.code === 'DELIVERED' && m.act != null && <span className={cx('ml-1 text-[11px]', s.podUploaded ? 'text-ok' : 'text-amber')}>{s.podUploaded ? 'POD' : 'no POD'}</span>}
                       </td>

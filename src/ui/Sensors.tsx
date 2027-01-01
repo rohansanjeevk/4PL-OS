@@ -2,9 +2,10 @@
 // person sets for a shipment or a client, and the readings beside a claim. The judging is in kernel/sensors.ts.
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useKernel } from '@/kernel/kernel';
-import { CLIENT_SENSOR_LIMITS, SAMPLE_LIMITS, describe, legAt, limitsOf } from '@/kernel/sensors';
+import { CLIENT_SENSOR_LIMITS, SAMPLE_LIMITS, describe, filterClientLimits, legAt, limitsOf, type ClientLimitsQueue } from '@/kernel/sensors';
 import { EMPTY_FORM, formOf, limitsFromForm, limitsText, sensorView, thin, type LimitsForm, type MeasureSeries, type SensorView } from '@/kernel/sensorview';
 import { allowsEvent } from '@/kernel/roles';
+import { practiceSensorLastReadings } from '@/kernel/sensorpractice';
 import { deviceErrors, linkWords, type LinkedDevice } from '@/kernel/sensorlinks';
 import { CLIENT, CLIENTS } from '@/kernel/ref';
 import type { ShipmentState } from '@/kernel/types';
@@ -157,6 +158,7 @@ function LimitsFields({ f, set }: { f: LimitsForm; set: (f: LimitsForm) => void 
 export function ShipmentSensors({ s, live, now }: { s: ShipmentState; live: boolean; now: number }) {
   const k = useKernel();
   const v = useMemo(() => sensorView(s, now), [s, now]);
+  const practiceLast = useMemo(() => practiceSensorLastReadings(s, now, k.workspace === 'sandbox' && k.canSimulate), [s, now, k.workspace, k.canSimulate]);
   const own = useMemo(() => [...s.events].reverse().find((e) => e.type === 'SENSOR_LIMITS_SET' && e.scope === 'shipment' && e.key === s.id), [s.events, s.id]);
   const clientLimits = CLIENT_SENSOR_LIMITS[s.plan.clientId];
   const [edit, setEdit] = useState(false);
@@ -215,6 +217,10 @@ export function ShipmentSensors({ s, live, now }: { s: ShipmentState; live: bool
           {v.last.humidityPct != null ? `, ${v.last.humidityPct} % humidity` : ''}.
         </p>
       )}
+      {practiceLast && practiceLast.length > 0 && <section className="mt-2 text-[12px]" aria-label="Practice tracker latest readings" data-testid="sensor-practice-last">
+        <p className="text-muted">Practice tracker history: first and last known sample reading times, distinct sample reading times and latest sample upload recorded for each device. These recorded bounds do not indicate device health, coverage or cargo condition.</p>
+        <ul>{practiceLast.map((r) => <li key={r.deviceId}>{r.deviceId} · {r.count} distinct sample {r.count === 1 ? 'reading time' : 'reading times'} · first sample reading {Math.abs(r.firstAt) <= 8.64e15 ? abs(r.firstAt) : 'unavailable'} · last sample reading {abs(r.at)} · last sample upload recorded {abs(r.uploadedAt)}</li>)}</ul>
+      </section>}
       {v && <SensorCharts v={v} />}
       {canSet && !edit && (
         <div className="mt-2 flex gap-2">
@@ -340,7 +346,9 @@ export function SensorLimitsEditor() {
   const [msg, setMsg] = useState<{ ok: boolean; t: string } | null>(null);
   const [busy, setBusy] = useState(false);
   const isAdmin = k.canWrite && allowsEvent(k.role, { type: 'SENSOR_LIMITS_SET', scope: 'client' });
+  const [queue, setQueue] = useState<ClientLimitsQueue>('all');
   const set = Object.entries(CLIENT_SENSOR_LIMITS);
+  const shown = filterClientLimits(set, queue);
   const last = (id: string) => [...k.events].reverse().find((e) => e.type === 'SENSOR_LIMITS_SET' && e.scope === 'client' && e.key === id);
   const run = async (fn: () => Promise<string>) => {
     setBusy(true);
@@ -382,6 +390,25 @@ export function SensorLimitsEditor() {
         Readings from a tracker are judged against the shipment's own limits, or its client's when it has none. A client with no limits has nothing judged. Only admins change a client's limits; anyone who runs shipments can set one shipment's.
         {k.canSimulate ? ' Sandbox: sample readings and limits are practice data, not real.' : ''}
       </p>
+      <div className="mt-2 flex flex-wrap items-center gap-1" role="group" aria-label="Cargo sensor limits queue">
+        {(
+          [
+            ['temp', 'Temperature', 'Queue: clients whose temperature is judged'],
+            ['humidity', 'Humidity', 'Queue: clients whose humidity is judged'],
+            ['shock', 'Shock', 'Queue: clients whose shock is judged'],
+            ['door', 'Door or light', 'Queue: clients whose door or light is judged'],
+            ['all', 'All clients', 'Queue: every client with sensor limits'],
+          ] as [ClientLimitsQueue, string, string][]
+        ).map(([val, label, aria]) => (
+          <button key={val} aria-label={aria} aria-pressed={queue === val} onClick={() => setQueue(val)} className={cx('min-h-[36px] rounded-[4px] px-2.5 text-[12px] sm:min-h-[26px]', queue === val ? 'bg-ink text-bg' : 'hover:bg-hover')}>
+            {label}
+          </button>
+        ))}
+        <span className="ml-2 text-[12px] text-muted" data-testid="sensor-limits-queue-count">
+          {shown.length} of {set.length} shown
+        </span>
+      </div>
+      <div className="overflow-x-auto">
       <table className="mt-2 w-full text-[12.5px]" aria-label="Cargo sensor limits by client">
         <tbody>
           {set.length === 0 && (
@@ -389,7 +416,12 @@ export function SensorLimitsEditor() {
               <td className="py-1 text-muted">No client has limits yet.</td>
             </tr>
           )}
-          {set.map(([id, l]) => {
+          {set.length > 0 && shown.length === 0 && (
+            <tr className="border-t border-line2">
+              <td className="py-1 text-muted">No client in this queue.</td>
+            </tr>
+          )}
+          {shown.map(([id, l]) => {
             const e = last(id);
             return (
               <tr key={id} className="border-t border-line2" data-testid="sensor-limits-row">
@@ -415,6 +447,7 @@ export function SensorLimitsEditor() {
           })}
         </tbody>
       </table>
+      </div>
       {isAdmin && client == null && (
         <div className="mt-2 flex items-center gap-2 text-[12.5px]">
           <label htmlFor="sensor-client" className="text-muted">

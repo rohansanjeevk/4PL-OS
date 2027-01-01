@@ -12,6 +12,7 @@
 //
 // Agreed actions are the one stored fact: CARRIER_ACTION_SET and CARRIER_ACTION_DONE, written by a person.
 import type { ExceptionState, KernelEvent, Mode, ShipmentState } from './types';
+import { dateFormat } from './intl';
 import { conv, type CardState, type InvoiceState } from './audit';
 import type { TenderState } from './orders';
 import type { ClaimState } from './claims';
@@ -117,6 +118,19 @@ export function actionsFor(actions: Map<string, CarrierAction>, partyId: string,
     .filter((a) => a.partyId === partyId && a.agreedAt < qr.to && (a.doneAt == null || a.doneAt >= qr.from))
     .map((a) => ({ ...a, carried: a.agreedAt < qr.from, ticked: a.doneAt != null && a.doneAt < qr.to }))
     .sort((a, b) => a.agreedAt - b.agreedAt);
+}
+
+/** The queues the Carrier review agreed-actions list can be filtered to on screen (#1918):
+ *  open is not ticked, overdue is open with a due date before now, carried forward is open
+ *  and carried, done is ticked — the same facts each row already states. Filtering changes
+ *  only what is shown; the printed and downloaded pack keeps every action. */
+export type ActionQueue = 'open' | 'overdue' | 'carried' | 'done' | 'all';
+export function filterActions<T extends { carried: boolean; dueAt: number | null; ticked: boolean }>(rows: readonly T[], queue: ActionQueue, now: number): T[] {
+  if (queue === 'all') return [...rows];
+  if (queue === 'done') return rows.filter((x) => x.ticked);
+  if (queue === 'overdue') return Number.isFinite(now) ? rows.filter((x) => !x.ticked && x.dueAt != null && x.dueAt < now) : [];
+  if (queue === 'carried') return rows.filter((x) => !x.ticked && x.carried);
+  return rows.filter((x) => !x.ticked);
 }
 
 // ---------- the pack ----------
@@ -270,7 +284,7 @@ export function carrierReview(inp: ReviewInput): CarrierReview {
 // ---------- words and workbook ----------
 const place = (id: string) => LOC[id]?.name ?? id;
 const n0 = (x: number | null | undefined) => (x == null ? 'none' : String(Math.round(x)));
-const dayText = (t: number) => new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'Asia/Kolkata' }).format(t);
+const dayText = (t: number) => dateFormat('en-GB', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'Asia/Kolkata' }).format(t);
 export const partText = (p: PartScore) => (p.value == null ? `none (${p.note})` : `${n0(p.value)}%${p.lo != null && p.hi != null ? ` (likely ${n0(p.lo)}% to ${n0(p.hi)}%)` : ''}, ${p.note}`);
 const signed = (x: number) => `${x >= 0 ? '+' : ''}${Math.round(x * 100)}%`;
 export const marketText = (m: RateRow['market']) => (m ? `${signed(m.diffPct)} against ${m.source} of ${dayText(m.asOf)}${m.stale ? ' (out of date)' : ''}` : 'no market figure on this lane');

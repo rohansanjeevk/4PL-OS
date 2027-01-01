@@ -5,7 +5,7 @@ import { useId, useMemo, useState } from 'react';
 import { useKernel } from '@/kernel/kernel';
 import { LOC, MODE_LABEL, PARTY } from '@/kernel/ref';
 import { bookingAdvice } from '@/kernel/aitasks';
-import { advicePrompt, aloneSpend, bookingOutcome, bookingRecord, booksAlone, draftBooking, bookingStanding, needsCarrier, PRICE_LABEL, projectBookings, readAdvice, sameBooking, type BookingAdvice, type BookingState, type CarrierOption, type LegProposal } from '@/kernel/bookingagent';
+import { advicePrompt, aloneSpend, bookingOutcome, bookingRecord, booksAlone, draftBooking, bookingStanding, filterWaitingBookings, needsCarrier, PRICE_LABEL, projectBookings, readAdvice, ruleAdvice, sameBooking, type BookingAdvice, type BookingState, type CarrierOption, type LegProposal, type WaitingBookingQueue } from '@/kernel/bookingagent';
 import { DEFAULT_WEIGHTS, scoreCarriers } from '@/kernel/carrierscore';
 import { OTHER_DEFINITIONS } from '@/kernel/metrics';
 import { AGENT } from '@/kernel/ops';
@@ -44,11 +44,13 @@ export function BookingAgentView({ onOpenLoad }: { onOpenLoad: (id: string) => v
   const book = useMemo(() => projectBookings(k.events), [k.events]);
   const [msg, setMsg] = useState('');
   const [busy, setBusy] = useState(false);
+  const [queue, setQueue] = useState<WaitingBookingQueue>('all');
   const scores = useMemo(() => new Map(scoreCarriers({ ships: [...k.archived.values(), ...k.shipments.values()], invoices: k.invoices, tenders: k.tenders, from: Date.now() - 90 * D, to: Date.now(), weights: DEFAULT_WEIGHTS }).map((s) => [s.partyId, s.score])), [k.archived, k.shipments, k.invoices, k.tenders]);
   if (k.workspace === 'live') return <Empty title="The Carrier desk books in the sandbox only">It books simulated carriers for practice. In this workspace, tender loads in Loads &amp; tenders.</Empty>;
 
   const all = [...book.proposals.values()].sort((a, b) => b.at - a.at);
   const waiting = all.filter((p) => p.status === 'waiting');
+  const shown = filterWaitingBookings(waiting, queue);
   const shipOf = (id: string) => k.shipments.get(id) ?? k.archived.get(id);
   const made = all.filter((p) => p.made);
   const outcome = (p: BookingState) => bookingOutcome(p, k.loads, shipOf);
@@ -114,9 +116,30 @@ export function BookingAgentView({ onOpenLoad }: { onOpenLoad: (id: string) => v
       <section aria-label="Bookings to decide">
         <SectionHead title="To decide" />
         <div className="space-y-3 px-5 pb-2">
-          {waiting.map((p) => (
+          {waiting.length > 0 && (
+            <div className="flex flex-wrap items-center gap-1.5">
+              {(
+                [
+                  ['attention', 'Needs attention', 'Queue: waiting bookings needing a look'],
+                  ['late', 'Planned late', 'Queue: waiting bookings planned after the required date'],
+                  ['nocarrier', 'No carrier on a leg', 'Queue: waiting bookings with a leg nobody can carry'],
+                  ['ready', 'Ready and on time', 'Queue: waiting bookings ready and on time'],
+                  ['all', 'All waiting', 'Queue: every waiting booking'],
+                ] as [WaitingBookingQueue, string, string][]
+              ).map(([q, label, aria]) => (
+                <button key={q} aria-label={aria} aria-pressed={queue === q} onClick={() => setQueue(q)} className={cx('min-h-[44px] rounded-[4px] border px-2.5 py-1 text-[12px] sm:min-h-0', queue === q ? 'border-ink bg-ink text-bg' : 'border-line bg-raise text-muted hover:bg-hover')}>
+                  {label}
+                </button>
+              ))}
+              <span className="text-[12px] text-muted">
+                {shown.length} of {waiting.length} shown
+              </span>
+            </div>
+          )}
+          {shown.map((p) => (
             <Proposal key={p.id} p={p} scores={scores} onOpenLoad={onOpenLoad} />
           ))}
+          {waiting.length > 0 && !shown.length && <p className="text-muted">No bookings in this queue.</p>}
           {!waiting.length && <p className="text-muted">{fresh ? `${fresh} load${fresh === 1 ? ' has' : 's have'} no carrier. Press “Look for carriers”.` : 'Nothing waits. Plan a load in Orders, then look for carriers here.'}</p>}
         </div>
       </section>
@@ -160,7 +183,7 @@ function Proposal({ p, scores, onOpenLoad }: { p: BookingState; scores: Map<stri
   const [picks, setPicks] = useState<Record<number, string>>({});
   const [why, setWhy] = useState('');
   const [refusing, setRefusing] = useState(false);
-  const [advice, setAdvice] = useState<BookingAdvice | null>(null);
+  const [advice, setAdvice] = useState<(BookingAdvice & { by: 'claude' | 'rules' }) | null>(null);
   const [busy, setBusy] = useState('');
   const [msg, setMsg] = useState('');
   const pickOf = (g: LegProposal) => picks[g.legSeq] ?? g.options[0]?.partyId;
@@ -178,10 +201,17 @@ function Proposal({ p, scores, onOpenLoad }: { p: BookingState; scores: Map<stri
   };
   const ask = () =>
     act('ask', async () => {
-      const a = readAdvice(await bookingAdvice(advicePrompt(p)), p);
-      setAdvice(a);
-      setPicks((x) => ({ ...x, ...a.picks }));
-      if (!Object.keys(a.picks).length) setMsg('Claude named no carrier on the shortlist. The ranking stands.');
+      try {
+        const a = readAdvice(await bookingAdvice(advicePrompt(p)), p);
+        setAdvice({ ...a, by: 'claude' });
+        setPicks((x) => ({ ...x, ...a.picks }));
+        if (!Object.keys(a.picks).length) setMsg('Claude named no carrier on the shortlist. The ranking stands.');
+      } catch {
+        const a = ruleAdvice(p);
+        setAdvice({ ...a, by: 'rules' });
+        setPicks((x) => ({ ...x, ...a.picks }));
+        setMsg('Claude is unavailable, so the rule-written advice below preselects the ranking’s first choice. You still approve.');
+      }
     });
   const late = p.plannedDelivery > p.requiredAt;
   const ready = p.legs.every((g) => g.options.length > 0);
@@ -242,7 +272,7 @@ function Proposal({ p, scores, onOpenLoad }: { p: BookingState; scores: Map<stri
       ))}
       {advice?.why && (
         <p className="mx-4 mt-3 border-l-2 border-ai pl-3">
-          <span className="font-medium text-ai">Claude: </span>
+          <span className="font-medium text-ai">{advice.by === 'rules' ? 'Rule-written: ' : 'Claude: '}</span>
           {advice.why}
         </p>
       )}

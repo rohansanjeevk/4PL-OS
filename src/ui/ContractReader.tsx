@@ -4,7 +4,7 @@ import { useMemo, useRef, useState } from 'react';
 import { useKernel } from '@/kernel/kernel';
 import { AiError, getSample } from '@/kernel/ai';
 import { readContractWithClaude, readPdf } from '@/kernel/aitasks';
-import { SAMPLE_CONTRACT, draftCards, readByRules, verify, type Reading, type Term } from '@/kernel/contract';
+import { SAMPLE_CONTRACT, draftCards, filterTerms, readByRules, verify, type Reading, type Term, type TermQueue } from '@/kernel/contract';
 import { LOC, LOCATIONS, PARTIES, PARTY } from '@/kernel/ref';
 import { Btn, cx, Waiting } from './bits';
 
@@ -21,6 +21,7 @@ export function ContractReader({ onClose }: { onClose: () => void }) {
   const [note, setNote] = useState<string | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
   const [off, setOff] = useState<Set<string>>(new Set());
+  const [queue, setQueue] = useState<TermQueue>('all');
   const [choose, setChoose] = useState<{ partyId?: string; from?: string; to?: string; validFrom?: number; validTo?: number }>({});
   const [done, setDone] = useState<string | null>(null);
   const fileRef = useRef<HTMLInputElement>(null);
@@ -48,6 +49,7 @@ export function ContractReader({ onClose }: { onClose: () => void }) {
     if (!text.trim()) return;
     setDone(null);
     setOff(new Set());
+    setQueue('all');
     setChoose({});
     if (how === 'claude') {
       setBusy('Claude is reading the contract…');
@@ -65,6 +67,7 @@ export function ContractReader({ onClose }: { onClose: () => void }) {
     setReading(verify(text, readByRules(text)));
   };
   const terms = useMemo(() => (reading ? reading.terms.filter((t) => !off.has(t.id)) : []), [reading, off]);
+  const shownTerms = reading ? filterTerms(reading.terms, queue) : [];
   const draft = useMemo(() => draftCards(terms, choose, k.rateCards), [terms, choose, k.rateCards]);
   const found = {
     partyId: terms.find((t) => t.kind === 'carrier')?.partyId,
@@ -131,6 +134,27 @@ export function ContractReader({ onClose }: { onClose: () => void }) {
           <h3 className="text-[13px] font-semibold">
             {reading.terms.length} terms read {reading.by === 'claude' ? 'by Claude, each checked against the text' : 'by the rule-based reader'}
           </h3>
+          <div className="mt-1.5 flex flex-wrap items-center gap-1">
+            {(
+              [
+                ['money', 'Money', 'Queue: contract terms about money'],
+                ['freetime', 'Free time', 'Queue: contract terms about free time'],
+                ['parties', 'Who, where and when', 'Queue: contract terms about who, where and when'],
+                ['all', 'All terms', 'Queue: every contract term read'],
+              ] as [TermQueue, string, string][]
+            ).map(([v, label, aria]) => (
+              <button key={v} aria-label={aria} aria-pressed={queue === v} onClick={() => setQueue(v)} className={cx('min-h-[36px] rounded-[4px] px-2.5 text-[12px] sm:min-h-[26px]', queue === v ? 'bg-ink text-bg' : 'hover:bg-hover')}>
+                {label}
+              </button>
+            ))}
+            <span className="ml-auto text-[12px] text-muted">
+              Showing {shownTerms.length} of {reading.terms.length}
+            </span>
+          </div>
+          {!shownTerms.length ? (
+            <p className="mt-1.5 text-[12.5px] text-muted">No terms in this queue.</p>
+          ) : (
+          <div className="overflow-x-auto">
           <table className="mt-1.5 w-full border-collapse text-[12.5px]">
             <thead>
               <tr className="text-[11.5px] text-muted">
@@ -140,7 +164,7 @@ export function ContractReader({ onClose }: { onClose: () => void }) {
               </tr>
             </thead>
             <tbody>
-              {reading.terms.map((t) => (
+              {shownTerms.map((t) => (
                 <tr key={t.id} className={cx('align-top', off.has(t.id) && 'opacity-50')}>
                   <td className="border-b border-line2 px-2 py-1.5">
                     <input type="checkbox" checked={!off.has(t.id)} onChange={(e) => setOff((s) => { const n = new Set(s); if (e.target.checked) n.delete(t.id); else n.add(t.id); return n; })} aria-label={`Use ${t.label}`} className="h-4 w-4 accent-[var(--ink)]" />
@@ -153,6 +177,8 @@ export function ContractReader({ onClose }: { onClose: () => void }) {
               ))}
             </tbody>
           </table>
+          </div>
+          )}
           {reading.unclear.length > 0 && (
             <>
               <h3 className="mt-3 text-[13px] font-semibold">Not turned into terms ({reading.unclear.length})</h3>

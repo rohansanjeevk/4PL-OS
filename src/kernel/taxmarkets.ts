@@ -59,6 +59,12 @@ export interface TaxRate {
   /** a sample figure for practice, never current law */
   sample?: boolean;
 }
+/** The queues the Rates on record list filters by (#2068): needs attention is a sample rate, which is not current
+ *  law; VAT and US sales tax partition the list, as do sample and recorded. */
+export type TaxRateQueue = 'attention' | 'vat' | 'sales' | 'recorded' | 'all';
+export function filterTaxRates(rates: readonly TaxRate[], queue: TaxRateQueue): TaxRate[] {
+  return rates.filter((r) => queue === 'all' || (queue === 'attention' ? !!r.sample : queue === 'vat' ? r.country !== 'US' : queue === 'sales' ? r.country === 'US' : !r.sample));
+}
 export interface BillingEntity {
   id: string;
   name: string;

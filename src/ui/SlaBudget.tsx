@@ -3,7 +3,7 @@ import { useKernel } from '@/kernel/kernel';
 import { fitSteps, runTwin } from '@/kernel/twin';
 import { buildRows } from '@/kernel/metrics';
 import { monthOf } from '@/kernel/monthend';
-import { slaBudget, targetFor, type Budget } from '@/kernel/slabudget';
+import { filterBudgets, slaBudget, targetFor, type Budget, type BudgetQueue } from '@/kernel/slabudget';
 import { CLIENT, CLIENTS, LOC } from '@/kernel/ref';
 import { useUi } from './Shell';
 import { Btn, Chevron, cx, rowOpen } from './bits';
@@ -26,6 +26,7 @@ export function SlaBudgetPanel() {
   const [open, setOpen] = useState<string | null>(null);
   const [editing, setEditing] = useState<string | null>(null);
   const [val, setVal] = useState('');
+  const [queue, setQueue] = useState<BudgetQueue>('all');
   const all = useMemo(() => (k.archived.size ? [...k.archived.values(), ...k.shipments.values()] : [...k.shipments.values()]), [k.archived, k.shipments]);
   const { from, to } = monthOf(k.now);
   const budgets = useMemo(() => {
@@ -49,6 +50,7 @@ export function SlaBudgetPanel() {
       }
     }, 30);
   };
+  const shown = filterBudgets(budgets, queue);
   if (!budgets.length) return null;
   const th = 'px-2 py-1 text-left text-[11.5px] font-normal text-muted';
   return (
@@ -72,7 +74,27 @@ export function SlaBudgetPanel() {
           )}
         </span>
       </div>
-      <table className="mb-3 w-full text-[12.5px]" aria-label="SLA budget by client">
+      <div className="flex flex-wrap items-center gap-1 px-5 pb-2">
+        {(
+          [
+            ['attention', 'Needs attention'],
+            ['missed', 'Target out of reach'],
+            ['at risk', 'At risk'],
+            ['on track', 'On track'],
+            ['all', 'All clients'],
+          ] as const
+        ).map(([val, label]) => (
+          <button key={val} aria-pressed={queue === val} onClick={() => setQueue(val)} className={cx('min-h-[36px] rounded-[4px] px-2.5 text-[12px] sm:min-h-[26px]', queue === val ? 'bg-ink text-bg' : 'hover:bg-hover')}>
+            {label}
+          </button>
+        ))}
+        <span className="ml-auto text-[12px] text-muted" data-testid="sla-budget-queue-count">
+          {shown.length} of {budgets.length} shown
+        </span>
+      </div>
+      {!shown.length && <p className="px-5 pb-3 text-[12.5px] text-muted">No clients in this queue.</p>}
+      <div className="overflow-x-auto">
+      <table className="mb-3 w-full min-w-[720px] text-[12.5px]" aria-label="SLA budget by client">
         <thead>
           <tr className="border-b border-line">
             <th className={cx(th, 'pl-5')}>Client</th>
@@ -86,7 +108,7 @@ export function SlaBudgetPanel() {
           </tr>
         </thead>
         <tbody>
-          {budgets.map((b) => (
+          {shown.map((b) => (
             <Fragment key={b.clientId}>
               <tr className="tnum cursor-pointer border-b border-line hover:bg-hover" {...rowOpen(() => setOpen(open === b.clientId ? null : b.clientId))} aria-expanded={open === b.clientId}>
                 <td className="px-2 py-1.5 pl-5">
@@ -170,6 +192,7 @@ export function SlaBudgetPanel() {
           ))}
         </tbody>
       </table>
+      </div>
       {k.workspace === 'sandbox' && <p className="px-5 pb-2 text-[12px] text-amber">Sandbox: these deliveries and targets are practice data.</p>}
     </section>
   );

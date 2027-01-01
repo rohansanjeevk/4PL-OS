@@ -15,6 +15,7 @@
 //               lane and unit by more than the admin's margin (default 10%). Only like-for-like rates count: a rate
 //               worked out (per tonne from a trip rate) or a trend estimate does not
 import type { KernelEvent, ShipmentState } from './types';
+import { dateFormat } from './intl';
 import { conv, unitsFor, type CardState, type InvoiceState } from './audit';
 import type { LoadState } from './orders';
 import type { RfqLane } from './rfq';
@@ -110,6 +111,16 @@ export function marketSeries(figs: MarketFigure[], now: number, s: MarketSetting
     })
     .sort((a, b) => a.from.localeCompare(b.from) || a.to.localeCompare(b.to) || a.unit.localeCompare(b.unit) || a.source.localeCompare(b.source));
 }
+export type MarketSeriesQueue = 'attention' | 'stale' | 'practice' | 'index' | 'fresh' | 'all';
+/** Queue filter for the market figures list (#2030): needs attention is out of date, by the same stale,
+ *  practice (latest.via) and unit facts each series card states; out-of-date and up-to-date partition it. */
+export function filterMarketSeries<T extends Pick<MarketSeries, 'stale' | 'unit'> & { latest: Pick<MarketFigure, 'via'> }>(list: readonly T[], queue: MarketSeriesQueue): T[] {
+  if (queue === 'all') return [...list];
+  if (queue === 'attention' || queue === 'stale') return list.filter((s) => s.stale);
+  if (queue === 'practice') return list.filter((s) => s.latest.via === 'sample');
+  if (queue === 'index') return list.filter((s) => s.unit === 'index');
+  return list.filter((s) => !s.stale);
+}
 /** The figure of a series that held on a day: the latest on or before it, or none. */
 export const figureOn = (sr: MarketSeries, at: number) => [...sr.points].reverse().find((p) => p.asOf <= at);
 
@@ -150,7 +161,7 @@ export interface TrendEstimate {
   /** why there is no estimate */
   missing?: string;
 }
-const dayLabel = (t: number) => new Date(t).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' });
+const dayLabel = (t: number) => dateFormat('en-GB', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' }).format(t);
 /** Each trend index for the card's lane (or every lane in its mode) applied to the card's base rates. */
 export function trendFor(card: CardState, series: MarketSeries[], now: number, s: MarketSettings): TrendEstimate[] {
   return series

@@ -3,6 +3,7 @@
 // the same rule reader as a real one. One is billed as agreed, one above its contract, one names no shipment, one gives only a total,
 // and one is sent twice, so every outcome turns up.
 import type { ShipmentState } from './types';
+import { dateFormat } from './intl';
 import { CHARGE_LABEL, conv, simInvoices, type Invoice, type InvoiceState, type LegContract } from './audit';
 import type { StagingItem } from './intake';
 import { stageText } from './intakedesk';
@@ -12,7 +13,7 @@ import { draftOf, lacking } from './beforepaying';
 const NOTE = 'Practice invoice (simulated).';
 const PER_DAY = 7;
 type NewItem = ReturnType<typeof stageText>;
-const dmy = (t: number) => new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Kolkata', day: '2-digit', month: '2-digit', year: 'numeric' }).format(t).replace(/\//g, '-');
+const dmy = (t: number) => dateFormat('en-GB', { timeZone: 'Asia/Kolkata', day: '2-digit', month: '2-digit', year: 'numeric' }).format(t).replace(/\//g, '-');
 
 function paper(i: Invoice, s: { ref?: boolean; lines?: boolean } = {}): string {
   const r = i.lines[0]?.ref ?? '';

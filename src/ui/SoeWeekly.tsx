@@ -5,8 +5,8 @@ import { contractCostInr } from '@/kernel/metrics';
 import {
   ACTION_KINDS, ACTION_LABEL, DEFAULT_THRESHOLDS, DIMENSIONS, actionErrors, actionsFor,
   actualsFromShipments, bridge, carryIntoIbp, cycleOfWeek, decisionErrors, decisionsFor,
-  isoDay, plannedWeeks, practiceWeek, projectSoe, suggestedAction, weekKey,
-  type ActionKind, type BridgeCell, type Dimension, type SoeAction, type SoeDecision, type SoePlanLine,
+  filterSoeActions, isoDay, plannedWeeks, practiceWeek, projectSoe, suggestedAction, weekKey,
+  type ActionKind, type BridgeCell, type Dimension, type SoeAction, type SoeActionQueue, type SoeDecision, type SoePlanLine,
 } from '@/kernel/soe';
 import { Btn, cx, Intro, PageHead } from './bits';
 
@@ -63,6 +63,8 @@ export function SoeWeekly() {
   );
   const b = useMemo(() => bridge(state, week, shipmentActuals), [state, week, shipmentActuals]);
   const actions = actionsFor(state, week);
+  const [actionQueue, setActionQueue] = useState<SoeActionQueue>('all');
+  const shownActions = filterSoeActions(actions, actionQueue, k.now);
   const decisions = decisionsFor(state, week);
   const review = state.reviews.get(week);
   const allBridges = useMemo(
@@ -232,9 +234,26 @@ export function SoeWeekly() {
       <div className="mt-3 grid gap-2 lg:grid-cols-2">
         <section className="rounded-[4px] border border-line bg-raise p-3" aria-label="Short-term actions">
           <h2 className="text-section font-semibold">Short-term actions</h2>
-          {actions.length === 0 ? <p className="mt-1 text-muted">No actions agreed for this week yet.</p> : (
+          <div className="mt-2 flex flex-wrap items-center gap-1" role="group" aria-label="Short-term actions queue">
+            {(
+              [
+                ['attention', 'Needs attention', 'Queue: short-term actions still open past their due day'],
+                ['open', 'Open', 'Queue: short-term actions still open'],
+                ['finished', 'Finished', 'Queue: short-term actions done or dropped'],
+                ['all', 'All actions', 'Queue: every short-term action this week'],
+              ] as [SoeActionQueue, string, string][]
+            ).map(([val, label, aria]) => (
+              <button key={val} aria-label={aria} aria-pressed={actionQueue === val} onClick={() => setActionQueue(val)} className={cx('min-h-[36px] rounded-[4px] px-2.5 text-[12px] sm:min-h-[26px]', actionQueue === val ? 'bg-ink text-bg' : 'hover:bg-hover')}>
+                {label}
+              </button>
+            ))}
+            <span className="ml-2 text-[12px] text-muted" data-testid="soe-actions-queue-count">
+              {shownActions.length} of {actions.length} shown
+            </span>
+          </div>
+          {actions.length === 0 ? <p className="mt-1 text-muted">No actions agreed for this week yet.</p> : shownActions.length === 0 ? <p className="mt-1 text-muted">No action in this queue.</p> : (
             <ul className="mt-1 space-y-1">
-              {actions.map((a) => (
+              {shownActions.map((a) => (
                 <li key={a.id} className="flex flex-wrap items-baseline gap-2">
                   <span className={cx(a.status !== 'open' && 'text-muted line-through')}>{ACTION_LABEL[a.kind]}: {a.title}</span>
                   <span className="text-muted">owner {a.owner} · due {isoDay(a.dueAt)} · {a.status}</span>

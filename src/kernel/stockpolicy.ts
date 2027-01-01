@@ -277,6 +277,15 @@ export function targets(inputs: PolicyInput[], levels: ServiceLevels, reviewD = 
     })
     .sort((a, b) => a.input.sku.localeCompare(b.input.sku) || a.input.site.localeCompare(b.input.site));
 }
+/** The queues the Inventory policy target list can be filtered to (#1916): needs attention is a
+ *  shortfall or an excess, in the same flag meanings each row already states; the rest are one
+ *  flag each. Filtering changes only what is shown. */
+export type TargetQueue = 'attention' | 'shortfall' | 'excess' | 'in range' | 'all';
+export function filterTargets<T extends Pick<Target, 'flag'>>(rows: readonly T[], queue: TargetQueue): T[] {
+  if (queue === 'all') return [...rows];
+  if (queue === 'attention') return rows.filter((x) => x.flag !== 'in range');
+  return rows.filter((x) => x.flag === queue);
+}
 export const policyFromTarget = (t: Target, id: string, note?: string): Policy => ({
   id, sku: t.input.sku, site: t.input.site, stockClass: t.stockClass, servicePct: t.servicePct,
   safetyStock: Math.round(t.safetyStock), reorderPoint: Math.round(t.reorderPoint),
