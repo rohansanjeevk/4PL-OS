@@ -6,7 +6,6 @@ import type { ShipmentState } from './types';
 import { buildPanel, resetPanel } from './panel';
 import { LIVE_WORLD, type World } from './world';
 import { sampleDutyTable, type DutyTable } from './landed';
-import { tariffBook, tariffTable } from './tariff';
 import { sampleDeniedList, type DeniedList } from './compliance';
 import { laneBook, type LaneBook } from './lanes';
 import { logMarket, type MarketProvider } from './market';
@@ -76,16 +75,10 @@ const noSharing: SharingSink = {
 export interface TariffProvider {
   id: string;
   label: string;
-  table(ctx: { events: { type: string; recordedAt?: number }[]; live: boolean }): DutyTable | null;
+  /** Loaded on demand (#2123): the tariff book is only shown on customs screens, so it stays off the
+   *  first screen; `dutyTable` in tariff.ts is the synchronous reader those screens use. */
+  load: () => Promise<typeof import('./tariff')>;
 }
-const logTariff: TariffProvider = {
-  id: 'log',
-  label: 'The customs tariff imported from the schedule the team downloads',
-  table({ events, live }) {
-    const b = tariffBook(events, live);
-    return b.current ? tariffTable(b.current, b) : null;
-  },
-};
 
 const simulatedNetwork: NetworkFeed = {
   id: 'sim-network',
@@ -201,7 +194,7 @@ export const sources: {
   practiceZoho: { live: false, load: () => import('./zohopractice') },
   truth: LIVE_WORLD,
   duty: sampleDutyTable,
-  tariff: logTariff,
+  tariff: { id: 'log', label: 'The customs tariff imported from the schedule the team downloads', load: () => import('./tariff') },
   denied: sampleDeniedList,
   lanes: laneBook,
   market: [logMarket, rateRequestMarket],
@@ -216,9 +209,3 @@ export const sources: {
     read: (events, ws) => (ws === 'sandbox' ? latestPyJobRun(events) : null),
   },
 };
-
-/** The duty table to use (#460): the imported tariff when this workspace has one, else `sources.duty` (sample rates,
- *  which landed cost does not use for live shipments). */
-export function dutyTable(ctx: { events: { type: string; recordedAt?: number }[]; live: boolean }): DutyTable {
-  return sources.tariff.table(ctx) ?? sources.duty;
-}

@@ -12,7 +12,7 @@ import { factsKey } from './contract';
 import { answersIn, customsReadiness, importLeg, openGaps, papersDue, projectAsked, READY_DAYS, transportDueAt, type ChaseDraft, type Gap, type ReadyInput, type ReadyRow } from '../customsready';
 import { projectDocs } from '../docs';
 import { projectBills } from '../etrade';
-import { dutyTable } from '../sources';
+import { dutyTable } from '../tariff';
 import { LOC } from '../ref';
 
 const ID = 'customs.readiness' as const;

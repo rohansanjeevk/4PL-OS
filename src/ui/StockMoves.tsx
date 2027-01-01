@@ -5,7 +5,7 @@ import { useKernel } from '@/kernel/kernel';
 import { CLIENT, LOC } from '@/kernel/ref';
 import { OTHER_DEFINITIONS } from '@/kernel/metrics';
 import { conv, legContract } from '@/kernel/audit';
-import { dutyTable } from '@/kernel/sources';
+import { dutyTable } from '@/kernel/tariff';
 import { assumptionsFor, projectAssumptions } from '@/kernel/lanecost';
 import { laneBook } from '@/kernel/lanes';
 import { suggest, type Inventory, type StockAction } from '@/kernel/inventory';

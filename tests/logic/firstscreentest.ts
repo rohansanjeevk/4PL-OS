@@ -35,6 +35,10 @@ ok('the Supabase client is not', reaches('@supabase/') === '', reaches('@supabas
 ok('nor is its provider', reaches('providers/supabase.ts') === '', reaches('providers/supabase.ts'));
 ok('nor is the sign-in page', reaches('ui/SignIn.tsx') === '', reaches('ui/SignIn.tsx'));
 
+// The customs tariff book (#2123) is only shown on customs screens: sources.tariff loads it on demand and
+// dutyTable lives in tariff.ts, so no static import may reach it from the entry.
+ok('the customs tariff book arrives with its screens', reaches('src/kernel/tariff.ts') === '', reaches('src/kernel/tariff.ts'));
+
 // The Academy glossary (#2123): only the Academy and lesson screens show it, and the lesson checks that read
 // it live in academycheck.ts, so no static import may reach the glossary from the entry.
 ok('the Academy glossary arrives on demand', reaches('src/kernel/glossary.ts') === '', reaches('src/kernel/glossary.ts'));

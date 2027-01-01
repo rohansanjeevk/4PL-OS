@@ -67,7 +67,7 @@ import { factsKey, makeFacts, type AgentFacts, type AgentMode, type DutyId } fro
 import { answersIn, askedEvent, customsReadiness, projectAsked, type ChaseDraft } from '../customsready';
 import { projectDocs } from '../docs';
 import { projectBills } from '../etrade';
-import { dutyTable } from '../sources';
+import { dutyTable } from '../tariff';
 import { DUTIES, DUTY_IDS } from '../agents/registry';
 import { bookOf, decideEvents, doneEvents, guardAgents, guardStopped, isAgentDoc, limitsEvent, modeEvent, needsAdmin, personsEvents, recordRun, trialsNow, aloneNow, type GateCtx, type Modules } from '../agents/gate';
 import { isStopped, type BookedProposal } from '../agents/book';

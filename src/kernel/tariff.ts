@@ -22,7 +22,7 @@
 // safeguard duties, and preferential rates under trade agreements. A row with a specific duty is refused with that
 // reason rather than guessed. Rates change with every budget: they are master data with a source and a date, never
 // presented as current law.
-import type { DutyRate, DutyTable } from './landed';
+import { sampleDutyTable, type DutyRate, type DutyTable } from './landed';
 import { dateFormat } from './intl';
 import { hash } from './ids';
 import type { FamilyId } from './eventfamily';
@@ -334,3 +334,11 @@ export function sampleTariffRows(): string[][] {
 
 /** The worked example shown beside the formula (and checked by the unit test). */
 export const WORKED_EXAMPLE = { assessableInr: 100000, bcd: 0.1, sws: 0.1, igst: 0.18, bcdInr: 10000, swsInr: 1000, igstInr: 19980, totalInr: 30980 };
+
+/** The duty table to use (#460): the imported tariff when this workspace has one, else the sample table
+ *  (sample rates, which landed cost does not use for live shipments). Lives here, not in sources.ts, so the
+ *  tariff book stays off the first screen (#2123); screens that show duty import it with this module. */
+export function dutyTable(ctx: { events: { type: string; recordedAt?: number }[]; live: boolean }): DutyTable {
+  const b = tariffBook(ctx.events, ctx.live);
+  return b.current ? tariffTable(b.current, b) : sampleDutyTable;
+}
