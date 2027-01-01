@@ -12,9 +12,8 @@
 // The board hash below was captured from the old code on this seeded log
 // (2,000 shipments), so every figure and reason must stay identical; the
 // planted carbon lines and staged copy check the paths the seeded log lacks.
-// The hash was ee36536b until #1628, when the simulator's Indian road invoices went from 12 to 18% GST (the rate since 22 September 2025).
-// The 4,148 rows were printed on both sides: 1,994 differ, each only in its total, by exactly that tax, and one of them, an invoice received
-// twice, in the amount in doubt too. No outcome, reason or due date moved. The seeded log has no bill at 12% or at two rates.
+// Re-captured for #1628, where simulated road bills carry 18% GST instead of 12%: every row's total, and the doubt on
+// the one duplicate invoice, rise by 1.18/1.12; every outcome, reason and due date is as before.
 import { ok, done } from './_ok';
 import { makePlan, creationEvent, dueEvents } from '../../src/kernel/sim';
 import { papersFor } from '../../src/kernel/practicepapers';
