@@ -274,12 +274,25 @@ test('a ledger is called one, with what to bring; a two-row heading is read, and
   await expect(needs).not.toContainText(/looks like|does not look/);
   await expect(page.locator('#step-1 [data-need="open"]'), 'the focus is not lost with the button').toBeFocused();
   expect(await needs.locator('select:visible').count()).toBeGreaterThan(0);
+  // a ledger that does name its bills, under headings of its own: the columns are chosen by hand, and it is read
+  await file.setInputFiles(csv('ledger2.csv', 'Ledger account\nDate,Zed one,Zed two,Particulars,Debit,Credit,Balance\n03/11/2026,H/1,Heronsgate Haulage,Freight,,500,500\n04/11/2026,H/2,Heronsgate Haulage,Freight,,700,1200'));
+  await expect(needs.locator('p').first()).toHaveText('This looks like a ledger.');
+  await needs.getByRole('button', { name: 'It is a list of bills' }).click();
+  await expect(needs.getByRole('status')).toHaveText('We looked for invoice number and carrier in the headings of ledger2.csv and did not find them. Choose the column that holds each, or choose another file.');
+  await page.getByLabel('Column for Invoice number').selectOption('Zed one');
+  await page.getByLabel('Column for Carrier').selectOption('Zed two');
+  await expect(page.getByTestId('understood-1')).toContainText('2 invoices from 1 carrier, November 2026');
+  await expect(step(page, 2)).toBeFocused();
+  await page.getByRole('button', { name: 'I don’t have my rates to hand' }).click();
+  await run(page).click();
+  await expect(page.getByTestId('prospect-headline'), 'what the ledger credits is what was billed').toContainText('in the ₹1,200 billed');
+  await step(page, 1).click();
   // with every column there, saying so is enough
-  await file.setInputFiles(csv('budget.csv', `Transport budget 2026\n${OWN}`));
+  await file.setInputFiles(csv('budget.csv', `Budget 2026\n${OWN}`));
   await expect(needs.locator('p').first()).toHaveText('This looks like an estimate or a quotation.');
   await needs.getByRole('button', { name: 'It is a list of bills' }).click();
   await expect(page.getByTestId('understood-1')).toContainText('3 invoices from 1 carrier');
-  await expect(step(page, 2)).toBeFocused();
+  await expect(step(page, 3), 'no rates were to hand before, so the check is next').toBeFocused();
   await step(page, 1).click();
   // a heading over two rows, with a column for each charge
   await file.setInputFiles(csv('two.csv', 'Bill,Bill,Transporter,LR,Route,Route,Charges,Charges,Bill\nNo,Date,Name,No,From,To,Freight,Loading,Total\nT/1,03/11/2026,Heronsgate Haulage,LR1,Pune,Delhi,45000,500,45500\nT/2,05/11/2026,Heronsgate Haulage,LR2,Pune,Delhi,45000,500,45500'));
