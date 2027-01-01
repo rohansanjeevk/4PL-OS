@@ -92,7 +92,8 @@ import { aloneNow, bookOf, claudeLook, decideEvents, doneEvents, dutiesIn, guard
 import { settledStaging } from './agents/intakesettled';
 import { isStopped, projectAgents, type AgentBook } from './agents/book';
 import type { TeachCtx } from './agents/taught';
-import { isTaughtDoc, type Routine } from './agents/taughtlist';
+import { isTaughtDoc } from './agents/taughtseam';
+import type { Routine } from './agents/taughtlist';
 import { AGENT_EVENT_TYPES, makeFacts, type TaughtId, type AgentFacts, type AgentLimits, type AgentMode, type Decision, type DutyId, type StopScope } from './agents/contract';
 import { DUTY_IDS } from './agents/registry';
 import { bookingArrival, bookingEvents, bookingTrial, trialKey, cancelBookingEvents, dueLoads, guardAutopilot, autopilotWaits, guardBooking, isBookingEvent, nextBooking, projectBookings, proposalWaits, proposeBooking, refuseBooking, type BookingCtx } from './bookingagent';

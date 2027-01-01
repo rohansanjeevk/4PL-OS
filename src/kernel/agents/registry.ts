@@ -4,7 +4,7 @@ import { AGENT, type AgentId } from '../ops';
 import { roleFor } from '../roles';
 import type { KernelEvent } from '../types';
 import type { ActionInfo, DutyId, DutyInfo, ExistingId, StopScope } from './contract';
-import { withTaught } from './taughtlist';
+import { withTaught } from './taughtseam';
 
 /** A brief handed to a person: it writes nothing, and only a person can take it further. */
 const BRIEF: ActionInfo = { label: 'Hand to a person with a brief', effects: [], contacts: 'none', alone: false };
