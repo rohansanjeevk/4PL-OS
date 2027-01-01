@@ -7,11 +7,13 @@
 // fall back to the straight line times 1.3 for the whole trip, with the reason. The result always says whether it
 // was routed or estimated (rule 8).
 
+import { CLASS_NAMES } from './roadclasses';
 import { ROAD_REGIONS, regionOf, type RoadRegion } from './roadregions';
+
+export { CLASS_NAMES };
 
 export const ROAD_FACTOR = 1.3;
 export const SNAP_KM = 25;
-export const CLASS_NAMES = ['motorway', 'trunk', 'primary', 'secondary'] as const;
 /** Typical truck speeds by class of road, km/h: used only to choose the route a driver would take (main roads over
  * shortcuts on smaller ones), not to promise a time. An assumption, stated with every routed distance. */
 export const ROUTE_KMH = [65, 60, 40, 28] as const;

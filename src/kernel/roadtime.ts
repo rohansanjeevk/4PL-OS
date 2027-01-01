@@ -16,7 +16,7 @@
 //                medium up to 10 t, heavy above
 //
 // Pure and plain-data, so it runs in the trip planner's background worker.
-import { CLASS_NAMES } from './roads';
+import { CLASS_NAMES } from './roadclasses';
 import { dateFormat } from './intl';
 import type { FamilyId } from './eventfamily';
 
