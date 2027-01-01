@@ -19,7 +19,7 @@ import { SITUATIONS } from '../../src/kernel/academy';
 import '../../src/kernel/lessons';
 import { ADMIN_ONLY, ADMIN_ONLY_AWAITING_DB, allows, refused } from '../../src/kernel/roles';
 import { changeLine, settingsOf, worstDay } from '../../src/kernel/exposure';
-import { guardShared, SHARED_ON_LIVE, sharedChanges, sharedLeft, sharedLimit, sharedParts, sharedSpent, sharedWaits } from '../../src/kernel/sharedlimit';
+import { guardShared, SHARED_ON_LIVE, sharedChanges, sharedOn, sharedLeft, sharedLimit, sharedParts, sharedSpent, sharedWaits } from '../../src/kernel/sharedlimit';
 import type { Rehearsal } from '../../src/kernel/agents/rehearse';
 import type { KernelEvent, ShipmentState } from '../../src/kernel/types';
 import { H, rng } from '../../src/kernel/ids';
@@ -47,8 +47,13 @@ ok('only an admin sets it, up or down', ADMIN_ONLY_AWAITING_DB.has('AGENT_SHARED
 ok('no agent may write it', !mayWriteAlone('AGENT_SHARED_LIMIT_SET') && ['system', `desk:${D}`].every((a) => sharedLimit([sharedAt(NOW, 9e9, a)]).perDayInr === 0 && /by an admin/.test(said(() => guardShared([sharedAt(NOW, 9e9, a)], () => [], NOW, 'sandbox')))));
 ok('it is an amount of zero or more, set on its own', [NaN, -1, Infinity, '9', null].every((v) => /zero or more/.test(said(() => guardShared([{ ...sharedAt(NOW), perDayInr: v } as KernelEvent], () => [], NOW, 'sandbox'))) && sharedLimit([{ ...sharedAt(NOW), perDayInr: v } as KernelEvent]).perDayInr === 0) && /on its own/.test(said(() => guardShared([sharedAt(NOW, 5), ...move(1, NOW)], () => [], NOW, 'sandbox'))) && !said(() => guardShared([sharedAt(NOW, 0)], () => [], NOW, 'sandbox')));
 ok('the last setting holds, and each is kept with who made it', sharedLimit([sharedAt(NOW, 5), sharedAt(NOW + 1, 3, 'eve')]).perDayInr === 3 && sharedChanges([sharedAt(NOW, 5), sharedAt(NOW + 1, 3, 'eve')]).map((c) => `${c.by}:${c.perDayInr}`).join() === 'boss:5,eve:3');
-// the database does not know this event is an admin's yet, so a live one counts for nothing, however it was written
-ok('in the live workspace it cannot be set, and one written past the page is ignored', !SHARED_ON_LIVE && /live workspace yet/.test(said(() => guardShared([sharedAt(NOW, 5)], () => [], NOW, 'live'))) && sharedLimit([{ ...sharedAt(NOW, 9e9), ws: 'live' } as KernelEvent]).perDayInr === 0 && /No limit shared/.test(said(() => guardShared(move(1, NOW), () => [{ ...sharedAt(NOW, 9e9), ws: 'live' } as KernelEvent], NOW, 'live'))));
+// the live workspace has a shared limit only where the store checks it itself: the team database (#1464)
+const live = (e: KernelEvent) => ({ ...e, ws: 'live' }) as KernelEvent;
+ok('the switch is on, and only a store that checks the limit itself lets the live workspace have one', SHARED_ON_LIVE && sharedOn('sandbox', false) && sharedOn('live', true) && !sharedOn('live', false));
+ok('where the store does not check it (the artifact), it cannot be set live, and one written past the page counts for nothing', /live workspace here/.test(said(() => guardShared([sharedAt(NOW, 5)], () => [], NOW, 'live'))) && /No limit shared/.test(said(() => guardShared(move(1, NOW), () => [live(sharedAt(NOW, 9e9))], NOW, 'live'))));
+ok('with the database, an admin sets it in the live workspace', !said(() => guardShared([live(sharedAt(NOW, 5))], () => [], NOW, 'live', true)) && sharedLimit([live(sharedAt(NOW, 5))]).perDayInr === 5);
+ok('with the switch on and no limit set, nothing spends money alone in the live workspace', /No limit shared/.test(said(() => guardShared(move(1, NOW), () => [], NOW, 'live', true))) && /No limit shared/.test(said(() => guardShared(move(1, NOW), () => [live(sharedAt(NOW - H, 0))], NOW, 'live', true))));
+ok('with a limit set, a live step within it goes ahead, is stamped with its amount, and one past it is refused', guardShared(move(40, NOW), () => [live(sharedAt(NOW - H, 100))], NOW, 'live', true) === 40 && /would pass/.test(said(() => guardShared(move(101, NOW), () => [live(sharedAt(NOW - H, 100))], NOW, 'live', true))));
 
 // ---------- what counts ----------
 const day = [sharedAt(NOW - 40 * H, 100), ...invoice(10, NOW - 5 * H), ...booking(20, NOW - 4 * H), ...move(30, NOW - 3 * H)];

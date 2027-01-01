@@ -8,7 +8,9 @@
 //             written is held. It counts a document's steps together, and what was written here and is not back in the log
 //
 // Two people's pages that write in the same moment, before either sees the other's, are beyond a check on the page: that needs the
-// database. Until it has a rule for this event, the live workspace has no shared limit, and nothing there spends alone.
+// database. So the live workspace has a shared limit only where the store checks it itself: the team database (migrations
+// `20261227130000` and `20270101090000`, #1464). The Claude artifact's shared store has no such rule, so there nothing in the live
+// workspace spends alone.
 import type { KernelEvent, ShipmentState } from './types';
 import { numberFormat } from './intl';
 import type { FamilyId } from './eventfamily';
@@ -22,8 +24,11 @@ import { DUTIES, EXISTING, SPENDS } from './agents/registry';
 /** Admin only (roles.ts). */
 export type SharedLimitEvent = { type: 'AGENT_SHARED_LIMIT_SET'; perDayInr: number };
 export const SHARED_LIMIT_EVENT_FAMILY: Record<SharedLimitEvent['type'], FamilyId> = { AGENT_SHARED_LIMIT_SET: 'automation' };
-/** Turned on in the pull request whose migration makes the event an admin's in the database. */
-export const SHARED_ON_LIVE = false;
+/** On since the database makes the event an admin's and refuses a live step past the limit (#1464). */
+export const SHARED_ON_LIVE = true;
+/** Whether the limit can be set, and lets anything through, in this workspace: always in the sandbox; in the live workspace only
+ *  where the store checks it itself (`Backend.guardsSharedLimit`). */
+export const sharedOn = (workspace: 'live' | 'sandbox', guarded: boolean): boolean => workspace !== 'live' || (SHARED_ON_LIVE && guarded);
 
 type Log = readonly KernelEvent[];
 const amount = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v) && v >= 0;
@@ -37,7 +42,7 @@ export interface SharedLimit {
 }
 /** Every setting by a person, oldest first. */
 export const sharedChanges = (events: Log): Required<SharedLimit>[] =>
-  events.flatMap((e) => (e.type === 'AGENT_SHARED_LIMIT_SET' && e.actor !== 'system' && !isDesk(e.actor) && amount(e.perDayInr) && (SHARED_ON_LIVE || e.ws !== 'live') ? [{ perDayInr: e.perDayInr, by: e.actor, at: e.recordedAt }] : []));
+  events.flatMap((e) => (e.type === 'AGENT_SHARED_LIMIT_SET' && e.actor !== 'system' && !isDesk(e.actor) && amount(e.perDayInr) ? [{ perDayInr: e.perDayInr, by: e.actor, at: e.recordedAt }] : []));
 export const sharedLimit = (events: Log): SharedLimit => sharedChanges(events).at(-1) ?? { perDayInr: 0 };
 
 export interface SharedPart {
@@ -90,10 +95,11 @@ export const alone = (e: KernelEvent) =>
 /** The kernel's last check on a document, whoever wrote it. `log` holds everything written here and not back yet.
  *  Returns what the document adds to what agents spent alone in the last 24 hours (zero when nothing), which `put`
  *  stamps on a live document for the database's own check (`stampShared`, #1464). */
-export function guardShared(written: Log, log: () => Log, t: number, workspace: 'live' | 'sandbox'): number {
+export function guardShared(written: Log, log: () => Log, t: number, workspace: 'live' | 'sandbox', guarded = false): number {
+  const on = sharedOn(workspace, guarded);
   const set = written.find((e) => e.type === 'AGENT_SHARED_LIMIT_SET') as Extract<KernelEvent, { type: 'AGENT_SHARED_LIMIT_SET' }> | undefined;
   if (set) {
-    if (workspace === 'live' && !SHARED_ON_LIVE) throw new Error('The limit all agents share cannot be set in the live workspace yet, so nothing there spends money alone.');
+    if (!on) throw new Error('The limit all agents share cannot be set in the live workspace here, because this store does not check it itself. Nothing in the live workspace spends money alone.');
     if (written.length !== 1 || set.actor === 'system' || isDesk(set.actor) || !amount(set.perDayInr)) throw new Error('The limit all agents share is an amount of zero or more, set on its own by an admin.');
   }
   const steps = written.filter(alone);
@@ -106,7 +112,8 @@ export function guardShared(written: Log, log: () => Log, t: number, workspace: 
   const was = sharedSpent(before, t);
   const now = sharedSpent([...before, ...written], t);
   if (now === was && Number.isFinite(was)) return 0; // it costs nothing, or is counted already
-  const { perDayInr } = sharedLimit(before);
+  // where the store does not check the limit, a live one counts for nothing, however it was written
+  const { perDayInr } = on ? sharedLimit(before) : { perDayInr: 0 };
   if (!(perDayInr > 0)) throw new Error('No limit shared by all agents is set, so a person must approve what spends money.');
   if (!(now <= perDayInr)) throw new Error(`${overShared(perDayInr, was)} A person must approve it.`);
   return now - was;

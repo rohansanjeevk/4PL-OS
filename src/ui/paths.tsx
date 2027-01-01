@@ -279,23 +279,36 @@ export function TabRow<T extends string>({ tabs, more = [], open, onTab, name, n
 /** The "More" button for tabs the path keeps out of the way. Renders nothing when there are none. */
 export function MoreTabs<T extends string>({ more, label, onTab }: { more: readonly T[]; label: (t: T) => string; onTab: (t: T) => void }) {
   const [open, setOpen] = useState(false);
+  // below 1280 px the tabs are a strip that scrolls by itself and would cut the menu off, so the menu is placed on the window
+  const [at, setAt] = useState<{ left: number; top: number; width: number; height: number }>();
   const box = useRef<HTMLDivElement>(null);
   useEffect(() => {
     if (!open) return;
     const off = (e: MouseEvent) => !box.current?.contains(e.target as Node) && setOpen(false);
     const esc = (e: KeyboardEvent) => e.key === 'Escape' && setOpen(false);
+    const away = () => setOpen(false);
     document.addEventListener('mousedown', off);
     document.addEventListener('keydown', esc);
+    window.addEventListener('resize', away);
     return () => {
       document.removeEventListener('mousedown', off);
       document.removeEventListener('keydown', esc);
+      window.removeEventListener('resize', away);
     };
   }, [open]);
+  const toggle = () => {
+    const b = box.current?.getBoundingClientRect();
+    if (b) {
+      const width = Math.min(more.length > 8 ? 440 : 220, window.innerWidth - 16);
+      setAt({ left: Math.max(8, Math.min(b.left, window.innerWidth - width - 8)), top: b.bottom + 4, width, height: Math.max(160, window.innerHeight - b.bottom - 12) });
+    }
+    setOpen((o) => !o);
+  };
   if (!more.length) return null;
   return (
     <div className="relative" ref={box}>
       <button
-        onClick={() => setOpen((o) => !o)}
+        onClick={toggle}
         aria-expanded={open}
         aria-haspopup="menu"
         title="Tabs outside your path or your team’s menu"
@@ -304,7 +317,12 @@ export function MoreTabs<T extends string>({ more, label, onTab }: { more: reado
         More ({more.length}) <Chevron open className="align-[-1px]" />
       </button>
       {open && (
-        <div role="menu" aria-label="More tabs" className="z-40 rounded-card border border-line bg-raise py-1 max-xl:absolute max-xl:left-0 max-xl:top-8 max-xl:min-w-[200px] max-xl:shadow-float xl:mt-1">
+        <div
+          role="menu"
+          aria-label="More tabs"
+          style={{ '--l': `${at?.left}px`, '--t': `${at?.top}px`, '--w': `${at?.width}px`, '--h': `${at?.height}px` } as React.CSSProperties}
+          className={cx('z-40 rounded-card border border-line bg-raise py-1 xl:mt-1', 'max-xl:fixed max-xl:left-[var(--l)] max-xl:top-[var(--t)] max-xl:max-h-[var(--h)] max-xl:w-[var(--w)] max-xl:overflow-y-auto max-xl:shadow-float', more.length > 8 && 'max-xl:grid max-xl:grid-cols-2')}
+        >
           {more.map((t) => (
             <button
               key={t}
