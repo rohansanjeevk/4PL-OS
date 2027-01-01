@@ -103,13 +103,20 @@ test('own files are checked here: no request carries them and nothing keeps them
   // on the invoices alone: what is billed twice is found, and it says no price was compared
   await page.getByRole('button', { name: 'I don’t have my rates to hand' }).click();
   await expect(page.getByTestId('understood-2')).toContainText('Going on without agreed rates. Prices will not be compared.');
+  await expect(page.getByText('What a finding looks like, made up')).toBeVisible();
   await page.getByLabel('Your company’s name').fill('Zqxcompany');
   await run(page).click();
   await expect(page.getByTestId('prospect-headline')).toContainText('No agreed rates were given');
-  await expect(report(page)).toContainText(/₹[\d,]+ was not checked\./);
+  // the first line, the four figures and the notes say the same: three bills looked at, and no price compared
+  await expect(page.getByTestId('prospect-headline')).toContainText('The 3 bills were looked at for repeats');
+  await expect(page.getByTestId('prospect-figures')).toContainText(/Looked at3 billsfor repeats, sums and taxNot comparedPricesno agreed rates were given/);
+  await expect(report(page)).not.toContainText(/not checked|could be checked|checked against|the rates you gave/i);
+  // the made-up example does not stand above a real result
+  await step(page, 3).click();
+  await expect(page.getByText('What a finding looks like, made up')).toHaveCount(0);
   await expect(report(page).getByRole('table', { name: 'Findings' })).toContainText('ZQXLR2');
   await expect(report(page).getByRole('table', { name: 'Findings' })).not.toContainText('ZQXLR1');
-  await expect(report(page).getByRole('table', { name: 'Not checked' })).toContainText('No rate card for the carrier and lane');
+  await expect(report(page).getByRole('table', { name: 'Not checked' })).toContainText('No agreed rates were given, so the price was not compared');
 
   // with the agreed rates, the price too: back to the second step
   await step(page, 2).click();

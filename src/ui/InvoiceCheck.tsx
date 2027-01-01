@@ -19,7 +19,7 @@ import { Btn, cx, Stat, Waiting } from './bits';
 import { loadXlsx, readFileRows, saveFile } from './xlsx';
 import { day } from './format';
 import { prospectErrorText } from './prospectErrorText';
-import { askHeadline, asking, askKinds, askLines, askSheets, askTitle } from './asking';
+import { askHeadline, asking, cannotSay, looked, nothingFound, withoutRates, askKinds, askLines, askSheets, askTitle } from './asking';
 import { ColumnsNeeded, ColumnSelect, Held, ListsAllQuestion, oneAmount, ReadAsLine, sentTwice, withoutRefusal, type ListsAll } from './checkreads';
 import { FILE_HELP, labelOf, plainly, termsIn } from './freightwords';
 
@@ -297,7 +297,8 @@ export function InvoiceCheck({ now, samples, ratesOptional = false, words, runSa
     setTimeout(() => {
       try {
         const pack: ProspectPack = { lines: reads.invoices?.items ?? [], rates: reads.rates?.items ?? [], legs: reads.shipments?.items ?? [], simulated: st.simulated, files: ORDER.map((f) => st.files[f]?.name).filter(Boolean) as string[], ...(asksAll ? { listsAll: st.listsAll } : {}) };
-        const report = auditProspect(pack, Date.now());
+        const audited = auditProspect(pack, Date.now());
+        const report = words.ask && !st.files.rates ? withoutRates(audited) : audited;
         const say = (s: string) => {
           const t = plainly(words.rateSheet ? s.replaceAll('Prospect rate sheet', words.rateSheet) : s);
           return words.ask ? asking(t) : t;
@@ -603,10 +604,10 @@ function printEl(el: HTMLElement | null) {
   }
 }
 
-async function downloadReport(r: ProspectReport, who: string, from: Record<number, string> | undefined, words: CheckWords) {
+async function downloadReport(r: ProspectReport, who: string, from: Record<number, string> | undefined, words: CheckWords, rates: boolean) {
   const X = await loadXlsx();
   const { dataLine } = words;
-  const specs = (words.ask ? askSheets(r, who, from, words.limits) : reportSheets(r, who, from)).map((s) => (dataLine && s.dataLine ? { ...s, dataLine } : s));
+  const specs = (words.ask ? askSheets(r, who, from, words.limits, rates) : reportSheets(r, who, from)).map((s) => (dataLine && s.dataLine ? { ...s, dataLine } : s));
   const wb = toWorkbook(X, specs[0], r.generatedAt);
   for (const s of specs.slice(1)) {
     const one = toWorkbook(X, s, r.generatedAt);
@@ -634,7 +635,7 @@ function Report({ r, who, from, words, rates, page: public_, next }: { page: boo
       <Btn kind="solid" onClick={() => printEl(page.current)}>
         Print or save as PDF
       </Btn>
-      <Btn kind="line" onClick={() => downloadReport(r, who, from, words)}>
+      <Btn kind="line" onClick={() => downloadReport(r, who, from, words, rates)}>
         Download Excel
       </Btn>
       <span className="text-[12px] text-muted">The PDF lists every finding; Excel also lists every line not checked.</span>
@@ -657,17 +658,17 @@ function Report({ r, who, from, words, rates, page: public_, next }: { page: boo
 
         <div className={cx('my-3 grid rounded-[4px] border border-line md:grid-cols-4', public_ ? 'grid-cols-2 print:!grid-cols-2' : 'grid-cols-1 min-[480px]:grid-cols-2')} data-testid="prospect-figures">
           {ask && !r.recoverableInr ? (
-            <Stat label="What was found" value={r.queries.length ? 'No clear mistake' : 'Nothing to ask about'} sub={r.queries.length ? 'see what is also worth a look, below' : 'in the lines that could be checked'} />
+            <Stat label="What was found" value={nothingFound(r, rates)} sub={r.queries.length ? 'see what is also worth a look, below' : !rates ? 'in the bills themselves' : r.lineErrors.n ? 'in the lines that could be checked' : 'the reasons are below'} />
           ) : ask ? (
             <Stat label="To ask about" value={inr(r.recoverableInr)} sub={r.recoverableRateSheetInr ? `${inr(r.recoverableRateSheetInr)} of it holds only if your rates list every charge you agreed` : rates ? 'from the rates you gave and the invoices themselves' : 'from the invoices themselves'} tone={r.recoverableInr ? 'red' : undefined} />
           ) : (
             <Stat label={rates ? 'Recoverable on the contract' : 'Recoverable from the invoices alone'} value={inr(r.recoverableInr)} sub={r.recoverableRateSheetInr ? `${inr(r.recoverableRateSheetInr)} of it rests on the rate sheet listing every allowed charge` : 'from the rate cards and the invoices themselves'} tone={r.recoverableInr ? 'red' : 'ok'} />
           )}
           <Stat label="Billed" value={inr(r.billedInr)} sub={`${r.counts.lines.toLocaleString('en-IN')} invoice line${r.counts.lines === 1 ? '' : 's'}`} />
-          {ask ? <Stat label="Lines" value={askLines(r).count} sub={askLines(r).what} /> : (
+          {ask && !rates ? <Stat label="Looked at" value={looked(r)} sub="for repeats, sums and tax" /> : ask ? <Stat label="Lines" value={askLines(r).count} sub={askLines(r).what} /> : (
             <Stat label="Lines with a finding" value={r.lineErrors.n ? `${Math.round((r.lineErrors.k / r.lineErrors.n) * 1000) / 10}%` : '–'} sub={r.lineErrors.text} />
           )}
-          <Stat label="Not checked" value={inr(r.uncheckedInr)} sub={ask && !r.unchecked.length ? 'every line was checked' : `${r.unchecked.length.toLocaleString('en-IN')} line${r.unchecked.length === 1 ? '' : 's'}; the reasons are below`} tone={r.uncheckedInr ? 'amber' : undefined} />
+          {ask && !rates ? <Stat label="Not compared" value="Prices" sub="no agreed rates were given" /> : <Stat label="Not checked" value={inr(r.uncheckedInr)} sub={ask && !r.unchecked.length ? 'every line was checked' : `${r.unchecked.length.toLocaleString('en-IN')} line${r.unchecked.length === 1 ? '' : 's'}; the reasons are below`} tone={r.uncheckedInr ? 'amber' : undefined} />}
         </div>
 
         {next && <div className="border-b border-line pb-4 print:hidden">{next(buttons)}</div>}
@@ -693,7 +694,7 @@ function Report({ r, who, from, words, rates, page: public_, next }: { page: boo
             </tbody>
           </table>
         ) : (
-          <p className="text-[12.5px] text-muted">{ask ? `${r.queries.length ? 'No clear mistake' : 'Nothing to ask about'} was found in the lines that could be checked.` : 'Nothing billed above what the contract supports was found in the lines that could be checked.'}</p>
+          <p className="text-[12.5px] text-muted">{ask ? cannotSay(r, rates) ? `${rates ? '' : 'No repeat, wrong sum or wrong tax to ask about was found. '}${cannotSay(r, rates)}` : `${r.queries.length ? 'No clear mistake' : 'Nothing to ask about'} was found in the lines that could be checked.` : 'Nothing billed above what the contract supports was found in the lines that could be checked.'}</p>
         )}
 
         {r.findings.length > 0 && (
@@ -787,7 +788,7 @@ function Report({ r, who, from, words, rates, page: public_, next }: { page: boo
           </>
         )}
 
-        <h3 className="mt-5 text-[13px] font-semibold">What could not be checked</h3>
+        <h3 className="mt-5 text-[13px] font-semibold">{ask && !rates ? 'Prices not compared' : 'What could not be checked'}</h3>
         {r.uncheckedByReason.length ? (
           <table className="mt-1 w-full text-[12.5px]" aria-label="Not checked">
             <tbody>
@@ -801,7 +802,7 @@ function Report({ r, who, from, words, rates, page: public_, next }: { page: boo
             </tbody>
           </table>
         ) : (
-          <p className="text-[12.5px] text-muted">Every line was checked against {ask ? 'the rates you gave' : 'the contract'}.</p>
+          <p className="text-[12.5px] text-muted">{ask && !rates ? 'No line needed a price.' : `Every line was checked against ${ask ? 'the rates you gave' : 'the contract'}.`}</p>
         )}
         {r.unchecked.some((u) => u.expected != null) && <Unclaimed r={r} ask={ask} />}
 

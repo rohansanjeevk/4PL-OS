@@ -50,13 +50,47 @@ const n = (x: number) => x.toLocaleString('en-IN');
 /** "2 of 3 lines have something to ask about": a count, not a rate, because it is about this person's own few files. */
 export const askLines = (r: ProspectReport) => (!r.lineErrors.n ? { count: 'None', what: 'of the lines could be checked' } : { count: `${n(r.lineErrors.k)} of ${n(r.lineErrors.n)}`, what: `${r.unchecked.length ? 'checked lines' : 'lines'} ${r.lineErrors.k === 1 ? 'has' : 'have'} something to ask about` });
 
-/** The first line. What was not checked stands beside the amount whenever there is any. */
+/** What a report on the invoices alone went through: a bill with no total or no tax on it has none to check. */
+export const looked = (r: ProspectReport) => `${n(r.counts.invoices)} bill${r.counts.invoices === 1 ? '' : 's'}`;
+const LOOKED = 'looked at for repeats, and for sums and tax where the bill shows them';
+/** Why finding nothing is no clean bill of health: said in place of "Nothing to ask about". */
+export function cannotSay(r: ProspectReport, rates: boolean): string | undefined {
+  if (!rates) return 'This does not say the prices are right.';
+  return r.lineErrors.n ? undefined : 'No line could be compared with the rates you gave, so this does not say the bills are right.';
+}
+/** What was found, in two or three words, when there is no amount to ask about. */
+export const nothingFound = (r: ProspectReport, rates: boolean) => (rates && !r.lineErrors.n ? 'Could not be checked' : r.queries.length ? 'No clear mistake' : rates ? 'Nothing to ask about' : 'No repeat or wrong sum');
+
+/** With no rates given, no line was held to a price, and the notes say what was done instead. */
+export function withoutRates(r: ProspectReport): ProspectReport {
+  const NONE = 'No agreed rates were given, so the price was not compared';
+  const reason = (s: string) => (/^No rate card\b|^Your rate file\b/.test(s) ? NONE : s);
+  const by = new Map<string, { reason: string; n: number; inr: number }>();
+  for (const u of r.uncheckedByReason) {
+    const x = by.get(reason(u.reason)) ?? { reason: reason(u.reason), n: 0, inr: 0 };
+    by.set(x.reason, { ...x, n: x.n + u.n, inr: x.inr + u.inr });
+  }
+  return {
+    ...r,
+    unchecked: r.unchecked.map((u) => ({ ...u, reason: reason(u.reason) })),
+    uncheckedByReason: [...by.values()].sort((a, b) => b.inr - a.inr),
+    // the notes on how prices are held to the rates are about something that was not done
+    assumptions: r.assumptions.filter((a) => !/^The (recoverable )?amounts? (is|are) what the rate cards|^Charges the contract does not allow assume/.test(a)),
+    coverage: [`${n(r.counts.lines)} invoice line${r.counts.lines === 1 ? '' : 's'} on ${looked(r)} from ${n(r.counts.carriers)} carrier${r.counts.carriers === 1 ? '' : 's'}.`, `The ${looked(r)} ${r.counts.invoices === 1 ? 'was' : 'were'} ${LOOKED}. No agreed rates were given, so no price was compared.`],
+  };
+}
+
+/** The first line. It says the same as the four figures under it: with rates, what was not checked stands beside the amount; without, what was looked at. */
 export function askHeadline(r: ProspectReport, rates: boolean): string {
   const billed = money(Math.round(r.billedInr), 'INR');
   const look = r.queries.length;
-  const amount = r.recoverableInr > 0 ? `${money(Math.round(r.recoverableInr), 'INR')} to ask about, out of ${billed} billed` : look ? `No clear mistake was found in the ${billed} billed` : `Nothing to ask about was found in the ${billed} billed`;
-  const how = rates ? ', compared with the rates you gave.' : '. No agreed rates were given, so this is only what the invoices show by themselves: charges billed twice, sums that do not add up and tax that does not fit. No price was compared.';
-  return `${amount}${how}${r.uncheckedInr > 0 ? ` ${money(Math.round(r.uncheckedInr), 'INR')} was not checked.` : ''}${look ? ` ${n(look)} thing${look === 1 ? ' is' : 's are'} also worth a look, below.` : ''}`;
+  const also = look ? ` ${n(look)} thing${look === 1 ? ' is' : 's are'} also worth a look, below.` : '';
+  const found = r.recoverableInr > 0 ? `${money(Math.round(r.recoverableInr), 'INR')} to ask about, out of ${billed} billed` : '';
+  if (!rates) return `${found || `${look ? 'No clear mistake' : 'No repeat, wrong sum or wrong tax'} was found in the ${billed} billed`}. The ${looked(r)} ${r.counts.invoices === 1 ? 'was' : 'were'} ${LOOKED}. No agreed rates were given, so no price was compared.${found ? '' : ` ${cannotSay(r, rates)}`}${also}`;
+  const not = r.uncheckedInr > 0 ? ` ${money(Math.round(r.uncheckedInr), 'INR')} was not checked.` : '';
+  const why = cannotSay(r, rates);
+  if (!found && why) return `${why}${not}${also}`;
+  return `${found || `${look ? 'No clear mistake' : 'Nothing to ask about'} was found in the ${billed} billed`}, compared with the rates you gave.${not}${also}`;
 }
 
 /** Findings by what they are called here, the largest amount first. */
@@ -71,14 +105,16 @@ export function askKinds(findings: readonly Finding[]): { label: string; n: numb
 }
 
 /** The Excel file in the same words. */
-export function askSheets(r: ProspectReport, who: string, from?: Record<number, string>, limits: readonly string[] = []): SheetSpec[] {
-  const lines = askLines(r);
+export function askSheets(r: ProspectReport, who: string, from?: Record<number, string>, limits: readonly string[] = [], rates = true): SheetSpec[] {
+  const lines = rates ? askLines(r) : { count: looked(r), what: LOOKED };
+  // without rates no price was compared, so no row may say that lines were checked against them
+  const named = (row: Record<string, unknown>) => (rates ? row : row.item === 'Not checked (see that sheet)' ? { ...row, item: 'Prices not compared (see that sheet)' } : row);
   const mine = { ...r, byKind: askKinds(r.findings).map((k) => ({ ...k, kind: 'rate' as const })), assumptions: [...r.assumptions, ...limits.map((l) => `Not looked at: ${l}`)] };
   return reportSheets(mine, who, from, WORDS).map((s, i) => ({
     ...s,
     title: asking(s.title),
     note: asking((s.note ?? '').replace(/^Invoice audit for , /, 'Invoice audit, ').replace(/Lines with a finding: .*$/, `${lines.count} ${lines.what}.`)),
     columns: s.columns.map((c) => ({ ...c, label: asking(c.label) })),
-    rows: s.rows.map((row, k) => ({ ...Object.fromEntries(Object.entries(row).map(([key, v]) => [key, typeof v === 'string' && key !== 'id' ? asking(v) : v])), ...(i === 1 ? { kind: askTitle(r.findings[k]) } : {}) })),
+    rows: s.rows.filter((row) => rates || !/^Checked against the contract$|of which rests on the rate sheet/.test(String(row.item))).map(named).map((row, k) => ({ ...Object.fromEntries(Object.entries(row).map(([key, v]) => [key, typeof v === 'string' && key !== 'id' ? asking(v) : v])), ...(i === 1 ? { kind: askTitle(r.findings[k]) } : {}) })),
   }));
 }

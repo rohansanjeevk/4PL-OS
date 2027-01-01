@@ -202,7 +202,8 @@ export function Steps({ p }: { p: CheckParts }) {
               <p className="max-w-[70ch] text-body">
                 {haveRates ? 'Each line of your invoices is compared with the rates you agreed, and with your other invoices.' : 'Your invoices are compared with each other, and their sums and tax are worked out again.'} It happens here, in your browser.
               </p>
-              <Mismatch />
+              {/* beside a real result its made-up figures would read as part of it */}
+              {!p.reported && <Mismatch />}
               <label className="block text-body">
                 <span className="mb-1 block text-muted">Your company, for the top of the report (optional)</span>
                 <input className="h-11 w-full max-w-sm rounded-control border border-line bg-raise px-3 text-body" value={p.who} onChange={(e) => p.setWho(e.target.value)} aria-label="Your company’s name" />

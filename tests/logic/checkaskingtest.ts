@@ -2,7 +2,7 @@
 import * as React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { ok, done } from './_ok';
-import { askHeadline, asking, askKinds, askLines, askSheets, askTitle } from '../../src/ui/asking';
+import { askHeadline, asking, askKinds, askLines, askSheets, askTitle, cannotSay, nothingFound, withoutRates } from '../../src/ui/asking';
 import { Held, ListsAllQuestion, oneAmount, ReadAsLine, sentTwice, withoutRefusal } from '../../src/ui/checkreads';
 import { auditProspect, guessProspect, type ProspectReport } from '../../src/kernel/prospect';
 import { invoicesRead } from '../../src/check/understood';
@@ -30,7 +30,19 @@ ok('three ways to be billed twice have three names', new Set(r.findings.filter((
 const kinds = askKinds(r.findings);
 ok('and the amounts by name add up to the total', Math.abs(kinds.reduce((a, k) => a + k.inr, 0) - r.recoverableInr) < 1 && kinds.reduce((a, k) => a + k.n, 0) === r.findings.length);
 ok('the headline asks', /^₹[\d,]+ to ask about, out of ₹[\d,]+ billed, compared with the rates you gave\. \d+ things? (is|are) also worth a look, below\.$/.test(askHeadline(r, true)), askHeadline(r, true));
-ok('and names what was not checked whenever there is any', /₹[\d,]+ was not checked\./.test(askHeadline(alone, false)) && /No agreed rates were given/.test(askHeadline(alone, false)));
+ok('and names what was not checked whenever there is any', /₹[\d,]+ was not checked\./.test(askHeadline({ ...r, uncheckedInr: 2100 }, true)));
+// with no rates given: no line is said to be held to them, and the first line, the figures, the notes and the Excel file agree
+const own = withoutRates(alone);
+const bills = `${own.counts.invoices} bills`;
+ok('no rates: the headline says what was looked at, and that no price was', askHeadline(own, false).includes(`The ${bills} were looked at for repeats`) && /no price was compared/.test(askHeadline(own, false)) && !/not checked|rates you gave/.test(askHeadline(own, false)), askHeadline(own, false));
+const ownNotes = [...own.coverage, ...own.assumptions, ...own.uncheckedByReason.map((u) => u.reason)].map(asking);
+ok('no rates: nor do the notes', ownNotes.some((x) => x.includes(`The ${bills} were looked at`)) && !ownNotes.some((x) => /checked against|rates you gave|rate cards?\b|your rates list/i.test(x)), ownNotes.filter((x) => /checked against|rates you gave|rate cards?\b|your rates list/i.test(x)).join(' | '));
+ok('no rates: the lines left over are counted once, whole', own.uncheckedByReason.reduce((a, u) => a + u.n, 0) === own.unchecked.length && own.uncheckedByReason.length === new Set(own.uncheckedByReason.map((u) => u.reason)).size);
+const ownSummary = askSheets(own, '', undefined, [], false)[0];
+ok('no rates: nor does the Excel file', !!ownSummary.note?.includes(bills) && ownSummary.rows.some((x) => String(x.item).startsWith('Prices not compared')) && !ownSummary.rows.some((x) => /checked against|your rates/i.test(String(x.item))), ownSummary.rows.map((x) => x.item).join(' | '));
+ok('no rates and nothing found is no clean bill of health', /^No repeat, wrong sum or wrong tax was found .*This does not say the prices are right\.$/.test(askHeadline({ ...own, recoverableInr: 0, queries: [] }, false)) && nothingFound({ ...own, queries: [] }, false) === 'No repeat or wrong sum');
+const blank = { ...r, recoverableInr: 0, queries: [], lineErrors: { ...r.lineErrors, k: 0, n: 0 } };
+ok('nor are rates that no line could be held to', /^No line could be compared with the rates you gave, so this does not say the bills are right\./.test(askHeadline(blank, true)) && nothingFound(blank, true) === 'Could not be checked' && !!cannotSay(blank, true) && !cannotSay(r, true), askHeadline(blank, true));
 ok('nothing found is said in words, not as ₹0', /^Nothing to ask about was found in the ₹/.test(askHeadline({ ...r, recoverableInr: 0, queries: [] }, true)));
 ok('but never when something is worth a look', /^No clear mistake was found .* 2 things are also worth a look, below\.$/.test(askHeadline({ ...r, recoverableInr: 0, queries: r.queries.slice(0, 2) }, true)), askHeadline({ ...r, recoverableInr: 0 }, true));
 ok('lines are a count, with no percentage or range', askLines(r).count === `${r.lineErrors.k} of ${r.lineErrors.n}` && askLines(r).what === 'lines have something to ask about' && !/%/.test(askLines(r).what));
