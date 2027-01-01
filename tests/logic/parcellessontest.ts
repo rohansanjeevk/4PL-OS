@@ -2,7 +2,8 @@
 // step, each step passes only on the learner's own action on sample data, and the sample invoice really gives the
 // wrong-zone finding its last question asks about.
 import { ok, done } from './_ok';
-import { findLesson, lessonErrors, stepPasses, type LessonCtx } from '../../src/kernel/academy';
+import { findLesson, stepPasses, type LessonCtx } from '../../src/kernel/academy';
+import { lessonErrors } from '../../src/kernel/academycheck';
 import { TRACKS } from '../../src/kernel/lessons';
 import { PARCELS_LESSON } from '../../src/kernel/lessons/parcels';
 import { APP_TOURS } from '../../src/ui/apptours';

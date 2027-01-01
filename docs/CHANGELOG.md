@@ -2,6 +2,73 @@
 Published artifact version: `1797751718-002b` (with #460). 
 Newest first. Detail for each slice is in the technical spec's "built as" sections.
 
+## Practice early-payment repayment time (#2172)
+
+Published artifact version: `1798832171-9b72`.
+
+The simulated lender panel evaluates payment-run settlement using the sandbox or earlier-view time, so a different computer clock does not report repayment too early or too late.
+
+## Which shipments came after the promised day, from a company's own list (#1405)
+
+- Freight audit → Check your invoices → Late deliveries takes one list with a row for each shipment. It says how many arrived after the promised day, by how many days, and by which carrier and route.
+- Late is by the day, in the file's own dates, with nothing allowed for, and the screen says so. A difference between carriers is named only when it is more than chance, and only from 30 shipments.
+- Any past day can be looked back at: how many shipments were past their promised day and had not arrived. It is worded as what happened, not as what anybody knew.
+- A shipment in several parts counts once, and has arrived when its last part has.
+- A shipment with no delivery date is asked about and never counted as late. Cancelled and returned shipments, and those whose dates or status argue against each other, are left out with the reason. What a row says of itself is read whichever columns are chosen. A status wins over a remark: a delivered shipment whose remark speaks of a return is judged, listed and asked about, and an empty container or a pallet that went back is no return. “None was late” is never said without the late ones that were left out.
+- It asks before it shows a figure when the promised date is named like an estimate, when one order has deliveries promised on different days, or when 03/04 could be read two ways. A file that is not a list of shipments is called what it looks like.
+- Late warnings on their past replays a tracking history, a row for each update, one look a day, with only what was known that day. It opens with what the app missed and its false alarms, beside a plain rule.
+- Both keep the file in the page: nothing is stored or sent.
+
+## First upload containing a practice tracker reading (#2185)
+
+Sandbox tracker history shows the first known sample upload containing each tracker's latest reading, with elapsed time only when its recorded timestamps can be compared. It does not infer an outage or cargo condition.
+
+## Practice tracker reading intervals (#2184)
+
+Sandbox tracker history shows the longest observed interval between distinct sample-reading times. It does not infer an outage, expected cadence, device health or cargo condition.
+
+## `/?try` first screen: the other practice readers load on demand (#2123)
+
+After the practice EDI readers (#2168), the next largest part of the first screen it never shows
+was the rest of the practice readers behind `src/kernel/sources.ts` — air, rail, NetSuite, GST,
+RFID, road documents and tracking, ONDC, Tive, OTM, project44, Tally, ULIP, Overhaul, SAP and
+SAP TM, FourKites, Dynamics and Zoho, about 155 KB together in the bundle report. They were
+pulled in statically because the kernel reads other seams (network, duty, lanes, market) from the
+same file, even though the readers run only from Sim & data → Practice readers, Connect your
+data's samples and the road-document check. Every practice seam is now a `load()` like
+`practiceEdi`: callers await it (`runPracticeReader`, `runConnectPractice` and `roadPracticeView`
+are async now), and each reader arrives in its own file on first use.
+`tests/logic/firstscreentest.ts` pins that no static import reaches any of them from the entry.
+
+Measured with a local artifact build before and after, on top of #2168: the first screen goes
+from 1,581,533 bytes (1,544 KB: index.html 10,729 + script 1,457,231 + stylesheet 113,573) to
+1,496,880 bytes (1,462 KB: 11,550 + 1,371,757 + 113,573), about 83 KB less before the first
+paint, inside the 1,800 KB budget either way. `pnpm check:bundle` and the browser tests are
+unchanged. The rest of #2123 — a throttled phone-profile timing of the whole first screen, and
+the Evolution provider, the next part the first screen carries but never shows — stays open.
+
+## The More menu opens whole in a wide, short window too (#2186)
+
+- In a side list of tabs, More opened downwards from near the bottom and only its first few tabs could be seen. It now opens over the page beside the button, with every tab in view.
+
+## Revert #2165 to fix red main (#2123)
+
+#2165 asked for the Google Fonts stylesheet only once the browser was idle, and #2174 first tried
+waiting for that request in the browser-test fixture. Idle time rarely comes on the busy test pages,
+or comes late, so 73 browser tests timed out in the fixture's wait and main stayed red. This reverts
+#2165 plainly: `src/main.tsx` asks for the fonts at module start again, the fonts assertion #2165
+added to `tests/logic/firstscreentest.ts` is removed, and the fixture wait is taken back out, so no
+browser test changes at all. The bigger first-screen wins in #2168 and #2171 stay. Fonts can be
+revisited later with a low-priority request that starts at once.
+
+## Robot recordings with shared order IDs (#2180)
+
+Sandbox robot replay shows order ID values reported by more than one robot, with a bounded list of the robots that reported each value. Matching IDs alone do not prove a handoff or completed work.
+
+## Recorded robot order IDs (#2177)
+
+Sandbox robot replay now summarises the order IDs each robot reported, with bounded examples and message counts. These are recorded observations, not completed jobs or live assignments.
+
 ## The invoice check reads the carrier's own bill number, sums by weight, credit notes and foreign amounts (#2142)
 
 Published artifact version: `1798828931-6e26`.

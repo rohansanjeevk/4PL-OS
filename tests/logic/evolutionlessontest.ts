@@ -1,7 +1,8 @@
 // The Academy lesson on the Evolution screen (#1041): listed and sound, needs no practice case, its first step passes
 // only on that screen, and each question only on its right answer.
 import { ok, done } from './_ok';
-import { lessonErrors, planLessonStart, stepPasses, type LessonCtx } from '../../src/kernel/academy';
+import { planLessonStart, stepPasses, type LessonCtx } from '../../src/kernel/academy';
+import { lessonErrors } from '../../src/kernel/academycheck';
 import { TRACKS } from '../../src/kernel/lessons';
 import { EVOLUTION_TRACK } from '../../src/kernel/lessons/evolution';
 

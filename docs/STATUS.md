@@ -35,6 +35,17 @@ Code session: #7 first, then #42 (preview deployments), then number order.
 
 ## What the other session must know
 
+- #2123 (Muse): all the practice reader seams in `kernel/sources.ts` load on demand, not only
+  `practiceEdi`. Other builders: `await sources.practiceSap.load()` (and likewise `practiceAir`,
+  `practiceRail`, `practiceNetSuite`, `practiceGst`, `practiceRfid`, `practiceRoadDocuments`,
+  `practiceRoadTracking`, `practiceOndcSearch`, `practiceOndcStatus`, `practiceTive`, `practiceOtm`,
+  `practiceProject44`, `practiceUlip`, `practiceOverhaul`, `practiceSapTm`, `practiceFourKites`,
+  `practiceDynamics`, `practiceZoho` and `tally`), then call the module's own exports on what it
+  returns; the `enabled: false` / `live: false` flags stay on the seam itself. Do not import a
+  practice reader module statically from anything the entry reaches, or it comes back into the first
+  screen — `tests/logic/firstscreentest.ts` fails if one does. The old synchronous
+  `sources.practiceSap.sample/orders/...` seams are gone, and `runPracticeReader`,
+  `runConnectPractice` and `roadPracticeView` return promises now.
 - **The invoice check's report (#2142).** `Query.kind` has a new value, `own-sum`, and `Query.bills` lists every bill a question about many is about. `ProspectReport.tested` also has `weights` and `repeats`; `repeats` is false when the only number in the file is the company's own (`ReadAs.entryNumber`). `ProspectLine.plusCredit` is now `said`, `mentioned` or `number`, and only `said` turns the amount round. `nameTaxColumns` names a second tax column "GST (column 2)", which the drop-downs show. `ProspectLine.misread` carries why a chosen column can't be what it was chosen for, and sets `ProspectReport.held`; a wrong date column comes back as `refused`. `ProspectLine.atCost` marks a charge passed on without tax.
 - **The limit all agents share in live (#1464):** `SHARED_ON_LIVE` is on. New optional `Backend.guardsSharedLimit` (the
   Supabase provider sets it) and `KernelApi.sharedGuarded`. `sharedOn(workspace, guarded)` says whether the limit applies:
@@ -1124,6 +1135,7 @@ a new rule in `CLAUDE.md`, a file that moved. Delete an entry once both sessions
 
 | Artifact version | Commit | Date | What |
 |---|---|---|---|
+| `1798832171-9b72` | `8542d3e8` | 2027-01-02 | The More menu opens whole in a wide, short window too (#2186); Late deliveries and Late warnings on their past, beside the invoice check (#1405); less to download before the first screen (#2123) |
 | `1798828931-6e26` | `40a23e56` | 2027-01-02 | An empty sandbox opens on four things to do, each one press away (#2159); the invoice check reads plain registers, the carrier's own bill number, credit notes and foreign amounts (#1621, #2142), with a public page on the standalone site; the More menu opens whole in a narrow window (#2169); less to download before the first screen (#2123) |
 | `1798448468-7a09` | `1e01234a` | 2026-12-28 | A visitor works in a practice copy of their own, and the shared store can no longer be read by anybody outside the team (#1623); moves on one shipment no longer count a delay twice (#1592); a price per unit as agreed (#1591); the payment export and settled cases keep the right amounts (#1590, #1593, #1594, #1605); Everyday work learns what you usually refuse (#1413); Engraved Ledger's Tower, shipment and invoice (#1506) |
 | `1798424723-f2f8` | `4b46d555` | 2026-12-28 | The Waterline opens the Tower and a shipment on a scene (#1506), a price in Live is agreed or typed, never made up (#1513), amounts a carrier reads keep their paise (#1574), empty screens in Live say what fills them (#1549), red and amber marks told apart by shape (#1556) and the rest of the change notes folded in with this entry |
@@ -1228,6 +1240,19 @@ is behind the repo: the next artifact session pulls, runs the checks, builds and
 Newest first, a few lines each: what was done, what was left, what to do next. New lines arrive from
 `docs/status.d/` (`section: session-log`).
 
+- **2027-01-01 · Codex** – #2172: aligned practice early-payment repayment flags with the selected view time.
+- **2027-01-01 · artifact session, builder 3** – **A company's own past (#1405).** `kernel/pastlist.ts` reads and scores a shipment list (days as plain day numbers, no time zones); `ui/LateCheck.tsx` is the check, with words passed in and no kernel, so a public page can use it; `ui/PastList.tsx` is the app's wrapper. `PAST_PROMISED` in `metrics.ts` is its measure and is not the on-time rate. `kernel/pastvault.ts` and `pastreplay.ts` replay a tracking history in a worker (`ui/PastReplay.tsx`). `ui/ProspectDesk.tsx` holds the three views. Neither writes an event.
+- **2027-01-02 · Codex** – #2185: showed when a tracker's latest practice sample first appeared in an eligible upload, part of #2183.
+- **2027-01-02 · Codex** – #2184: showed the longest observed interval in each practice tracker's recorded sample history, part of #2183.
+- #2123 (Muse): every practice reader seam in `kernel/sources.ts` loads on demand through `load()`, like
+  `practiceEdi`; first screen 1,544 KB → 1,462 KB in a local artifact build, pinned in `firstscreentest`.
+  `runPracticeReader`, `runConnectPractice` and `roadPracticeView` are async now.
+- **2027-01-02 · artifact session** – **The More menu in a wide window (#2186).** `MoreTabs` in `ui/paths.tsx` is placed on the window at every width: under the button where there is room, beside it where there is not.
+- #2123 (Muse): #2174 is now a plain revert of #2165 to fix red main — fonts asked for at module
+  start in `src/main.tsx` again, its firstscreentest assertion removed, fixture wait removed, no
+  browser test changes; #2168/#2171 speed wins stay.
+- **2027-01-01 · Codex** – #2180: added sandbox observations of recorded order IDs shared across robots; no live feed or model changes.
+- **2027-01-01 · Codex** – #2177: added per-robot order ID observations to sandbox recordings, part of #2176.
 - #2123 (Muse): practice EDI readers/samples load on demand through `sources.practiceEdi.load()`; first screen 1,604 KB → 1,544 KB in a local artifact build, pinned in `firstscreentest`. Throttled phone-profile timing remains.
 - #2123 (Muse): claimed after #1621 (#2144) and #1624 (#2159) merged; first slice defers the Google Fonts stylesheet in `src/main.tsx` until after draw and idle, pinned in `firstscreentest`. Throttled phone-profile timing of the whole first screen remains.
 - Muse: #2161 practice ULIP consignment reader (part of #564) — invented shape, not a ULIP specification, sandbox only, candidates for review, nothing written; live ULIP access remains for whoever owns live feeds.

@@ -2,7 +2,8 @@
 import { ok, done } from './_ok';
 import { ASK_SCREEN_LESSON, ASK_SCREEN_TRACK } from '../../src/kernel/lessons/askscreen';
 import { TRACKS } from '../../src/kernel/lessons';
-import { eventsSince, findLesson, lessonErrors, stepPasses, type LessonCtx } from '../../src/kernel/academy';
+import { eventsSince, findLesson, stepPasses, type LessonCtx } from '../../src/kernel/academy';
+import { lessonErrors } from '../../src/kernel/academycheck';
 import { pageByRules } from '../../src/kernel/pages/rules';
 import { searchKeptPages } from '../../src/kernel/pages/spec';
 import { termFor } from '../../src/kernel/glossary';

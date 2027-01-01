@@ -3,7 +3,8 @@
 // case sets up the situation its lesson talks about, every question's answer is among its choices, and the steps
 // that check an action pass only on the learner's own action.
 import { ok, done } from './_ok';
-import { lessonErrors, planLessonStart, stepPasses, SITUATIONS, type Facts, type Lesson, type LessonCtx, type Track } from '../../src/kernel/academy';
+import { planLessonStart, stepPasses, SITUATIONS, type Facts, type Lesson, type LessonCtx, type Track } from '../../src/kernel/academy';
+import { lessonErrors } from '../../src/kernel/academycheck';
 import { TRACKS } from '../../src/kernel/lessons';
 import { TOWER } from '../../src/kernel/lessons/tower';
 import { ROAD } from '../../src/kernel/lessons/road';
