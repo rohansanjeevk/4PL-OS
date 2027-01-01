@@ -4,8 +4,8 @@ import { useMemo, useState } from 'react';
 import { useKernel } from '@/kernel/kernel';
 import type { LegState, ShipmentState } from '@/kernel/types';
 import {
-  billKey, draftBill, eftiDataSet, eftiFile, eftiLegs, FORM_LABEL, issueEvent, NOT_CERTIFIED, NOT_TITLE, oceanLeg, practicePapers, projectBills, STANDARDS, stepEvent,
-  type BillField, type BillForm, type BillState, type ETradeEvent, type Standard,
+  billKey, draftBill, eftiDataSet, eftiFile, eftiLegs, filterBillFields, FORM_LABEL, issueEvent, NOT_CERTIFIED, NOT_TITLE, oceanLeg, practicePapers, projectBills, STANDARDS, stepEvent,
+  type BillField, type BillFieldQueue, type BillForm, type BillState, type ETradeEvent, type Standard,
 } from '@/kernel/etrade';
 import { PARTY } from '@/kernel/ref';
 import { Btn, cx } from './bits';
@@ -50,13 +50,32 @@ function Source({ std }: { std: Standard }) {
 }
 
 function Fields({ fields }: { fields: BillField[] }) {
+  const [queue, setQueue] = useState<BillFieldQueue>('all');
+  const shown = filterBillFields(fields, queue);
   return (
     <details className="text-small">
       <summary className="cursor-pointer">
-        {fields.filter((f) => f.value != null).length} of {fields.length} fields, with DCSA’s name for each
+        {filterBillFields(fields, 'held').length} of {fields.length} fields, with DCSA’s name for each
       </summary>
+      <div className="mt-1.5 flex flex-wrap items-center gap-1">
+        {(
+          [
+            ['missing', 'Still missing', 'Queue: bill fields still missing'],
+            ['held', 'Held', 'Queue: bill fields held'],
+            ['all', 'All fields', 'Queue: every bill field'],
+          ] as const
+        ).map(([v, label, aria]) => (
+          <button key={v} aria-label={aria} aria-pressed={queue === v} onClick={() => setQueue(v)} className={cx('min-h-[36px] rounded-[4px] px-2.5 text-[12px] sm:min-h-[26px]', queue === v ? 'bg-ink text-bg' : 'hover:bg-hover')}>
+            {label}
+          </button>
+        ))}
+        <span className="ml-auto text-[12px] text-muted">
+          {shown.length} of {fields.length} shown
+        </span>
+      </div>
+      {shown.length === 0 && <p className="mt-1.5 text-muted">No fields in this queue.</p>}
       <dl className="mt-1 divide-y divide-line2" data-testid="bill-fields">
-        {fields.map((f) => (
+        {shown.map((f) => (
           <div key={f.key} className="grid grid-cols-[110px_minmax(0,1fr)] gap-x-3 py-1 sm:grid-cols-[150px_minmax(0,1fr)]">
             <dt>{f.label}</dt>
             <dd className="min-w-0 break-words">
