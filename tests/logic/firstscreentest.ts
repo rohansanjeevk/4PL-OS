@@ -111,3 +111,8 @@ ok('the should-cost inputs arrive on demand', reaches('src/kernel/shouldcost.ts'
 // security pack read the light seam in kernel/deniedlist.ts, so compliance.ts itself must not be
 // reached by a static import from the entry.
 ok('trade compliance arrives with its screens', reaches('src/kernel/compliance.ts') === '', reaches('src/kernel/compliance.ts'));
+
+// The landed-cost projection (#2123) is only shown on customs and landed-cost screens: sources reads the
+// sample duty table from kernel/dutytable.ts, so landed.ts itself must not be reached by a static import
+// from the entry.
+ok('the landed-cost projection arrives with its screens', reaches('src/kernel/landed.ts') === '', reaches('src/kernel/landed.ts'));
