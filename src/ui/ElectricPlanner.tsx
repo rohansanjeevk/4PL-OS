@@ -5,7 +5,8 @@ import { TRUCKS, isTruck, type CostInputState } from '@/kernel/shouldcost';
 import { weekLabel } from '@/kernel/surcharges';
 import { LOC } from '@/kernel/ref';
 import { OTHER_DEFINITIONS } from '@/kernel/metrics';
-import { Btn, cx } from './bits';
+import { Btn } from './bits';
+import { QueueFilter, queueShown, type QueueOption } from './QueueFilter';
 import { Def } from './Explore';
 
 const fields: [Exclude<keyof ElectricPlan, 'truck' | 'chargers'>, string][] = [
@@ -36,7 +37,14 @@ export function ElectricPlanner({ clientId, model, cost, preview, changed, saved
   const [invalid, setInvalid] = useState('');
   const [editing, setEditing] = useState<{ field: string; value: string } | null>(null);
   const [queue, setQueue] = useState<ElectricLaneQueue>('all');
-  const shown = filterElectricLanes(rows, queue);
+  const queueOptions: readonly QueueOption<ElectricLaneQueue>[] = [
+    ['attention', 'Needs attention', 'Queue: electric road legs needing attention', filterElectricLanes(rows, 'attention').length],
+    ['feasible', 'Feasible', 'Queue: electric road legs that can be driven', filterElectricLanes(rows, 'feasible').length],
+    ['savesMoney', 'Saves money', 'Queue: electric road legs that save money', filterElectricLanes(rows, 'savesMoney').length],
+    ['savesCarbon', 'Saves carbon', 'Queue: electric road legs that save carbon', filterElectricLanes(rows, 'savesCarbon').length],
+    ['all', 'All legs', 'Queue: every electric road leg', filterElectricLanes(rows, 'all').length],
+  ];
+  const shown = queueShown(rows, filterElectricLanes(rows, queue), queueOptions.map(([, , , count]) => count));
   const row = rows.find(r => r.from + '|' + r.to === route);
   const add = () => {
     if (!row || !row.km || !site.trim() || !(Number(km) > 0 && Number(km) < row.km) || !(Number(kw) > 0 && Number.isFinite(Number(kw)))) {
@@ -117,24 +125,7 @@ export function ElectricPlanner({ clientId, model, cost, preview, changed, saved
       {error && <p role="alert" className="text-red">{error}</p>}
       {!rows.length ? <p>No road legs for this client.</p> : (
         <>
-        <div className="mb-1 flex flex-wrap items-center gap-1" role="group" aria-label="Electric road legs queue">
-          {(
-            [
-              ['attention', 'Needs attention', 'Queue: electric road legs needing attention'],
-              ['feasible', 'Feasible', 'Queue: electric road legs that can be driven'],
-              ['savesMoney', 'Saves money', 'Queue: electric road legs that save money'],
-              ['savesCarbon', 'Saves carbon', 'Queue: electric road legs that save carbon'],
-              ['all', 'All legs', 'Queue: every electric road leg'],
-            ] as [ElectricLaneQueue, string, string][]
-          ).map(([val, label, aria]) => (
-            <button key={val} type="button" aria-label={aria} aria-pressed={queue === val} onClick={() => setQueue(val)} className={cx('min-h-[36px] rounded-[4px] px-2.5 text-small sm:min-h-[26px]', queue === val ? 'bg-ink text-bg' : 'hover:bg-hover')}>
-              {label}
-            </button>
-          ))}
-          <span className="ml-auto text-small text-muted" data-testid="electric-queue-count">
-            {shown.length} of {rows.length} shown
-          </span>
-        </div>
+        <QueueFilter options={queueOptions} value={queue} onChange={setQueue} total={rows.length} shown={shown.length} groupLabel="Electric road legs queue" countTestId="electric-queue-count" className="mb-1" />
         {shown.length === 0 && <p className="mb-1 text-muted">Nothing in this queue.</p>}
         <div className="overflow-auto">
           <table className="tnum w-full text-right text-[12px]" aria-label="Electric road legs by feasibility and carbon saving">

@@ -9,6 +9,7 @@ import { rateText } from '@/kernel/metrics';
 import { practiceFeedRows } from '@/kernel/practicefeedfilter';
 import { useUi } from './Shell';
 import { Btn, cx, Intro, SectionHead } from './bits';
+import { QueueFilter, queueShown, type QueueOption } from './QueueFilter';
 import { day, rel } from './format';
 import { useFeedHealth } from './useFeedHealth';
 
@@ -24,7 +25,14 @@ export function FeedHealth() {
   const [queue, setQueue] = useState<FeedHealthQueue>('all');
   const canFilter = k.workspace === 'sandbox' && k.canSimulate;
   const visible = practiceFeedRows(feeds, practiceOnly, canFilter);
-  const shown = filterFeedHealth(visible, queue);
+  const queueOptions: readonly QueueOption<FeedHealthQueue>[] = [
+    ['attention', 'Needs attention', 'Queue: feeds waiting for a person', filterFeedHealth(visible, 'attention').length],
+    ['aside', 'Put to one side', 'Queue: feeds put to one side', filterFeedHealth(visible, 'aside').length],
+    ['usual', 'Arriving as usual', 'Queue: feeds arriving as usual', filterFeedHealth(visible, 'usual').length],
+    ['other', 'Other states', 'Queue: feeds in another state', filterFeedHealth(visible, 'other').length],
+    ['all', 'All feeds', 'Queue: every feed', visible.length],
+  ];
+  const shown = queueShown(visible, filterFeedHealth(visible, queue), queueOptions.map((o) => o[3]));
   const check = feedsToCheck(feeds).length;
   const unknown = feeds.filter((f) => f.state === 'unknown').length;
   return (
@@ -49,24 +57,7 @@ export function FeedHealth() {
         {canFilter && practiceOnly && <p className="mt-1 text-small text-muted">Showing {visible.length} of {feeds.length} feeds. The summary above includes all feeds. The source label does not establish that every recorded run is simulated.</p>}
         {msg && <p role="status" className="mt-2 text-body">{msg}</p>}
         {!!feeds.length && (
-          <div className="mt-2 flex flex-wrap items-center gap-1">
-            {(
-              [
-                ['attention', 'Needs attention', 'Queue: feeds waiting for a person'],
-                ['aside', 'Put to one side', 'Queue: feeds put to one side'],
-                ['usual', 'Arriving as usual', 'Queue: feeds arriving as usual'],
-                ['other', 'Other states', 'Queue: feeds in another state'],
-                ['all', 'All feeds', 'Queue: every feed'],
-              ] as const
-            ).map(([v, label, aria]) => (
-              <button key={v} aria-label={aria} aria-pressed={queue === v} onClick={() => setQueue(v)} className={cx('min-h-[36px] rounded-[4px] px-2.5 text-[12px] sm:min-h-[26px]', queue === v ? 'bg-ink text-bg' : 'hover:bg-hover')}>
-                {label}
-              </button>
-            ))}
-            <span className="ml-auto text-[12px] text-muted" data-testid="feed-health-queue-count">
-              {shown.length} of {visible.length} shown
-            </span>
-          </div>
+          <QueueFilter options={queueOptions} value={queue} onChange={setQueue} total={visible.length} shown={shown.length} groupLabel="Feed health queue" countTestId="feed-health-queue-count" />
         )}
       </div>
       {shown.length ? (

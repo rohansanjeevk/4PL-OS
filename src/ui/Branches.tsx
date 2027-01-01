@@ -7,6 +7,7 @@ import * as clock from '@/kernel/clock';
 import { aheadOf, filterBranches, listBranches, makeBranch, openBranch, removeBranch, runForward, type BranchInfo, type BranchQueue } from '@/kernel/branches';
 import { useViewAt } from '@/kernel/timemachine';
 import { cx, useDialog } from './bits';
+import { QueueFilter, queueShown, type QueueOption } from './QueueFilter';
 
 const D = 864e5;
 // compare and bring back (#1381), loaded when opened
@@ -52,7 +53,12 @@ function BranchPanel({ onClose, onCompare }: { onClose: () => void; onCompare: (
   const [err, setErr] = useState<string | null>(null);
   const [list, setList] = useState(listBranches);
   const [queue, setQueue] = useState<BranchQueue>('all');
-  const shown = filterBranches(list, queue);
+  const queueOptions: readonly QueueOption<BranchQueue>[] = [
+    ['live', 'From Live', 'Queue: branches from Live', filterBranches(list, 'live').length],
+    ['sandbox', 'From Sandbox', 'Queue: branches from Sandbox', filterBranches(list, 'sandbox').length],
+    ['all', 'All branches', 'Queue: every branch', filterBranches(list, 'all').length],
+  ];
+  const shown = queueShown(list, filterBranches(list, queue), queueOptions.map(([, , , count]) => count));
   const make = () => {
     try {
       const b = makeBranch({ name, maker: k.me, from: k.workspace, leftAt: at ?? undefined });
@@ -94,22 +100,7 @@ function BranchPanel({ onClose, onCompare }: { onClose: () => void; onCompare: (
         </div>
       )}
       {list.length > 0 && (
-        <div className="mt-3 flex flex-wrap items-center gap-1 border-t border-line pt-2">
-          {(
-            [
-              ['live', 'From Live'],
-              ['sandbox', 'From Sandbox'],
-              ['all', 'All branches'],
-            ] as const
-          ).map(([val, label]) => (
-            <button key={val} aria-pressed={queue === val} onClick={() => setQueue(val)} className={cx('min-h-[36px] rounded-[4px] px-2.5 text-[12px] sm:min-h-[26px]', queue === val ? 'bg-ink text-bg' : 'hover:bg-hover')}>
-              {label}
-            </button>
-          ))}
-          <span className="ml-auto text-[12px] text-muted" data-testid="branch-queue-count">
-            {shown.length} of {list.length} shown
-          </span>
-        </div>
+        <QueueFilter options={queueOptions} value={queue} onChange={setQueue} total={list.length} shown={shown.length} groupLabel="Branches queue" countTestId="branch-queue-count" className="mt-3 border-t border-line pt-2" />
       )}
       {list.length > 0 && !shown.length && <p className="mt-2 text-muted">No branches in this queue.</p>}
       {shown.length > 0 && (

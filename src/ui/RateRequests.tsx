@@ -24,6 +24,7 @@ import {
   type RateRequestQueue,
 } from '@/kernel/raterequest';
 import { Btn, cx } from './bits';
+import { QueueFilter, queueShown, type QueueOption } from './QueueFilter';
 import { gapText } from './MarketBeside';
 
 const input = 'h-7 rounded-[4px] border border-line bg-raise px-2 text-[16px] sm:text-[12.5px]';
@@ -283,7 +284,15 @@ export function RateRequestsSection() {
   const [adding, setAdding] = useState(false);
   const [queue, setQueue] = useState<RateRequestQueue>('all');
   const list = [...st.requests.values()];
-  const shown = filterRateRequests(st, queue, k.now);
+  const queueOptions: readonly QueueOption<RateRequestQueue>[] = (
+    [
+      ['waiting', 'Waiting for answers', 'Queue: rate requests waiting for answers'],
+      ['answered', 'All answered', 'Queue: rate requests where every transporter answered'],
+      ['paused', 'Paused', 'Queue: paused rate requests'],
+      ['all', 'All requests', 'Queue: every rate request'],
+    ] as const
+  ).map(([v, label, aria]) => [v, label, aria, filterRateRequests(st, v, k.now).length]);
+  const shown = queueShown(list, filterRateRequests(st, queue, k.now), queueOptions.map((o) => o[3]));
   return (
     <section aria-label="Rate requests to transporters" className="space-y-2 px-4 py-3">
       <div className="flex items-center gap-2">
@@ -298,16 +307,7 @@ export function RateRequestsSection() {
       {adding && <RequestForm onDone={() => setAdding(false)} />}
       {!list.length && !adding && <p className="text-[12px] text-muted">No rate requests yet{k.role === 'admin' ? '.' : ': an admin sets them up.'}</p>}
       {list.length > 0 && (
-        <div className="flex flex-wrap items-center gap-1">
-          {([['waiting', 'Waiting for answers'], ['answered', 'All answered'], ['paused', 'Paused'], ['all', 'All requests']] as const).map(([v, label]) => (
-            <button key={v} aria-pressed={queue === v} onClick={() => setQueue(v)} className={cx('h-[26px] rounded-[4px] px-2.5 text-[12px]', queue === v ? 'bg-ink text-bg' : 'hover:bg-hover')}>
-              {label}
-            </button>
-          ))}
-          <span className="ml-auto self-center text-[12px] text-muted" data-testid="rate-request-queue-count">
-            {shown.length} of {list.length} shown
-          </span>
-        </div>
+        <QueueFilter options={queueOptions} value={queue} onChange={setQueue} total={list.length} shown={shown.length} groupLabel="Filter rate requests by queue" countTestId="rate-request-queue-count" className="" />
       )}
       {list.length > 0 && !shown.length && <p className="text-[12px] text-muted">No rate requests in this queue.</p>}
       {shown.map((r) => (

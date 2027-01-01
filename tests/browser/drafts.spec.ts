@@ -140,7 +140,9 @@ test('a claim that leaves the list while a note is being written stays, and pick
   const { page } = app;
   await start(app);
   await page.evaluate(() => (location.hash = 'exceptions'));
-  for (const i of [0, 1]) {
+  // eleven claims, one of them finished below: the shared queue filter only shows on a list of more than
+  // ten rows split across queues (#2122), and this test needs its Urgent queue to take the claim out of the list
+  for (let i = 0; i < 11; i++) {
     await row(page, i).click();
     await main(page).getByRole('button', { name: 'Open a claim against the carrier' }).click();
     const dlg = page.getByRole('dialog', { name: 'Open a claim' });
@@ -149,9 +151,13 @@ test('a claim that leaves the list while a note is being written stays, and pick
     await expect(dlg).toHaveCount(0);
   }
   await main(page).getByRole('button', { name: 'Open the claims desk' }).click();
-  await main(page).getByRole('button', { name: /^Claims \(2 open\)/ }).click();
+  await main(page).getByRole('button', { name: /^Claims \(11 open\)/ }).click();
   const notes = main(page).locator('[data-notes^="claim:"]');
   const claim = (amount: string) => main(page).locator('li button', { hasText: amount });
+  // finish one, so the queues split (10 open, 1 finished) and the filter row shows
+  await claim('₹11,000').click();
+  await main(page).getByRole('button', { name: 'Withdraw', exact: true }).click();
+  await expect(main(page).getByRole('button', { name: 'Queue: urgent claims' })).toBeVisible();
   await claim('₹1,000').click();
   const first = await notes.getAttribute('data-notes');
   await main(page).getByLabel('Settlement note').fill('For the first claim');
@@ -163,7 +169,7 @@ test('a claim that leaves the list while a note is being written stays, and pick
   await claim('₹1,000').click();
   await expect(main(page).getByLabel('Settlement note')).toHaveValue('For the first claim');
   // it is not urgent, so this list does not hold it
-  await main(page).getByRole('button', { name: /^Urgent/ }).click();
+  await main(page).getByRole('button', { name: 'Queue: urgent claims' }).click();
   await expect(notes).toHaveAttribute('data-notes', first!);
   await notes.getByRole('button', { name: 'Save note' }).click();
   await expect(notes).toContainText('Note on the first claim');

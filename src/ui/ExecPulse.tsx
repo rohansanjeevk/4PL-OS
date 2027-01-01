@@ -11,6 +11,7 @@ import type { Health, ProcessStatus } from '@/kernel/processstatus';
 import { filterPulseRows, healthRadial, pulseRow, wedgePath, type PulseQueue, type PulseRow } from '@/kernel/execpulse';
 import { EXEC_WINDOW_D } from '@/kernel/exechome';
 import { cx } from './bits';
+import { QueueFilter, queueShown, type QueueOption } from './QueueFilter';
 import { reducedMotion } from './viz/particles';
 
 const pct = (v: number) => `${(v * 100).toFixed(1)}%`;
@@ -27,7 +28,15 @@ export function ExecPulse({ figures, status, simulated, onProcess }: { figures: 
     [figures],
   );
   const [queue, setQueue] = useState<PulseQueue>('all');
-  const shown = filterPulseRows(rows, queue);
+  const queueOptions: QueueOption<PulseQueue>[] = (
+    [
+      ['attention', 'Needs attention', 'Queue: pulse measures needing attention'],
+      ['improved', 'Improved', 'Queue: pulse measures that improved'],
+      ['steady', 'No better or worse', 'Queue: pulse measures no better or worse'],
+      ['all', 'All measures', 'Queue: every pulse measure'],
+    ] as const
+  ).map(([v, label, aria]) => [v, label, aria, filterPulseRows(rows, v).length]);
+  const shown = queueShown(rows, filterPulseRows(rows, queue), queueOptions.map((o) => o[3]));
   const wedges = useMemo(() => healthRadial(PROCESSES, status), [status]);
   const need = wedges.filter((w) => w.health === 'attention').length;
   return (
@@ -49,23 +58,7 @@ export function ExecPulse({ figures, status, simulated, onProcess }: { figures: 
       <div className="mt-2 grid gap-4 lg:grid-cols-[minmax(0,1fr)_260px]">
         <div>
           {rows.length > 0 && (
-            <div className="mb-2 flex flex-wrap items-center gap-1">
-              {(
-                [
-                  ['attention', 'Needs attention', 'Queue: pulse measures needing attention'],
-                  ['improved', 'Improved', 'Queue: pulse measures that improved'],
-                  ['steady', 'No better or worse', 'Queue: pulse measures no better or worse'],
-                  ['all', 'All measures', 'Queue: every pulse measure'],
-                ] as const
-              ).map(([v, label, aria]) => (
-                <button key={v} aria-label={aria} aria-pressed={queue === v} onClick={() => setQueue(v)} className={cx('min-h-[36px] rounded-[4px] px-2.5 text-[12px] sm:min-h-[26px]', queue === v ? 'bg-ink text-raise' : 'hover:bg-hover')}>
-                  {label}
-                </button>
-              ))}
-              <span className="ml-auto text-[12px] text-muted">
-                {shown.length} of {rows.length} shown
-              </span>
-            </div>
+            <QueueFilter options={queueOptions} value={queue} onChange={setQueue} total={rows.length} shown={shown.length} groupLabel="Filter pulse measures by queue" className="mb-2" />
           )}
           <ul className="space-y-1.5" aria-label="Measures with their ranges">
             {shown.map(({ f, r }) => (

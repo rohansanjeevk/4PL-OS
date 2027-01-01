@@ -23,6 +23,7 @@ import {
   type FeedKeyScope,
 } from '@/kernel/feedkeys';
 import { Btn, cx, Waiting } from './bits';
+import { QueueFilter, queueShown, type QueueOption } from './QueueFilter';
 import { abs } from './format';
 
 const field = 'h-7 rounded-[4px] border border-line bg-raise px-2 text-[16px] sm:text-[12.5px]';
@@ -214,7 +215,15 @@ export function FeedKeys() {
   }, [show, fks]);
   if (!show || !fks) return null;
   const teamUrl = fks.feedUrl();
-  const shown = keys ? filterFeedKeys(keys, queue, k.now) : [];
+  const queueOptions: readonly QueueOption<FeedKeyQueue>[] = [
+    ['working', 'Working', 'Queue: still valid', keys ? filterFeedKeys(keys, 'working', k.now).length : 0],
+    ['expiring', 'Expiring soon', 'Queue: ending within a month', keys ? filterFeedKeys(keys, 'expiring', k.now).length : 0],
+    ['never', 'Never used', 'Queue: untouched', keys ? filterFeedKeys(keys, 'never', k.now).length : 0],
+    ['expired', 'Expired', 'Queue: lapsed', keys ? filterFeedKeys(keys, 'expired', k.now).length : 0],
+    ['revoked', 'Revoked', 'Queue: withdrawn', keys ? filterFeedKeys(keys, 'revoked', k.now).length : 0],
+    ['all', 'All keys', 'Queue: every entry', keys ? filterFeedKeys(keys, 'all', k.now).length : 0],
+  ];
+  const shown = keys ? queueShown(keys, filterFeedKeys(keys, queue, k.now), queueOptions.map(([, , , count]) => count)) : [];
   return (
     <section aria-label="Feed keys" className="mt-5">
       <h2 className="text-[13px] font-semibold">Feed keys for Power BI</h2>
@@ -260,25 +269,7 @@ export function FeedKeys() {
       {keys ? (
         keys.length ? (
           <>
-            <div className="mt-2 flex flex-wrap items-center gap-1" role="group" aria-label="Feed key queue">
-              {(
-                [
-                  ['working', 'Working', 'Queue: still valid'],
-                  ['expiring', 'Expiring soon', 'Queue: ending within a month'],
-                  ['never', 'Never used', 'Queue: untouched'],
-                  ['expired', 'Expired', 'Queue: lapsed'],
-                  ['revoked', 'Revoked', 'Queue: withdrawn'],
-                  ['all', 'All keys', 'Queue: every entry'],
-                ] as [FeedKeyQueue, string, string][]
-              ).map(([val, label, aria]) => (
-                <button key={val} aria-label={aria} aria-pressed={queue === val} onClick={() => setQueue(val)} className={cx('min-h-[36px] rounded-[4px] px-2.5 text-[12px] sm:min-h-[26px]', queue === val ? 'bg-ink text-bg' : 'hover:bg-hover')}>
-                  {label}
-                </button>
-              ))}
-              <span className="ml-auto text-[12px] text-muted" data-testid="feed-keys-queue-count">
-                {shown.length} of {keys.length} shown
-              </span>
-            </div>
+            <QueueFilter options={queueOptions} value={queue} onChange={setQueue} total={keys.length} shown={shown.length} groupLabel="Feed key queue" countTestId="feed-keys-queue-count" />
             {shown.length === 0 ? (
               <p className="mt-2 text-[12px] text-muted">No feed keys in this queue.</p>
             ) : (

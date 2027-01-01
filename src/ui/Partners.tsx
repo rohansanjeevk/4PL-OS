@@ -5,6 +5,7 @@ import { OTHER_DEFINITIONS } from '@/kernel/metrics';
 import { ordersByShipment } from '@/kernel/stock';
 import { DOC_KIND_LABEL, MAX_LIFT_D, WARN_D, carrierBlock, carrierSubject, checklist, filterPartners, progress, sampleDocs, supplierPerf, supplierSubject, type DocKind, type DocView, type PartnerQueue, type Share } from '@/kernel/onboarding';
 import { Btn, cx, Intro, PageHead } from './bits';
+import { QueueFilter, queueShown, type QueueOption } from './QueueFilter';
 import { Def } from './Explore';
 
 const D = 864e5;
@@ -41,7 +42,13 @@ export function PartnersView() {
   });
   const blocked = filterPartners(rows, 'blocked').length;
   const expiring = filterPartners(rows, 'expiring').length;
-  const shown = filterPartners(rows, queue);
+  const queueOptions: readonly QueueOption<PartnerQueue>[] = [
+    ['blocked', 'Blocked', 'Queue: carriers blocked', blocked],
+    ['expiring', 'Document expiring', 'Queue: carriers with a document expiring', expiring],
+    ['incomplete', 'Checklist incomplete', 'Queue: carriers with the checklist incomplete', filterPartners(rows, 'incomplete').length],
+    ['all', 'All', 'Queue: every carrier', rows.length],
+  ];
+  const shown = queueShown(rows, filterPartners(rows, queue), queueOptions.map((o) => o[3]));
   const useSample = async () => {
     if (!k.canSimulate) return;
     const t = Date.now();
@@ -143,23 +150,7 @@ export function PartnersView() {
         )}
       </div>
 
-      <div className="mt-2 flex flex-wrap items-center gap-1">
-        {(
-          [
-            ['blocked', 'Blocked'],
-            ['expiring', 'Document expiring'],
-            ['incomplete', 'Checklist incomplete'],
-            ['all', 'All'],
-          ] as const
-        ).map(([v, label]) => (
-          <button key={v} aria-pressed={queue === v} onClick={() => setQueue(v)} className={cx('min-h-[36px] rounded-[4px] px-2.5 text-[12px] sm:min-h-[26px]', queue === v ? 'bg-ink text-bg' : 'hover:bg-hover')}>
-            {label}
-          </button>
-        ))}
-        <span className="ml-auto text-[12px] text-muted" data-testid="partner-queue-count">
-          {shown.length} of {rows.length} shown
-        </span>
-      </div>
+      <QueueFilter options={queueOptions} value={queue} onChange={setQueue} total={rows.length} shown={shown.length} groupLabel="Carrier queue" countTestId="partner-queue-count" />
       {!shown.length && <p className="mt-1 text-muted">No carriers in this queue.</p>}
       <table className="mt-2 w-full" aria-label="Carriers">
         <thead>

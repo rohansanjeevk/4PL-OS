@@ -5,7 +5,8 @@
 import { useCallback, useEffect, useState } from 'react';
 import { useKernel } from '@/kernel/kernel';
 import { filterSensorKeys, keyNameErrors, SENSOR_KEY_SHOWN_ONCE, type SensorKey, type SensorKeyQueue } from '@/kernel/sensorlinks';
-import { Btn, cx } from './bits';
+import { Btn } from './bits';
+import { QueueFilter, queueShown, type QueueOption } from './QueueFilter';
 import { abs } from './format';
 
 const field = 'h-7 rounded-[4px] border border-line bg-raise px-2 text-[16px] sm:text-[12.5px]';
@@ -34,7 +35,13 @@ export function SensorKeys() {
   }, [api, k.isAdmin, load]);
   if (!api || !k.isAdmin) return null;
   const url = api.ingestUrl();
-  const shown = keys ? filterSensorKeys(keys, queue) : [];
+  const queueOptions: readonly QueueOption<SensorKeyQueue>[] = [
+    ['active', 'Active', 'Queue: active sensor keys', keys ? filterSensorKeys(keys, 'active').length : 0],
+    ['never', 'Never used', 'Queue: sensor keys never used', keys ? filterSensorKeys(keys, 'never').length : 0],
+    ['revoked', 'Revoked', 'Queue: revoked sensor keys', keys ? filterSensorKeys(keys, 'revoked').length : 0],
+    ['all', 'All keys', 'Queue: every sensor key', keys ? filterSensorKeys(keys, 'all').length : 0],
+  ];
+  const shown = keys ? queueShown(keys, filterSensorKeys(keys, queue), queueOptions.map(([, , , count]) => count)) : [];
   const make = async () => {
     const e = keyNameErrors(name);
     if (e.length) return setErr(e.join(' '));
@@ -75,16 +82,7 @@ export function SensorKeys() {
       </div>
       {err && <p className="mt-1 text-[12px] text-red">{err}</p>}
       {keys && keys.length > 0 && (
-        <div className="mt-2 flex flex-wrap items-center gap-1" role="group" aria-label="Sensor keys queue">
-          {([['active', 'Active'], ['never', 'Never used'], ['revoked', 'Revoked'], ['all', 'All keys']] as [SensorKeyQueue, string][]).map(([val, label]) => (
-            <button key={val} aria-pressed={queue === val} onClick={() => setQueue(val)} className={cx('min-h-[36px] rounded-[4px] px-2.5 text-[12px] sm:min-h-[26px]', queue === val ? 'bg-ink text-bg' : 'hover:bg-hover')}>
-              {label}
-            </button>
-          ))}
-          <span className="ml-auto text-[12px] text-muted" data-testid="sensor-keys-queue-count">
-            {shown.length} of {keys.length} shown
-          </span>
-        </div>
+        <QueueFilter options={queueOptions} value={queue} onChange={setQueue} total={keys.length} shown={shown.length} groupLabel="Sensor keys queue" countTestId="sensor-keys-queue-count" />
       )}
       {keys && keys.length > 0 && shown.length === 0 && <p className="mt-1 text-[12px] text-muted">No keys in this queue.</p>}
       {shown.length > 0 && (

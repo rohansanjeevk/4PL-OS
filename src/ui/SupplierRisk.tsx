@@ -31,6 +31,7 @@ import {
   type SupplyLink,
 } from '@/kernel/suppliers';
 import { Btn, cx, Intro, PageHead } from './bits';
+import { QueueFilter, queueShown, type QueueOption } from './QueueFilter';
 import { Def } from './Explore';
 import { useUi } from './Shell';
 import { Inbound } from './Inbound';
@@ -63,7 +64,13 @@ export function SupplierRisk() {
   const tier1 = useMemo(() => [...new Set([...[...st.keys()].filter((x) => x.startsWith(`${cl}|`)), ...[...map.links.values()].filter((l) => l.clientId === cl && isTier1(l.to)).map((l) => l.to)])].sort(), [st, map, cl]);
   const subs = [...map.nodes.values()].filter((n) => n.clientId === cl).sort((a, b) => (tierOf(map, a.id) ?? 99) - (tierOf(map, b.id) ?? 99) || a.name.localeCompare(b.name));
   const concRows = conc.filter((c) => !cl || c.clientId === cl);
-  const shownConc = filterConcentration(concRows, concQueue);
+  const concOptions: readonly QueueOption<ConcentrationQueue>[] = [
+    ['one-tier1', 'One tier 1 supplier', 'Queue: items with one tier 1 supplier', filterConcentration(concRows, 'one-tier1').length],
+    ['chokepoint', 'Chokepoint behind every tier 1', 'Queue: items with a chokepoint behind every tier 1 supplier', filterConcentration(concRows, 'chokepoint').length],
+    ['one-country', 'Tier 1 all in one country', 'Queue: items whose tier 1 suppliers are all in one country', filterConcentration(concRows, 'one-country').length],
+    ['all', 'All', 'Queue: every concentrated item', concRows.length],
+  ];
+  const shownConc = queueShown(concRows, filterConcentration(concRows, concQueue), concOptions.map((o) => o[3]));
   const name = (r: string) => supplierName(map, r, named);
   const [msg, setMsg] = useState<{ ok: boolean; t: string } | null>(null);
   const [nf, setNf] = useState({ name: '', country: '', region: '', supplies: '' });
@@ -445,23 +452,7 @@ export function SupplierRisk() {
         <p className="text-muted">None for this client.</p>
       ) : (
         <>
-          <div className="mt-2 flex flex-wrap items-center gap-1">
-            {(
-              [
-                ['one-tier1', 'One tier 1 supplier'],
-                ['chokepoint', 'Chokepoint behind every tier 1'],
-                ['one-country', 'Tier 1 all in one country'],
-                ['all', 'All'],
-              ] as const
-            ).map(([v, label]) => (
-              <button key={v} aria-pressed={concQueue === v} onClick={() => setConcQueue(v)} className={cx('min-h-[36px] rounded-[4px] px-2.5 text-[12px] sm:min-h-[26px]', concQueue === v ? 'bg-ink text-bg' : 'hover:bg-hover')}>
-                {label}
-              </button>
-            ))}
-            <span className="ml-auto text-[12px] text-muted" data-testid="concentration-queue-count">
-              {shownConc.length} of {concRows.length} shown
-            </span>
-          </div>
+          <QueueFilter options={concOptions} value={concQueue} onChange={setConcQueue} total={concRows.length} shown={shownConc.length} groupLabel="Concentration queue" countTestId="concentration-queue-count" />
           {!shownConc.length && <p className="mt-1 text-muted">No items in this queue.</p>}
           <div className="overflow-x-auto">
             <table className="mt-1 w-full" aria-label="Concentration">

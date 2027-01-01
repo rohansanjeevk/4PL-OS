@@ -1,37 +1,25 @@
 import { useState } from 'react';
 import { OTHER_DEFINITIONS, type WarehouseAgeRow } from '@/kernel/metrics';
 import { filterAgeRows, type StockAgeQueue } from '@/kernel/wmsage';
-import { cx } from './bits';
 import { Def } from './Explore';
+import { QueueFilter, queueShown, type QueueOption } from './QueueFilter';
 
 /** Counted practice pallets, for one customer; the caller gates it to the sandbox. */
 export function WarehouseAgeing({ rows }: { rows: WarehouseAgeRow[] }) {
   const def = OTHER_DEFINITIONS.warehouseStoredAge;
   const [queue, setQueue] = useState<StockAgeQueue>('all');
-  const shown = filterAgeRows(rows, queue);
+  const queueOptions: readonly QueueOption<StockAgeQueue>[] = [
+    ['attention', 'Needs attention', 'Queue: items needing attention', filterAgeRows(rows, 'attention').length],
+    ['old', '91+ days', 'Queue: items stored 91+ days', filterAgeRows(rows, 'old').length],
+    ['unknown', 'Date unknown', 'Queue: items with unknown putaway date', filterAgeRows(rows, 'unknown').length],
+    ['all', 'All items', 'Queue: every item', filterAgeRows(rows, 'all').length],
+  ];
+  const shown = queueShown(rows, filterAgeRows(rows, queue), queueOptions.map(([, , , count]) => count));
   return (
     <section className="mt-4" aria-label="Practice stock age" data-testid="wms-stock-age">
       <h3 className="text-section font-semibold">{def.name} <Def name={def.name} text={def.definition} /></h3>
       <p className="text-small text-muted">Practice pallets currently in locations, by completed days since putaway. This is not expiry or shelf life. Picked pallets and pallets at the dock are excluded. Counted stock has no sampling range.</p>
-      {rows.length > 0 && (
-        <div className="mt-2 flex flex-wrap items-center gap-1">
-          {(
-            [
-              ['attention', 'Needs attention'],
-              ['old', '91+ days'],
-              ['unknown', 'Date unknown'],
-              ['all', 'All items'],
-            ] as const
-          ).map(([val, label]) => (
-            <button key={val} aria-pressed={queue === val} onClick={() => setQueue(val)} className={cx('min-h-[36px] rounded-[4px] px-2.5 text-[12px] sm:min-h-[26px]', queue === val ? 'bg-ink text-bg' : 'hover:bg-hover')}>
-              {label}
-            </button>
-          ))}
-          <span className="ml-auto text-[12px] text-muted" data-testid="stock-age-queue-count">
-            {shown.length} of {rows.length} shown
-          </span>
-        </div>
-      )}
+      <QueueFilter options={queueOptions} value={queue} onChange={setQueue} total={rows.length} shown={shown.length} groupLabel="Stock age queue" countTestId="stock-age-queue-count" />
       {rows.length && !shown.length ? (
         <p className="mt-2 text-small text-muted">No items in this queue.</p>
       ) : shown.length ? (

@@ -5,6 +5,7 @@ import { aboutRate, rateMoney } from '@/kernel/intl';
 import { OTHER_DEFINITIONS } from '@/kernel/metrics';
 import { collectPrices, compareWithCards, filterIndexRows, ownIndex, OWN_INDEX_SOURCE, SERIES, SERIES_LABEL, THIN_MIN_CARRIERS, THIN_MIN_PRICES, unitText, type IndexCell, type IndexRowQueue, type PriceSeries } from '@/kernel/ownindex';
 import { cx, Empty, Intro, PageHead } from './bits';
+import { QueueFilter, queueShown, type QueueOption } from './QueueFilter';
 import { Def } from './Explore';
 
 const D = 864e5;
@@ -54,7 +55,15 @@ export function OwnIndexView() {
     }
     return [...m.values()].sort((a, b) => a.lane.localeCompare(b.lane) || a.unit.localeCompare(b.unit) || b.weekStart - a.weekStart);
   }, [cells, shown]);
-  const shownRows = useMemo(() => filterIndexRows(rows, queue, shown), [rows, queue, shown]);
+  const queueOptions: QueueOption<IndexRowQueue>[] = (
+    [
+      ['attention', 'Needs attention', 'Queue: lane weeks with no usable series'],
+      ['thin', 'Too few prices', 'Queue: lane weeks with a series marked too few prices'],
+      ['usable', 'Usable', 'Queue: lane weeks with a usable series'],
+      ['all', 'All lane weeks', 'Queue: every lane week'],
+    ] as const
+  ).map(([v, label, aria]) => [v, label, aria, filterIndexRows(rows, v, shown).length]);
+  const shownRows = queueShown(rows, filterIndexRows(rows, queue, shown), queueOptions.map((o) => o[3]));
   const thin = cells.filter((c) => shown.includes(c.series) && c.thin).length;
   const compared = useMemo(() => shown.map((s) => ({ s, list: compareWithCards(cells, k.rateCards, k.now, s) })), [cells, k.rateCards, k.now, shown]);
   const sim = k.workspace === 'sandbox';
@@ -86,23 +95,7 @@ export function OwnIndexView() {
           </button>
         ))}
       </div>
-      <div className="mt-2 flex flex-wrap items-center gap-1" role="group" aria-label="Lane weeks by queue">
-        {(
-          [
-            ['attention', 'Needs attention', 'Queue: lane weeks with no usable series'],
-            ['thin', 'Too few prices', 'Queue: lane weeks with a series marked too few prices'],
-            ['usable', 'Usable', 'Queue: lane weeks with a usable series'],
-            ['all', 'All lane weeks', 'Queue: every lane week'],
-          ] as const
-        ).map(([v, label, aria]) => (
-          <button key={v} aria-label={aria} aria-pressed={queue === v} onClick={() => setQueue(v)} className={cx('min-h-[36px] rounded-[4px] px-2.5 text-[12px] sm:min-h-[26px]', queue === v ? 'bg-ink text-bg' : 'hover:bg-hover')}>
-            {label}
-          </button>
-        ))}
-        <span className="ml-auto text-[12px] text-muted" data-testid="ownindex-queue-count">
-          {shownRows.length} of {rows.length} shown
-        </span>
-      </div>
+      <QueueFilter options={queueOptions} value={queue} onChange={setQueue} total={rows.length} shown={shownRows.length} groupLabel="Lane weeks by queue" countTestId="ownindex-queue-count" />
       {rows.length === 0 ? (
         <div className="mt-3">
           <Empty title="No prices in this period">Prices appear here from lane tender bids, load tenders a carrier accepted, and carrier invoices approved in Freight audit.</Empty>

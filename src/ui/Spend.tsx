@@ -8,6 +8,7 @@ import { MarketSection } from './MarketSpend';
 import { CategorySection } from './CategorySpend';
 import { RateRequestsSection } from './RateRequests';
 import { cx, Empty, Intro, PageHead } from './bits';
+import { QueueFilter, queueShown, type QueueOption } from './QueueFilter';
 import { Def } from './Explore';
 import { useUi } from './Shell';
 
@@ -38,7 +39,14 @@ export function SpendView() {
   const [dim, setDim] = useState<SpendDim>('carrier');
   const [queue, setQueue] = useState<SpendQueue>('all');
   const groups = useMemo(() => groupSpend(lines, dim), [lines, dim]);
-  const shownGroups = filterSpendGroups(groups, queue);
+  const queueOptions: readonly QueueOption<SpendQueue>[] = [
+    ['attention', 'Needs attention', 'Queue: spend groups needing attention', filterSpendGroups(groups, 'attention').length],
+    ['leakage', 'With leakage', 'Queue: spend groups carrying leakage', filterSpendGroups(groups, 'leakage').length],
+    ['unmatched', 'Not matched', 'Queue: spend not matched to a shipment', filterSpendGroups(groups, 'unmatched').length],
+    ['clean', 'No leakage', 'Queue: spend groups without leakage', filterSpendGroups(groups, 'clean').length],
+    ['all', 'All groups', 'Queue: every spend group', filterSpendGroups(groups, 'all').length],
+  ];
+  const shownGroups = queueShown(groups, filterSpendGroups(groups, queue), queueOptions.map((o) => o[3]));
   const months = useMemo(() => {
     // every month from the first to the last, a month with no approved spend shown as zero
     const g = new Map(groupSpend(lines, 'month').map((x) => [x.key, x]));
@@ -115,24 +123,7 @@ export function SpendView() {
             ))}
           </div>
           {groups.length > 0 && (
-            <div className="mt-2 flex flex-wrap items-center gap-1">
-              {(
-                [
-                  ['attention', 'Needs attention', 'Queue: spend groups needing attention'],
-                  ['leakage', 'With leakage', 'Queue: spend groups carrying leakage'],
-                  ['unmatched', 'Not matched', 'Queue: spend not matched to a shipment'],
-                  ['clean', 'No leakage', 'Queue: spend groups without leakage'],
-                  ['all', 'All groups', 'Queue: every spend group'],
-                ] as const
-              ).map(([v, label, aria]) => (
-                <button key={v} aria-label={aria} aria-pressed={queue === v} onClick={() => setQueue(v)} className={cx('min-h-[36px] rounded-[4px] px-2.5 text-[12px] sm:min-h-[26px]', queue === v ? 'bg-ink text-raise' : 'hover:bg-hover')}>
-                  {label}
-                </button>
-              ))}
-              <span className="ml-auto text-[12px] text-muted">
-                {shownGroups.length} of {groups.length} shown
-              </span>
-            </div>
+            <QueueFilter options={queueOptions} value={queue} onChange={setQueue} total={groups.length} shown={shownGroups.length} groupLabel="Spend groups queue" className="mt-2" />
           )}
           {groups.length > 0 && shownGroups.length === 0 && <p className="mt-2 text-[12.5px] text-muted">No groups in this queue.</p>}
           <div className="max-lg:overflow-x-auto">

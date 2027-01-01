@@ -11,6 +11,7 @@ import { toWorkbook } from '@/kernel/sheets';
 import { sources } from '@/kernel/sources';
 import type { ShipmentState } from '@/kernel/types';
 import { Btn, cx } from './bits';
+import { QueueFilter, queueShown, type QueueOption } from './QueueFilter';
 import { useMarket } from './MarketBeside';
 import { loadXlsx, saveFile } from './xlsx';
 
@@ -96,7 +97,14 @@ export function CarrierReviewPanel({ ships, carriers, initial }: { ships: Shipme
   const tick = (actionId: string, done: boolean) => k.record({ type: 'CARRIER_ACTION_DONE', actionId, partyId, done }, 'caction', `${actionId}:${done ? 'done' : 'open'}:${Date.now()}`);
 
   const summary = reviewSummary(r);
-  const shownActions = filterActions(r.actions, queue, k.now);
+  const queueOptions: readonly QueueOption<ActionQueue>[] = [
+    ['open', 'Open', 'Queue: review actions open', filterActions(r.actions, 'open', k.now).length],
+    ['overdue', 'Overdue', 'Queue: review actions overdue', filterActions(r.actions, 'overdue', k.now).length],
+    ['carried', 'Carried forward', 'Queue: review actions carried forward', filterActions(r.actions, 'carried', k.now).length],
+    ['done', 'Done', 'Queue: review actions done', filterActions(r.actions, 'done', k.now).length],
+    ['all', 'All actions', 'Queue: every review action', r.actions.length],
+  ];
+  const shownActions = queueShown(r.actions, filterActions(r.actions, queue, k.now), queueOptions.map((o) => o[3]));
   return (
     <section className="border-t border-line bg-bg px-5 py-3" data-testid="carrier-review">
       <h3 className="text-[13px] font-semibold">Quarterly review pack for one carrier</h3>
@@ -191,24 +199,7 @@ export function CarrierReviewPanel({ ships, carriers, initial }: { ships: Shipme
         <p className="text-[12.5px] text-muted">None agreed or carried forward for this quarter.</p>
       ) : (
         <>
-        <div className="mt-2 flex flex-wrap items-center gap-1">
-          {(
-            [
-              ['open', 'Open'],
-              ['overdue', 'Overdue'],
-              ['carried', 'Carried forward'],
-              ['done', 'Done'],
-              ['all', 'All actions'],
-            ] as const
-          ).map(([v, label]) => (
-            <button key={v} aria-pressed={queue === v} onClick={() => setQueue(v)} className={cx('min-h-[36px] rounded-[4px] px-2.5 text-[12px] sm:min-h-[26px]', queue === v ? 'bg-ink text-bg' : 'hover:bg-hover')}>
-              {label}
-            </button>
-          ))}
-          <span className="ml-auto text-[12px] text-muted" data-testid="carrier-review-action-queue-count">
-            {shownActions.length} of {r.actions.length} shown
-          </span>
-        </div>
+        <QueueFilter options={queueOptions} value={queue} onChange={setQueue} total={r.actions.length} shown={shownActions.length} groupLabel="Review action queue" countTestId="carrier-review-action-queue-count" />
         {!shownActions.length && <p className="mt-2 text-[12.5px] text-muted">No actions in this queue.</p>}
         <ul className="mt-1 space-y-1 text-[12.5px]">
           {shownActions.map((a) => (

@@ -7,6 +7,7 @@ import { dutyFinBlock, dutyFinRequest, dutyOffer, filterDutyFin, DUTYFIN_NOTE, p
 import { projectLimits } from '@/kernel/ops';
 import { dutyFinSummary } from '@/kernel/metrics';
 import { Btn } from './bits';
+import { QueueFilter, queueShown, type QueueOption } from './QueueFilter';
 import { day } from './format';
 
 const inr = (v: number) => `₹${Math.round(v).toLocaleString('en-IN')}`;
@@ -19,7 +20,13 @@ export function DutyFinPanel() {
   const rows = useMemo(() => practiceDutyAssessments(now), []); // eslint-disable-line react-hooks/exhaustive-deps
   const st = useMemo(() => projectDutyFin(k.events), [k.events]);
   const limit = useMemo(() => projectLimits(k.events).perActionInr, [k.events]);
-  const shown = filterDutyFin(rows, st, queue);
+  const queueOptions: readonly QueueOption<DutyFinQueue>[] = ([
+    ['all', 'All', 'Queue: every simulated assessment'],
+    ['waiting', 'Waiting for a person', 'Queue: assessments waiting for a person'],
+    ['requested', 'Requested', 'Queue: requested assessments'],
+    ['no-offer', 'No practice offer', 'Queue: assessments with no practice offer'],
+  ] as const).map(([v, label, aria]) => [v, label, aria, filterDutyFin(rows, st, v).length]);
+  const shown = queueShown(rows, filterDutyFin(rows, st, queue), queueOptions.map((o) => o[3]));
   if (k.workspace !== 'sandbox') return null;
   const request = (id: string) => {
     const a = rows.find((x) => x.id === id)!;
@@ -47,14 +54,7 @@ export function DutyFinPanel() {
           {msg}
         </p>
       )}
-      <div className="mt-2 flex flex-wrap items-center gap-1" role="group" aria-label="Show assessments">
-        {([['all', 'All'], ['waiting', 'Waiting for a person'], ['requested', 'Requested'], ['no-offer', 'No practice offer']] as const).map(([v, label]) => (
-          <button key={v} aria-pressed={queue === v} onClick={() => setQueue(v)} className={`h-[26px] rounded-[4px] px-2.5 text-[12px] ${queue === v ? 'bg-ink text-bg' : 'hover:bg-hover'}`}>
-            {label}
-          </button>
-        ))}
-        <span className="text-[12px] text-muted">Showing {shown.length} of {rows.length}</span>
-      </div>
+      <QueueFilter options={queueOptions} value={queue} onChange={setQueue} total={rows.length} shown={shown.length} groupLabel="Show assessments" />
       <table className="tnum mt-2 w-full max-w-[1000px]" aria-label="Duty financing">
         <thead className="text-left text-[11.5px] text-muted">
           <tr className="border-b border-line">

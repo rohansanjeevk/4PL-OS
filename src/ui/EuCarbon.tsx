@@ -11,6 +11,7 @@ import { projectRecoveries } from '@/kernel/recovery';
 import { CLIENT, PARTY } from '@/kernel/ref';
 import { guessMapping, sheetDate, sheetNum, toRecords } from '@/kernel/sheets';
 import { Btn, cx, Empty, Intro, PageHead, Stat } from './bits';
+import { QueueFilter, queueShown, type QueueOption } from './QueueFilter';
 import { day } from './format';
 import { readFileRows } from './xlsx';
 
@@ -38,7 +39,17 @@ export function EuCarbon() {
   const taken = useMemo(() => takenLines(projectRecoveries(k.events, k.now)), [k.events, k.now]);
   const n = (v: Verdict) => lines.filter((x) => x.verdict === v).length;
   const flagged = filterCarbonLines(lines, 'outside').length;
-  const shown = filterCarbonLines(lines, queue);
+  const queueOptions: QueueOption<CarbonQueue>[] = (
+    [
+      ['attention', 'Needs attention', 'Queue: carbon lines needing a look'],
+      ['finding', 'Outside the contract', 'Queue: carbon lines outside the contract'],
+      ['question', 'Ask the carrier', 'Queue: carbon lines to ask the carrier about'],
+      ['outside', 'Leg outside the EU', 'Queue: carbon lines on a leg outside the EU'],
+      ['settled', 'Nothing to claim here', 'Queue: carbon lines with nothing to claim here'],
+      ['all', 'All lines', 'Queue: every billed carbon line'],
+    ] as const
+  ).map(([v, label, aria]) => [v, label, aria, filterCarbonLines(lines, v).length]);
+  const shown = queueShown(lines, filterCarbonLines(lines, queue), queueOptions.map((o) => o[3]));
   const cur = shown.find((x) => x.key === sel) ?? shown[0];
   const practice = async () => {
     setBusy(true);
@@ -83,25 +94,7 @@ export function EuCarbon() {
           </Empty>
         ) : (
           <>
-          <div className="mb-2 flex flex-wrap items-center gap-1">
-            {(
-              [
-                ['attention', 'Needs attention', 'Queue: carbon lines needing a look'],
-                ['finding', 'Outside the contract', 'Queue: carbon lines outside the contract'],
-                ['question', 'Ask the carrier', 'Queue: carbon lines to ask the carrier about'],
-                ['outside', 'Leg outside the EU', 'Queue: carbon lines on a leg outside the EU'],
-                ['settled', 'Nothing to claim here', 'Queue: carbon lines with nothing to claim here'],
-                ['all', 'All lines', 'Queue: every billed carbon line'],
-              ] as [CarbonQueue, string, string][]
-            ).map(([v, label, aria]) => (
-              <button key={v} aria-label={aria} aria-pressed={queue === v} onClick={() => setQueue(v)} className={cx('min-h-[36px] rounded-[4px] px-2.5 text-[12px] sm:min-h-[26px]', queue === v ? 'bg-ink text-bg' : 'hover:bg-hover')}>
-                {label}
-              </button>
-            ))}
-            <span className="ml-auto text-[12px] text-muted">
-              Showing {shown.length} of {lines.length}
-            </span>
-          </div>
+          <QueueFilter options={queueOptions} value={queue} onChange={setQueue} total={lines.length} shown={shown.length} groupLabel="Filter carbon lines by queue" className="mb-2" />
           {!shown.length ? (
             <p className="text-[12.5px] text-muted">No lines in this queue.</p>
           ) : (

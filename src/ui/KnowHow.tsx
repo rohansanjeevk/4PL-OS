@@ -9,6 +9,7 @@ import { rewordPlaybook } from '@/kernel/aitasks';
 import { OTHER_DEFINITIONS } from '@/kernel/metrics';
 import { isPractice, PRACTICE_TEAM } from '@/kernel/workload';
 import { Btn, cx, Intro } from './bits';
+import { QueueFilter, queueShown, type QueueOption } from './QueueFilter';
 import { day } from './format';
 
 const pct = (v: number) => `${Math.round(v * 100)}%`;
@@ -262,7 +263,12 @@ export function PlaybookQueue() {
   const [msg, setMsg] = useState<string | null>(null);
   const [queue, setQueue] = useState<WaitingDraftQueue>('all');
   const waiting = kh.topics.filter((t) => t.draft && reviews.published.get(t.topic)?.draftId !== t.draft.id && !reviews.setAside.has(t.draft.id));
-  const shown = filterWaitingDrafts(waiting, queue, new Set(reviews.published.keys()));
+  const queueOptions: readonly QueueOption<WaitingDraftQueue>[] = [
+    ['new', 'New kinds', 'Queue: waiting drafts for kinds of case with nothing published yet', filterWaitingDrafts(waiting, 'new', new Set(reviews.published.keys())).length],
+    ['changed', 'Changed', 'Queue: waiting drafts changed since the version published', filterWaitingDrafts(waiting, 'changed', new Set(reviews.published.keys())).length],
+    ['all', 'All waiting', 'Queue: every draft waiting for review', filterWaitingDrafts(waiting, 'all', new Set(reviews.published.keys())).length],
+  ];
+  const shown = queueShown(waiting, filterWaitingDrafts(waiting, queue, new Set(reviews.published.keys())), queueOptions.map(([, , , count]) => count));
   const without = kh.topics.filter((t) => !t.draft);
   const experts = kh.people.filter((p) => p.experienced);
   const share = sharingAllowed(k.events);
@@ -306,22 +312,7 @@ export function PlaybookQueue() {
       </h2>
       {!k.isAdmin && <p className="text-[12.5px] text-amber">Only an admin can publish or set aside a draft.</p>}
       {waiting.length > 0 && (
-        <div className="flex flex-wrap items-center gap-1" role="group" aria-label="Waiting drafts queue">
-          {(
-            [
-              ['new', 'New kinds', 'Queue: waiting drafts for kinds of case with nothing published yet'],
-              ['changed', 'Changed', 'Queue: waiting drafts changed since the version published'],
-              ['all', 'All waiting', 'Queue: every draft waiting for review'],
-            ] as [WaitingDraftQueue, string, string][]
-          ).map(([val, label, aria]) => (
-            <button key={val} aria-label={aria} aria-pressed={queue === val} onClick={() => setQueue(val)} className={cx('min-h-[36px] rounded-[4px] px-2.5 text-[12px] sm:min-h-[26px]', queue === val ? 'bg-ink text-bg' : 'hover:bg-hover')}>
-              {label}
-            </button>
-          ))}
-          <span className="ml-auto text-[12px] text-muted" data-testid="waiting-drafts-queue-count">
-            {shown.length} of {waiting.length} shown
-          </span>
-        </div>
+        <QueueFilter options={queueOptions} value={queue} onChange={setQueue} total={waiting.length} shown={shown.length} groupLabel="Waiting drafts queue" countTestId="waiting-drafts-queue-count" className="" />
       )}
       {waiting.length > 0 && shown.length === 0 && <p className="text-[12.5px] text-muted">No drafts in this queue.</p>}
       {shown.map((t) => (

@@ -5,6 +5,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { useKernel } from '@/kernel/kernel';
 import { ALERT_STATUS, CHANNEL_CONTENT, CHANNEL_LABEL, DEFAULT_PREFS, channelUrlError, filterMyAlerts, lastPostText, prefsErrors, quietText, type ChannelKind, type ChannelStatus, type MyAlert, type MyAlertQueue, type NotifyPrefs } from '@/kernel/alertsettings';
 import { Btn, cx, Waiting } from './bits';
+import { QueueFilter, queueShown, type QueueOption } from './QueueFilter';
 import { abs } from './format';
 
 const field = 'h-7 rounded-[4px] border border-line bg-raise px-2 text-[16px] sm:text-[12.5px]';
@@ -102,7 +103,14 @@ function MyAlerts() {
   }, [k.alerts]);
   if (!prefs) return note ? <p className="text-[12px] text-red">{note.t}</p> : <Waiting className="text-[12px]">Reading your alert settings…</Waiting>;
   const errors = prefsErrors(prefs);
-  const shown = filterMyAlerts(alerts, queue);
+  const queueOptions: readonly QueueOption<MyAlertQueue>[] = [
+    ['failed', 'Failed', 'Queue: my latest alerts that failed', filterMyAlerts(alerts, 'failed').length],
+    ['held', 'Held', 'Queue: my latest alerts held, not sent', filterMyAlerts(alerts, 'held').length],
+    ['waiting', 'Waiting', 'Queue: my latest alerts waiting for quiet hours', filterMyAlerts(alerts, 'waiting').length],
+    ['sent', 'Sent', 'Queue: my latest alerts that were sent', filterMyAlerts(alerts, 'sent').length],
+    ['all', 'All alerts', 'Queue: every one of my latest alerts', filterMyAlerts(alerts, 'all').length],
+  ];
+  const shown = queueShown(alerts, filterMyAlerts(alerts, queue), queueOptions.map((o) => o[3]));
   const set = (p: Partial<NotifyPrefs>) => setPrefs({ ...prefs, ...p });
   const hourSelect = (name: string, v: number | null, on: (h: number | null) => void) => (
     <select aria-label={name} className={field} value={v ?? ''} onChange={(e) => on(e.target.value === '' ? null : Number(e.target.value))}>
@@ -171,24 +179,7 @@ function MyAlerts() {
       )}
       {alerts.length > 0 && (
         <>
-          <div className="flex flex-wrap items-center gap-1">
-            {(
-              [
-                ['failed', 'Failed', 'Queue: my latest alerts that failed'],
-                ['held', 'Held', 'Queue: my latest alerts held, not sent'],
-                ['waiting', 'Waiting', 'Queue: my latest alerts waiting for quiet hours'],
-                ['sent', 'Sent', 'Queue: my latest alerts that were sent'],
-                ['all', 'All alerts', 'Queue: every one of my latest alerts'],
-              ] as const
-            ).map(([v, label, aria]) => (
-              <button key={v} aria-label={aria} aria-pressed={queue === v} onClick={() => setQueue(v)} className={cx('min-h-[36px] rounded-[4px] px-2.5 text-[12px] sm:min-h-[26px]', queue === v ? 'bg-ink text-bg' : 'hover:bg-hover')}>
-                {label}
-              </button>
-            ))}
-            <span className="ml-auto text-[12px] text-muted">
-              {shown.length} of {alerts.length} shown
-            </span>
-          </div>
+          <QueueFilter options={queueOptions} value={queue} onChange={setQueue} total={alerts.length} shown={shown.length} groupLabel="My alerts queue" className="" />
           {shown.length === 0 && <p className="text-[12px] text-muted">No alert in this queue.</p>}
           <ul aria-label="My latest alerts" className="space-y-1 text-[12px]">
             {shown.map((a, i) => (

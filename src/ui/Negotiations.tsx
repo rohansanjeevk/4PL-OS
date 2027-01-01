@@ -8,6 +8,7 @@ import { filterNegotiations, MAX_REPLY, MAX_ROUNDS, negotiates, negotiationId, n
 import { waitingFor } from '@/kernel/agents/book';
 import { OTHER_DEFINITIONS } from '@/kernel/metrics';
 import { Btn, cx, SectionHead } from './bits';
+import { QueueFilter, queueShown, type QueueOption } from './QueueFilter';
 import { Def } from './Explore';
 import { abs } from './format';
 
@@ -28,7 +29,15 @@ export function Negotiations() {
   }, [k.events, k.loads, k.shipments, k.cards, k.rateCards, k.diesel, k.blockedCarriers, k.workspace, k.role, k.me, book]);
   const all = [...book.all.values()].sort((a, b) => b.at - a.at);
   const [queue, setQueue] = useState<NegotiationQueue>('all');
-  const shown = filterNegotiations(all, queue);
+  const queueOptions: QueueOption<NegotiationQueue>[] = ([
+    ['person', 'Needs a person', 'Queue: counter-offers needing a person'],
+    ['open', 'Open', 'Queue: open counter-offers'],
+    ['settled', 'Settled', 'Queue: settled counter-offers'],
+    ['stopped', 'Stopped', 'Queue: stopped counter-offers'],
+    ['ended', 'Ended', 'Queue: ended counter-offers'],
+    ['all', 'All talks', 'Queue: every counter-offer talk'],
+  ] as const).map(([v, label, aria]) => [v, label, aria, filterNegotiations(all, v).length]);
+  const shown = queueShown(all, filterNegotiations(all, queue), queueOptions.map((o) => o[3]));
   const open = filterNegotiations(all, 'open');
   const ended = filterNegotiations(all, 'ended');
   const rec = negotiationRecord(ended);
@@ -51,27 +60,7 @@ export function Negotiations() {
           )}
         </div>
       )}
-      {all.length > 0 && (
-        <div className="flex flex-wrap items-center gap-1 px-5 pt-3">
-          {(
-            [
-              ['person', 'Needs a person'],
-              ['open', 'Open'],
-              ['settled', 'Settled'],
-              ['stopped', 'Stopped'],
-              ['ended', 'Ended'],
-              ['all', 'All talks'],
-            ] as const
-          ).map(([v, label]) => (
-            <button key={v} aria-pressed={queue === v} onClick={() => setQueue(v)} className={cx('min-h-[36px] rounded-[4px] px-2.5 text-[12px] sm:min-h-[26px]', queue === v ? 'bg-ink text-bg' : 'hover:bg-hover')}>
-              {label}
-            </button>
-          ))}
-          <span className="ml-auto text-[12px] text-muted" data-testid="negotiation-queue-count">
-            {Math.min(shown.length, 20)} of {all.length} shown
-          </span>
-        </div>
-      )}
+      {all.length > 0 && <QueueFilter options={queueOptions} value={queue} onChange={setQueue} total={all.length} shown={Math.min(shown.length, 20)} groupLabel="Filter counter-offers by queue" countTestId="negotiation-queue-count" className="px-5 pt-3" />}
       <div className="space-y-3 px-5 pb-4 pt-3">
         {all.length > 0 && !shown.length && <p className="text-muted">No counter-offers in this queue.</p>}
         {shown.slice(0, 20).map((n) => (

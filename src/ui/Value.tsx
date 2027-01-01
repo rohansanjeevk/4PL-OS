@@ -4,6 +4,7 @@ import type { Filter } from '@/kernel/analytics';
 import { DEFAULT_ASSUMPTIONS, filterValueLines, valueDelivered, type ValueLine, type ValueQueue } from '@/kernel/value';
 import { useUi } from './Shell';
 import { Chevron, cx, PageHead } from './bits';
+import { QueueFilter, queueShown, type QueueOption } from './QueueFilter';
 import { day } from './format';
 
 const inr = (v: number) => `${v < 0 ? '−' : ''}₹${Math.round(Math.abs(v)).toLocaleString('en-IN')}`;
@@ -23,7 +24,14 @@ export function Value({ f }: { f: Filter }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [f, k.invoices, k.plans, k.staging, k.exceptions, k.shipments, k.archived, a.minutesPerUpdate, a.minutesPerInvoice],
   );
-  const shown = filterValueLines(v.lines, queue);
+  const queueOptions: readonly QueueOption<ValueQueue>[] = [
+    ['attention', 'Needs attention', 'Queue: delivered-value lines needing a look', filterValueLines(v.lines, 'attention').length],
+    ['measured', 'Measured', 'Queue: delivered-value lines from records', filterValueLines(v.lines, 'measured').length],
+    ['estimated', 'Estimated', 'Queue: delivered-value lines from assumptions', filterValueLines(v.lines, 'estimated').length],
+    ['delivered', 'Measured, delivered', 'Queue: delivered-value lines from records with something delivered', filterValueLines(v.lines, 'delivered').length],
+    ['all', 'All lines', 'Queue: every delivered-value line', v.lines.length],
+  ];
+  const shown = queueShown(v.lines, filterValueLines(v.lines, queue), queueOptions.map((o) => o[3]));
   const field = 'tnum h-6 w-12 rounded-[4px] border border-line bg-raise px-1.5 text-[12px]';
   return (
     <div className="h-full overflow-y-auto">
@@ -38,24 +46,7 @@ export function Value({ f }: { f: Filter }) {
         sub={<div className="max-w-[90ch]">The first figure is measured from invoices. The second is an estimate from the twin and rests on an assumed cost per late delivery. They are shown side by side and never added together.</div>}
       />
       {k.workspace === 'sandbox' && <p className="border-b border-line bg-amberbg px-5 py-1.5 text-[12px] text-amber">Sandbox: the invoices, plans and shipments behind these figures are simulated.</p>}
-      <div className="flex flex-wrap items-center gap-1 border-b border-line px-5 py-2" role="group" aria-label="Delivered value queue">
-        {(
-          [
-            ['attention', 'Needs attention', 'Queue: delivered-value lines needing a look'],
-            ['measured', 'Measured', 'Queue: delivered-value lines from records'],
-            ['estimated', 'Estimated', 'Queue: delivered-value lines from assumptions'],
-            ['delivered', 'Measured, delivered', 'Queue: delivered-value lines from records with something delivered'],
-            ['all', 'All lines', 'Queue: every delivered-value line'],
-          ] as const
-        ).map(([val, label, aria]) => (
-          <button key={val} aria-label={aria} aria-pressed={queue === val} onClick={() => setQueue(val)} className={cx('min-h-[36px] rounded-[4px] px-2.5 text-[12px] sm:min-h-[26px]', queue === val ? 'bg-ink text-bg' : 'hover:bg-hover')}>
-            {label}
-          </button>
-        ))}
-        <span className="ml-auto text-[12px] text-muted">
-          {shown.length} of {v.lines.length} shown
-        </span>
-      </div>
+      <QueueFilter options={queueOptions} value={queue} onChange={setQueue} total={v.lines.length} shown={shown.length} groupLabel="Delivered value queue" className="border-b border-line px-5 py-2" />
       <div className="stat-row border-b border-line">
         {shown.map((l) => (
           <button key={l.id} onClick={() => setOpen(open === l.id ? null : l.id)} className={cx('border-r border-line px-5 py-3 text-left last:border-r-0 hover:bg-raise', open === l.id && 'bg-raise')}>

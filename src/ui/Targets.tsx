@@ -9,6 +9,7 @@ import { HISTORY_W, FC_MEASURES, leanText } from '@/kernel/mforecast';
 import { targetFor } from '@/kernel/slabudget';
 import { filterTargets, newRisks, projectMTargets, tKey, views, type Standing, type TargetDim, type TargetQueue } from '@/kernel/mtargets';
 import { Btn, cx, Empty, Intro, PageHead } from './bits';
+import { QueueFilter, queueShown, type QueueOption } from './QueueFilter';
 import { Def } from './Explore';
 
 const D = 864e5;
@@ -55,7 +56,15 @@ export function TargetsView({ f, ships }: { f: Filter; ships: Map<string, Shipme
   };
   const sim = k.workspace === 'sandbox';
   const counts = { unlikely: filterTargets(list, 'unlikely').length, uncertain: filterTargets(list, 'uncertain').length };
-  const shown = filterTargets(list, queue);
+  const queueOptions: readonly QueueOption<TargetQueue>[] = [
+    ['attention', 'Needs attention', 'Queue: targets needing attention', filterTargets(list, 'attention').length],
+    ['unlikely', 'Unlikely to be met', 'Queue: targets unlikely to be met', counts.unlikely],
+    ['uncertain', 'Uncertain', 'Queue: uncertain targets', counts.uncertain],
+    ['likely', 'Likely to be met', 'Queue: targets likely to be met', filterTargets(list, 'likely').length],
+    ['unknown', 'Not enough weeks to tell', 'Queue: targets with not enough weeks to tell', filterTargets(list, 'unknown').length],
+    ['all', 'All targets', 'Queue: every target', list.length],
+  ];
+  const shown = queueShown(list, filterTargets(list, queue), queueOptions.map((o) => o[3]));
   return (
     <div className="scroll-y h-full text-body" aria-label="Targets">
       <PageHead
@@ -131,25 +140,7 @@ export function TargetsView({ f, ships }: { f: Filter; ships: Map<string, Shipme
         </div>
       ) : (
         <>
-        <div className="mt-3 flex flex-wrap items-center gap-1">
-          {(
-            [
-              ['attention', 'Needs attention'],
-              ['unlikely', 'Unlikely to be met'],
-              ['uncertain', 'Uncertain'],
-              ['likely', 'Likely to be met'],
-              ['unknown', 'Not enough weeks to tell'],
-              ['all', 'All targets'],
-            ] as const
-          ).map(([v, label]) => (
-            <button key={v} aria-pressed={queue === v} onClick={() => setQueue(v)} className={cx('min-h-[36px] rounded-[4px] px-2.5 text-[12px] sm:min-h-[26px]', queue === v ? 'bg-ink text-bg' : 'hover:bg-hover')}>
-              {label}
-            </button>
-          ))}
-          <span className="ml-auto text-[12px] text-muted" data-testid="targets-queue-count">
-            {shown.length} of {list.length} shown
-          </span>
-        </div>
+        <QueueFilter options={queueOptions} value={queue} onChange={setQueue} total={list.length} shown={shown.length} groupLabel="Target queue" countTestId="targets-queue-count" className="mt-3" />
         {!shown.length && <p className="mt-2 text-muted">No targets in this queue.</p>}
         <div className="overflow-x-auto">
         <table className="mt-3 w-full max-w-[1200px]" aria-label="Target list">

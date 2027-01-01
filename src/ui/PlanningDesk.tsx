@@ -16,6 +16,7 @@ import { LOC } from '@/kernel/ref';
 import type { KernelEvent } from '@/kernel/types';
 import { Btn, cx, Empty, Intro, PageHead, SectionHead } from './bits';
 import { Def } from './Explore';
+import { QueueFilter, queueShown, type QueueOption } from './QueueFilter';
 
 const n0 = (v: number) => Math.round(v).toLocaleString('en-IN');
 const inr = (v: number) => `₹${n0(v)}`;
@@ -306,29 +307,21 @@ function WatchedTable({ view }: { view: DeskView }) {
   const order = { decision: 0, 'left its range, no decision needed': 1, 'not judged': 2, 'in range': 3 } as const;
   const all = [...view.watched].sort((a, b) => order[a.state] - order[b.state]);
   const [queue, setQueue] = useState<WatchedQueue>('all');
-  const rows = filterWatched(all, queue);
+  const queueOptions: QueueOption<WatchedQueue>[] = (
+    [
+      ['attention', 'Needs attention', 'Queue: watched items needing a look'],
+      ['decision', 'Decision raised', 'Queue: watched items with a decision raised'],
+      ['covered', 'Out of range, covered', 'Queue: watched items out of range but covered'],
+      ['notjudged', 'Not judged', 'Queue: watched items not judged'],
+      ['inrange', 'In range', 'Queue: watched items in range'],
+      ['all', 'All watched', 'Queue: every watched item'],
+    ] as const
+  ).map(([v, label, aria]) => [v, label, aria, filterWatched(all, v).length]);
+  const rows = queueShown(all, filterWatched(all, queue), queueOptions.map((o) => o[3]));
   const LABEL = { decision: 'Decision raised', 'left its range, no decision needed': 'Out of range, covered', 'not judged': 'Not judged', 'in range': 'In range' };
   return (
     <>
-      <div className="mb-2 flex flex-wrap items-center gap-1.5">
-        {(
-          [
-            ['attention', 'Needs attention', 'Queue: watched items needing a look'],
-            ['decision', 'Decision raised', 'Queue: watched items with a decision raised'],
-            ['covered', 'Out of range, covered', 'Queue: watched items out of range but covered'],
-            ['notjudged', 'Not judged', 'Queue: watched items not judged'],
-            ['inrange', 'In range', 'Queue: watched items in range'],
-            ['all', 'All watched', 'Queue: every watched item'],
-          ] as [WatchedQueue, string, string][]
-        ).map(([q, label, aria]) => (
-          <button key={q} aria-label={aria} aria-pressed={queue === q} onClick={() => setQueue(q)} className={cx('min-h-[44px] rounded-[4px] border px-2.5 py-1 text-[12px] sm:min-h-0', queue === q ? 'border-ink bg-ink text-bg' : 'border-line bg-raise text-muted hover:bg-hover')}>
-            {label}
-          </button>
-        ))}
-        <span className="text-[12px] text-muted">
-          {rows.length} of {all.length} shown
-        </span>
-      </div>
+      <QueueFilter options={queueOptions} value={queue} onChange={setQueue} total={all.length} shown={rows.length} groupLabel="Filter watched items by queue" className="mb-2" />
       {!rows.length && <p className="pb-2 text-muted">No watched items in this queue.</p>}
       <div className="overflow-x-auto">
     <table className="tnum w-full text-left">

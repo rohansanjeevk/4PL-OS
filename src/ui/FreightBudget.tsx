@@ -10,6 +10,7 @@ import { hash } from '@/kernel/ids';
 import { SCOPES, budgetErrors, budgetFor, filterBudgetMonths, forecastRest, fyMonths, monthFigures, projectBudget, readBudget, variance, type BudgetLine, type BudgetMonthQueue, type BudgetScope, type ScopeFilter } from '@/kernel/budget';
 import { readFileRows } from './xlsx';
 import { Btn, cx, Intro, PageHead, rowOpen } from './bits';
+import { QueueFilter, queueShown, type QueueOption } from './QueueFilter';
 import { Def } from './Explore';
 
 const input = 'h-7 rounded-[4px] border border-line bg-raise px-2 text-[16px] sm:text-[12.5px]';
@@ -53,7 +54,15 @@ export function FreightBudgetView() {
     const vm = bm && x && x.invoicedShipments ? variance(bm, { inr: [...x.lanes.values()].reduce((a, y) => a + y.inr, 0), shipments: x.invoicedShipments, lanes: x.lanes }) : null;
     return { m, x, bm, vm, budgetInr: bm ? bm.inr : null, varianceTotal: vm ? vm.total : null };
   });
-  const shownMonths = filterBudgetMonths(monthRows, queue);
+  const queueOptions: readonly QueueOption<BudgetMonthQueue>[] = [
+    ['attention', 'Needs attention', 'Queue: budget months needing attention', filterBudgetMonths(monthRows, 'attention').length],
+    ['over', 'Over budget', 'Queue: budget months over budget', filterBudgetMonths(monthRows, 'over').length],
+    ['under', 'Under or on budget', 'Queue: budget months under or on budget', filterBudgetMonths(monthRows, 'under').length],
+    ['waiting', 'Nothing invoiced yet', 'Queue: budget months with nothing invoiced yet', filterBudgetMonths(monthRows, 'waiting').length],
+    ['no budget', 'No budget', 'Queue: budget months with no budget', filterBudgetMonths(monthRows, 'no budget').length],
+    ['all', 'All months', 'Queue: every budget month', filterBudgetMonths(monthRows, 'all').length],
+  ];
+  const shownMonths = queueShown(monthRows, filterBudgetMonths(monthRows, queue), queueOptions.map(([, , , count]) => count));
 
   const save = async (lines: BudgetLine[], label: string) => {
     setBusy(true);
@@ -146,25 +155,7 @@ export function FreightBudgetView() {
       {!canSet && <p className="mt-2 text-[12px] text-muted">Only an admin sets the budget.</p>}
       {msg && <p className={cx('mt-2 text-[12.5px]', !msg.ok && 'text-red')}>{msg.t}</p>}
 
-      <div className="mt-4 flex flex-wrap items-center gap-1">
-        {(
-          [
-            ['attention', 'Needs attention'],
-            ['over', 'Over budget'],
-            ['under', 'Under or on budget'],
-            ['waiting', 'Nothing invoiced yet'],
-            ['no budget', 'No budget'],
-            ['all', 'All months'],
-          ] as const
-        ).map(([val, label]) => (
-          <button key={val} aria-pressed={queue === val} onClick={() => setQueue(val)} className={cx('min-h-[36px] rounded-[4px] px-2.5 text-[12px] sm:min-h-[26px]', queue === val ? 'bg-ink text-bg' : 'hover:bg-hover')}>
-            {label}
-          </button>
-        ))}
-        <span className="ml-auto text-[12px] text-muted" data-testid="freight-budget-queue-count">
-          {shownMonths.length} of {monthRows.length} shown
-        </span>
-      </div>
+      <QueueFilter options={queueOptions} value={queue} onChange={setQueue} total={monthRows.length} shown={shownMonths.length} groupLabel="Freight budget months queue" countTestId="freight-budget-queue-count" className="mt-4" />
       {!shownMonths.length && <p className="mt-2 text-[12.5px] text-muted">No months in this queue.</p>}
       <div className="max-lg:overflow-x-auto">
       <table className="mt-2 w-full max-w-[1000px]" data-testid="budget-table">

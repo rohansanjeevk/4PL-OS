@@ -12,7 +12,8 @@ import { MEASURE, buildRows } from '@/kernel/metrics';
 import { projectReported } from '@/kernel/sheets';
 import { COMPARE_MEASURES, THIN_N, compareProviders, filterLanes, type LaneQueue, type ProviderCell } from '@/kernel/providercompare';
 import { MIN_PEERS } from '@/kernel/peers';
-import { cx, Empty, Intro, PageHead } from './bits';
+import { Empty, Intro, PageHead } from './bits';
+import { QueueFilter, queueShown, type QueueOption } from './QueueFilter';
 
 const place = (id: string) => LOC[id]?.name ?? id;
 const LANES_SHOWN = 12;
@@ -46,7 +47,14 @@ export function ProviderCompareView({ f, ships }: { f: Filter; ships: Map<string
   const lanes = useMemo(() => compareProviders(rows, reported), [rows, reported]);
   const [all, setAll] = useState(false);
   const [queue, setQueue] = useState<LaneQueue>('all');
-  const filtered = filterLanes(lanes, queue);
+  const queueOptions: readonly QueueOption<LaneQueue>[] = [
+    ['attention', 'Needs attention', 'Queue: lanes needing a look', filterLanes(lanes, 'attention').length],
+    ['few', 'Too few to rank', 'Queue: lanes with too few ranked providers', filterLanes(lanes, 'few').length],
+    ['thin', 'Has a thin provider', 'Queue: lanes with a provider too thin to rank', filterLanes(lanes, 'thin').length],
+    ['ranked', 'Ranked', 'Queue: lanes with ranked providers', filterLanes(lanes, 'ranked').length],
+    ['all', 'All lanes', 'Queue: every compared lane', filterLanes(lanes, 'all').length],
+  ];
+  const filtered = queueShown(lanes, filterLanes(lanes, queue), queueOptions.map((o) => o[3]));
   const shown = all ? filtered : filtered.slice(0, LANES_SHOWN);
   return (
     <div className="scroll-y h-full text-body" aria-label="Compare providers" data-testid="provider-compare">
@@ -68,24 +76,7 @@ export function ProviderCompareView({ f, ships }: { f: Filter; ships: Map<string
         </div>
       ) : (
         <>
-          <div className="flex flex-wrap items-center gap-1.5">
-            {(
-              [
-                ['attention', 'Needs attention', 'Queue: lanes needing a look'],
-                ['few', 'Too few to rank', 'Queue: lanes with too few ranked providers'],
-                ['thin', 'Has a thin provider', 'Queue: lanes with a provider too thin to rank'],
-                ['ranked', 'Ranked', 'Queue: lanes with ranked providers'],
-                ['all', 'All lanes', 'Queue: every compared lane'],
-              ] as [LaneQueue, string, string][]
-            ).map(([q, label, aria]) => (
-              <button key={q} aria-label={aria} aria-pressed={queue === q} onClick={() => setQueue(q)} className={cx('min-h-[44px] rounded-[4px] border px-2.5 py-1 text-[12px] sm:min-h-0', queue === q ? 'border-ink bg-ink text-bg' : 'border-line bg-raise text-muted hover:bg-hover')}>
-                {label}
-              </button>
-            ))}
-            <span className="text-[12px] text-muted">
-              {filtered.length} of {lanes.length} shown
-            </span>
-          </div>
+          <QueueFilter options={queueOptions} value={queue} onChange={setQueue} total={lanes.length} shown={filtered.length} groupLabel="Lanes queue" className="" />
           {!filtered.length && <p className="mt-3 text-[12.5px] text-muted">No lanes in this queue.</p>}
           {shown.map((l) => (
           <div key={`${l.mode}|${l.from}|${l.to}`} className="scroll-x">
