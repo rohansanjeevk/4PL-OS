@@ -178,6 +178,19 @@ export function summarise(p: Problem, open: Set<string>, choice: Record<string, 
   };
 }
 
+/** The network-design flow queues (#2022): by the chosen route against today’s, and any planned leg on it. */
+export type FlowQueue = 'moved' | 'same' | 'planned' | 'all';
+export function filterFlows<T extends Pick<DFlow, 'current' | 'id' | 'routes'>>(rows: readonly T[], choice: Record<string, string>, queue: FlowQueue): T[] {
+  if (queue === 'all') return [...rows];
+  return rows.filter((f) => {
+    const r = f.routes.find((x) => x.id === choice[f.id]);
+    if (!r) return false;
+    if (queue === 'moved') return r.id !== f.current;
+    if (queue === 'same') return r.id === f.current;
+    return r.legs.some((l) => l.basis === 'planned');
+  });
+}
+
 const EXACT_LIMIT = 20000;
 
 /** The cheapest routes for an open set within the limits. */
