@@ -97,6 +97,20 @@ const named = (f: Field | undefined, headers: string[]) => (f ? headers.find((h)
 const near = (a: number, b: number) => Math.abs(a - b) <= Math.max(1.5, Math.abs(b) * 0.0001);
 const money = (v: number) => String(Math.round(v * 100) / 100);
 
+/** The columns of a file, by their place, that hold money: by their headings where those say, and by their cells. Not a rate, a weight or a number of something. */
+export function moneyColumns(rows: string[][], at: number[], headers: string[]): number[] {
+  return headers.flatMap((h, j) => {
+    const w = words(h), cells = at.map((r) => String(rows[r - 1]?.[j] ?? '').trim()).filter((c) => c && !/^(?:-|nil|na|n\/a)$/i.test(c));
+    const numbers = cells.filter((c) => Number.isFinite(cellNum(c)));
+    if (!cells.length || numbers.length * 2 < cells.length || cells.filter((c) => DATE_LIKE.test(c)).length * 2 > cells.length) return [];
+    if (/ (rate|rates|%|pct|percent) /.test(w)) return [];
+    const says = TOTAL_WORD.test(w) || / (amt|debit|credit|net|taxable|inr|usd|eur|rs) /.test(w) || CHARGE_WORD.test(w);
+    if (!says && (NOT_MONEY.test(w) || / (ref|reference|bill|invoice|inv|document|doc|voucher|vch|lr|gr|awb|bl|container|vehicle|truck|trips?|units?|nos|sr|sl|serial|pin|year|month) /.test(w))) return [];
+    // whole numbers of one length under a heading that says nothing are codes: a vendor's, an account's
+    const codes = numbers.length > 1 && numbers.every((c) => /^\d{4,}$/.test(c) && c.length === numbers[0].length);
+    return says || (!codes && numbers.some((c) => Math.abs(cellNum(c)) > 28)) ? [j] : [];
+  });
+}
 /** The columns that hold a charge each, and those that hold tax. A heading alone is not enough: "Loading" may be a place. */
 export function chargeColumns(headers: string[], records: TableRow[], fields: Field[] = []): { charges: string[]; taxes: string[] } {
   const charges: string[] = [];
@@ -388,7 +402,8 @@ export function unfoldInvoices(t: Table, fields: Field[]): Table {
   const billOf = (x: TableRow) => (invoiceCol ? [invoiceCol, carrierCol, dateCol].map((h) => (h ? (x.r[h] ?? '').trim().toLowerCase() : '')).join('|') : String(x.row));
   const bills = new Set(records.map(billOf)).size;
   // a column of goods ("Item") is not a list of charges when the charges have columns of their own
-  const listed = !!chargeCol && filled(records, chargeCol).filter(looksLikeCharge).length * 2 >= filled(records, chargeCol).length;
+  // nor is one left blank on most rows
+  const listed = !!chargeCol && filled(records, chargeCol).length * 2 >= records.length && filled(records, chargeCol).filter(looksLikeCharge).length * 2 >= filled(records, chargeCol).length;
   const totals = headers.filter((h) => h && TOTAL_WORD.test(words(h)) && !/ (tds|taxable|paid|payable|advance|balance|declared|goods|weight|wt|qty|no) /.test(words(h)) && !charges.includes(h) && !taxes.includes(h) && isNumeric(records, h));
 
   const groups = new Map<string, TableRow[]>();
