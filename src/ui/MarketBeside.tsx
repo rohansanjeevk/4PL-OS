@@ -1,10 +1,10 @@
 // The market beside contracted rates (#398): small pieces the rate cards, container choice, freight audit and lane
-// tenders show. Every figure comes through the market sources (kernel/marketproviders.ts) and is compared
+// tenders show. Every figure comes through the market sources (kernel/sources.ts → sources.market.load()) and is compared
 // by kernel/market.ts. Internal: none of this is in anything a client sees.
-import { useMemo } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useKernel } from '@/kernel/kernel';
-import { marketProviders } from '@/kernel/marketproviders';
-import { bidGap, cardMarket, invoiceMarketNotes, marketFigures, marketSeries, projectMarketSettings, trendFor, type MarketFigure, type MarketSeries, type MarketSettings } from '@/kernel/market';
+import { sources } from '@/kernel/sources';
+import { bidGap, cardMarket, invoiceMarketNotes, marketFigures, marketSeries, projectMarketSettings, trendFor, type MarketFigure, type MarketProvider, type MarketSeries, type MarketSettings } from '@/kernel/market';
 import { aboutRate, rateMoney } from '@/kernel/intl';
 import { money, type CardState, type InvoiceState } from '@/kernel/audit';
 import type { LoadState } from '@/kernel/orders';
@@ -23,18 +23,28 @@ const viaText = (f: MarketFigure) => (f.via === 'sample' ? ', practice figure' :
 type Market = { figures: MarketFigure[]; series: MarketSeries[]; settings: MarketSettings & { by?: string; at?: number } };
 // one reading per state of the log and clock, shared by every row that shows the market
 const cache = new WeakMap<object, { now: number; m: Market }>();
-/** Every market figure, its series and the admin's settings, read through the market providers. */
+// the providers load on demand through the sources seam (#2123), once; until they arrive a screen
+// shows no market line, then the figures appear
+let loadedProviders: MarketProvider[] | null = null;
+let providersPromise: Promise<MarketProvider[]> | null = null;
+const loadProviders = () => (providersPromise ??= sources.market.load().then((p) => (loadedProviders = p)));
+/** Every market figure, its series and the admin's settings, read through the sources seam. */
 export function useMarket(): Market {
   const k = useKernel();
+  const [providers, setProviders] = useState<MarketProvider[] | null>(loadedProviders);
+  useEffect(() => {
+    if (!providers) void loadProviders().then(setProviders);
+  }, [providers]);
   return useMemo(() => {
+    const settings = projectMarketSettings(k.events);
+    if (!providers) return { figures: [], series: [], settings };
     const hit = cache.get(k.events);
     if (hit && hit.now === k.now) return hit.m;
-    const settings = projectMarketSettings(k.events);
-    const figures = marketFigures(marketProviders, { events: k.events, now: k.now });
+    const figures = marketFigures(providers, { events: k.events, now: k.now });
     const m = { figures, series: marketSeries(figures, k.now, settings), settings };
     cache.set(k.events, { now: k.now, m });
     return m;
-  }, [k.events, k.now]);
+  }, [k.events, k.now, providers]);
 }
 
 /** Rate cards: the market under the base rate, and what the rate would be at today's market by any trend index. */

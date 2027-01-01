@@ -7,6 +7,7 @@ import { buildPanel, resetPanel } from './panel';
 import { LIVE_WORLD, type World } from './world';
 import { sampleDutyTable, type DutyTable } from './landed';
 import { sampleDeniedList, type DeniedList } from './compliance';
+import type { MarketProvider } from './market';
 import { laneBook, type LaneBook } from './lanes';
 import { manualCostInputs, type CostInputFeed } from './shouldcost';
 import type { WeatherWarning } from './weather';
@@ -143,8 +144,11 @@ export const sources: {
   denied: DeniedList;
   /** the lanes orders, quotes and portal requests use (#370): the team's own, plus the simulator's sample lanes in the sandbox */
   lanes: LaneBook;
-  /** market rate figures and trend indices (#398) are registered in kernel/marketproviders.ts, not here
-   *  (#2123): only the screens that show the market read them, so they stay off the first screen */
+  /** market rate figures and trend indices (#398): every source is read and kept apart by name. Today the log
+   *  (typed in, from a sheet) and rate-request answers, registered in kernel/marketproviders.ts and loaded on
+   *  demand (#2123) so they stay off the first screen; a licensed feed (#400), the team's own prices (#405)
+   *  and others are added there */
+  market: { load: () => Promise<MarketProvider[]> };
   /** diesel prices and tolls behind the should-cost estimate (#407): typed in or from a sheet, no outside feed */
   costInputs: CostInputFeed;
   /** weather warnings from a feed (#418): none today, switched off; warnings are typed in or imported from a sheet */
@@ -194,6 +198,7 @@ export const sources: {
   tariff: { id: 'log', label: 'The customs tariff imported from the schedule the team downloads', load: () => import('./tariff') },
   denied: sampleDeniedList,
   lanes: laneBook,
+  market: { load: async () => (await import('./marketproviders')).marketProviders },
   costInputs: manualCostInputs,
   weather: noWeatherFeed,
   sharing: noSharing,

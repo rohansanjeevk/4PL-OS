@@ -3,7 +3,7 @@
 //
 //   figures     every dated market figure, kept per source and lane: road truckload per trip by truck type and per
 //               tonne, air per kg, ocean per container, and trend indices (a number against a base period). They
-//               arrive through the market sources in kernel/marketproviders.ts: today the event log
+//               arrive through the market sources seam (kernel/sources.ts → sources.market.load()): today the event log
 //               (typed in, from a spreadsheet, practice figures in the sandbox); later a licensed feed (#400), the
 //               team's own prices (#405) and others, each a MarketProvider
 //   series      the figures of one source for one lane, unit and truck type, oldest first; the latest is current
@@ -51,7 +51,7 @@ export interface MarketContext {
   events: KernelEvent[];
   now: number;
 }
-/** One source of market figures. Added to `marketProviders` (kernel/marketproviders.ts); every screen reads all of them. */
+/** One source of market figures. Added to `marketProviders` (kernel/marketproviders.ts, read through sources.market.load()); every screen reads all of them. */
 export interface MarketProvider {
   id: string;
   label: string;

@@ -4,7 +4,9 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { ok, done } from './_ok';
 import type { KernelEvent } from '../../src/kernel/types';
 import { allows } from '../../src/kernel/roles';
-import { marketProviders } from '../../src/kernel/marketproviders';
+import { sources } from '../../src/kernel/sources';
+
+const marketProviders = await sources.market.load(); // on demand, so the first screen does not carry it (#2123)
 import { marketFigures, marketSeries, DEFAULT_MARKET } from '../../src/kernel/market';
 import { PORTAL_EVENT_TYPES } from '../../src/kernel/portal';
 import {

@@ -5,8 +5,8 @@ rate sources: `sources.ts` registered `logMarket` and `rateRequestMarket` as `so
 pulling `market.ts`, `raterequest.ts` and `spend.ts` into the first download although only the
 screens that show the market beside contracted rates (rate cards, container choice, freight audit,
 lane tenders) read them, through `MarketBeside.tsx`. The providers are now registered in
-`kernel/marketproviders.ts`, which only `MarketBeside.tsx` imports, so they arrive with those
-screens and every figure is read exactly as before. `tests/logic/firstscreentest.ts` pins that no
+`kernel/marketproviders.ts` behind a `sources.market.load()` seam, which `MarketBeside.tsx`
+awaits, so they arrive with those screens and every figure is read exactly as before. `tests/logic/firstscreentest.ts` pins that no
 static import reaches the three files from the entry.
 
 Measured with a local artifact build before and after (index.html + script + stylesheet, same
