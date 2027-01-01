@@ -184,6 +184,8 @@ export interface ListAnswers {
   promise?: 'first' | 'latest' | 'unsure';
   /** is the delivered column the day each shipment arrived, when its heading says otherwise? */
   arrived?: 'yes' | 'no' | 'unsure';
+  /** is the promised column a promise, when its heading says otherwise? */
+  due?: 'yes' | 'no' | 'unsure';
   /** rows with one reference and different promised days */
   rows?: 'separate' | 'one' | 'unsure';
   /** were the delivered ones that mention a return sent back? */
@@ -300,26 +302,45 @@ const ESTIMATE = (h: string) => /\b(?:eta|edd|est|estimated?|expected|revised|la
 // what a heading chosen for the delivery date says the date is of, when it is not the day a shipment arrived (#2160)
 const OTHER_DAY: [RegExp, string][] = [
   [/\b(?:eta|etd|edd|est|estimated?|expected|planned|plan|scheduled?|sched|promis\w*|commit\w*|due|sla|tat|target|required|rdd|requested|deadline|revised)\b/, 'a day that was planned'],
-  [/\b(?:sent|send|book(?:ed|ing)?|dispatch\w*|despatch\w*|disp|desp|ship(?:ped|ping)?|pick ?up|pick|picked|load(?:ed|ing)?|depart\w*|atd|collected|collection|out for delivery)\b|\b(?:shipment|consignment|lr|gr|docket|bilty|awb|bl|waybill|challan) date\b/, 'the day a shipment was booked, picked up or sent'],
+  [/\b(?:sent|send|book(?:ed|ing)?|dispatch\w*|despatch\w*|disp|desp|ship(?:ped|ping)?|pick ?up|pick|picked|load(?:ed|ing)?|depart\w*|atd|etd|collected|collection|out for delivery)\b|\b(?:shipment|consignment|lr|gr|docket|bilty|awb|bl|waybill|challan) date\b/, 'the day a shipment was booked, picked up or sent'],
   [/\b(?:invoiced?|invoicing|bill(?:ed|ing)?|payment|paid|created?|creation|order(?:ed)?|po|indent)\b/, 'the day of an order or a bill'],
   [/\b(?:return\w*|rto|cancel\w*)\b/, 'the day a shipment was returned or cancelled'],
 ];
+const partsOf = (heading: string) => heading.split(/[/&+,;|()[\]]|\s-\s|\b(?:and|or)\b/i).map((p) => wordsOf(p)).filter((w) => w.trim() && !/^ (?:date|time|on|at|day)(?: (?:date|time))? $/.test(w));
+/** "Delivery date" and "order delivery" name a delivery; "delivery order" and "delivery booked" name something else. */
+const namesDelivery = (w: string) => !/\bout for delivery\b/.test(w) && (/\b(?:delivery|arrival) (?:date|time|day|on)\b|\b(?:date|day|time) of (?:delivery|arrival)\b(?! (?:order|invoice|booking|bill|challan)\b)/.test(w) || /\b(?:delivery|arrival) $/.test(w));
 /**
  * What a heading chosen for the delivery date names instead, or undefined when it may well be the day of arrival. Each part of
  * "Dispatched / delivered on" is read by itself, and one that means arrival is enough. Within a part "delivered" settles it; "delivery"
  * does as "delivery date" or "order delivery", and not as "delivery order" or "delivery booked".
  */
 export function otherDay(heading: string): string | undefined {
-  const parts = heading.split(/[/&+,;|()[\]]|\s-\s|\b(?:and|or)\b/i).map((p) => wordsOf(p)).filter((w) => w.trim() && !/^ (?:date|time|on|at|day)(?: (?:date|time))? $/.test(w));
-  const said = parts.map((w) => {
+  const said = partsOf(heading).map((w) => {
     const other = OTHER_DAY.find(([re]) => re.test(w))?.[1];
     if (!other) return { arrival: ARRIVED.test(w) || PLAIN.test(w) || /\bdelivery\b/.test(w), other };
     const planned = other === OTHER_DAY[0][1];
     const arrived = /\bactual (?:delivery|arrival)\b/.test(w) || (/\b(?:delivered|arrived|ata|pod|reached|unloaded|handed over)\b/.test(w) && !/\b(?:not|un) ?delivered\b|\bto be delivered\b/.test(w) && !planned);
-    const delivery = !planned && !/\bout for delivery\b/.test(w) && (/\b(?:delivery|arrival) (?:date|time|day|on)\b|\b(?:date|day|time) of (?:delivery|arrival)\b(?! (?:order|invoice|booking|bill|challan)\b)/.test(w) || /\b(?:delivery|arrival) $/.test(w));
-    return { arrival: arrived || delivery, other };
+    return { arrival: arrived || (!planned && namesDelivery(w)), other };
   });
   return said.some((x) => x.arrival) ? undefined : said.find((x) => x.other)?.other;
+}
+
+/**
+ * What a heading chosen for the promised date names instead, or undefined when it may well be the promise. "Delivery date" may be, and
+ * so may an estimate, which has a question of its own; "promised dispatch" is a promise of another day.
+ */
+export function otherPromise(heading: string): string | undefined {
+  const said = partsOf(heading).map((w) => {
+    const promise = PROMISE.test(w) || GUESS.test(w);
+    if (!promise && /\b(?:actual|delivered|arrived|ata|pod|reached|unloaded|handed over)\b/.test(w)) return { ok: false, other: 'the day a shipment arrived' };
+    const other = OTHER_DAY.slice(1).find(([re]) => re.test(w))?.[1];
+    if (!other) return { ok: promise || PLAIN.test(w) || /\bdelivery\b/.test(w), other: !promise && /\breceived\b/.test(w) ? 'the day a shipment arrived' : undefined };
+    if (namesDelivery(w)) return { ok: true, other };
+    // an order has a promised day; a bill's due day is for the money, and a promised dispatch is no delivery
+    const fine = promise && !/\b(?:invoiced?|bill(?:ed|ing)?|payment|paid|sent|dispatch\w*|despatch\w*|disp|desp|ship(?:ped|ping)?|pick ?up|pick|picked|load(?:ed|ing)?|depart\w*|collected|collection|return\w*|rto|etd)\b/.test(w) && !/\b(?:book(?:ed|ing)?|created?|creation) (?:date |on )?$/.test(w);
+    return { ok: fine, other };
+  });
+  return said.some((x) => x.ok) ? undefined : said.find((x) => x.other)?.other;
 }
 
 /** "Delivered, POD pending" has arrived; "Not delivered" has not. */
@@ -557,9 +578,10 @@ export function readList(rows: string[][], m: SheetMapping, answers: ListAnswers
 
   // ---- is it a promise at all
   const exact = out.judged.filter((x) => x.after === 0).length;
+  const notDue = otherPromise(m.promised);
   const named = ESTIMATE(m.promised);
   const same = out.judged.length >= SAME_MIN && exact * 2 > out.judged.length;
-  if (named || same) {
+  if ((named || same) && (!notDue || answers.due === 'yes')) {
     const a = answers.promise;
     // a good carrier arrives on the day too, so many exact days are a note and not a stop
     const holds = a === 'latest' || (named && a !== 'first');
@@ -585,6 +607,18 @@ export function readList(rows: string[][], m: SheetMapping, answers: ListAnswers
       ask: `Is “${m.delivered}” the day each shipment was delivered?`,
       answers: [['yes', 'Yes, the day it was delivered'], ['no', 'No'], ['unsure', 'Not sure']],
       ...(a && a !== 'yes' ? { stuck: `Without the day each shipment arrived, no late figure is shown. Choose the column with the delivery date, if the file has one. ${NO_DATE}` } : {}),
+    });
+  }
+
+  if (notDue && m.delivered !== m.promised) {
+    const a = answers.due;
+    out.questions.unshift({
+      id: 'due',
+      holds: a !== 'yes',
+      why: `“${m.promised}” sounds like ${notDue}, not the day it was promised.`,
+      ask: `Is “${m.promised}” the day each delivery was promised?`,
+      answers: [['yes', 'Yes, the promised day'], ['no', 'No'], ['unsure', 'Not sure']],
+      ...(a && a !== 'yes' ? { stuck: 'Without the day each delivery was promised, no late figure is shown. Choose the column with the promised date, if the file has one. If your list has no promised date, it can’t show what came late.' } : {}),
     });
   }
 

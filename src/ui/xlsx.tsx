@@ -69,24 +69,35 @@ export async function downloadWorkbook(spec: SheetSpec, now = Date.now()) {
   saveFile(new Blob([buf], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }), fileName(spec.title, now));
 }
 
-/** "Export to Excel" for a table: the spec is built when clicked, so a big table costs nothing until then. */
-export function ExportXlsx({ spec, label = 'Export to Excel', onDone }: { spec: () => SheetSpec; label?: string; /** once the file has been handed to the browser */ onDone?: () => void }) {
+/** "Export to Excel" for a table: the spec is built when clicked, so a big table costs nothing until then. `save` makes the file another way. */
+export function ExportXlsx({ label = 'Export to Excel', onDone, ...make }: ({ spec: () => SheetSpec } | { save: () => Promise<void> }) & { label?: string; /** once the file has been handed to the browser */ onDone?: () => void }) {
   const [busy, setBusy] = useState(false);
+  const [gone, setGone] = useState(false); // the writer itself did not load
+  const press = async () => {
+    setBusy(true);
+    setGone(false);
+    try {
+      try {
+        await loadXlsx();
+      } catch {
+        return setGone(true);
+      }
+      await ('save' in make ? make.save() : downloadWorkbook(make.spec()));
+      onDone?.();
+    } finally {
+      setBusy(false);
+    }
+  };
   return (
-    <Btn busy={!!busy}
-      kind="line"
-      disabled={busy}
-      onClick={async () => {
-        setBusy(true);
-        try {
-          await downloadWorkbook(spec());
-          onDone?.();
-        } finally {
-          setBusy(false);
-        }
-      }}
-    >
-      {busy ? 'Preparing…' : label}
-    </Btn>
+    <>
+      <Btn busy={busy} kind="line" disabled={busy} onClick={press}>
+        {busy ? 'Preparing…' : label}
+      </Btn>
+      {gone && (
+        <span role="alert" className="text-small text-red print:hidden">
+          The Excel file could not be made. Check your connection and press it again.
+        </span>
+      )}
+    </>
   );
 }

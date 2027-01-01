@@ -199,6 +199,40 @@ test('with no delivery date in the list, the day it was sent gives no figure', a
   expect(seen.errors).toEqual([]);
 });
 
+test('with no promised date in the list, the day it was sent calls nobody late', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  const seen = await open(page);
+  await file(page).setInputFiles(csv('sent.csv', 'Shipment,Carrier,Dispatch Date,Delivered on\nA,Zqxcarrier,2026-11-03,2026-11-06\nB,Zqxcarrier,2026-11-04,2026-11-09'));
+  await page.getByLabel('Column for Promised delivery date').selectOption('Dispatch Date');
+  const ask = page.getByTestId('ask-due');
+  await expect(ask).toContainText('“Dispatch Date” sounds like the day a shipment was booked, picked up or sent, not the day it was promised.');
+  await expect(report(page)).toHaveCount(0);
+  if (shots) await page.screenshot({ path: `${shots}/due-390.png` });
+  await ask.getByRole('button', { name: 'Not sure' }).click();
+  await expect(ask).toContainText('If your list has no promised date, it can’t show what came late.');
+  await expect(report(page)).toHaveCount(0);
+  await ask.getByRole('button', { name: 'Yes, the promised day' }).click();
+  await expect(headline(page)).toHaveText('2 of 2 shipments arrived after the promised day.');
+  expect(seen.errors).toEqual([]);
+});
+
+test('with the connection gone, the Excel button says the file was not made, and makes it once it is back', async ({ page, context }) => {
+  await open(page);
+  await file(page).setInputFiles(csv('mine.csv', OWN));
+  await expect(report(page)).toBeVisible();
+  const button = page.getByRole('button', { name: 'Download Excel' });
+  await context.setOffline(true);
+  await button.click();
+  const said = page.getByText('The Excel file could not be made. Check your connection and press it again.');
+  await expect(said).toBeVisible();
+  expect(await asksToLeave(page), 'nothing was saved').toBe(true);
+  if (shots) await page.screenshot({ path: `${shots}/noexcel.png` });
+  await context.setOffline(false);
+  const [d] = await Promise.all([page.waitForEvent('download'), button.click()]);
+  expect(d.suggestedFilename()).toMatch(/\.xlsx$/);
+  await expect(said).toHaveCount(0);
+});
+
 test('with the connection gone, the Excel reader is named and not the file, and the same file is read once it is back', async ({ page, context }) => {
   await open(page);
   const mine = await book('mine.xlsx', OWN.split('\n').map((x) => x.split(',')));

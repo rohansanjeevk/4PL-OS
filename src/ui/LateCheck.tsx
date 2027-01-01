@@ -42,7 +42,7 @@ const td = 'py-1.5 pr-3 align-top';
 /** An answer stands while what it was about is the same; choosing a column also says it is a list of shipments. */
 const keep = (a: ListAnswers, was: SheetMapping, now: SheetMapping): ListAnswers => {
   const same = (k: string) => was[k] === now[k];
-  return { order: a.order, returns: a.returns, list: 'yes', ...(same('promised') ? { promise: a.promise } : {}), ...(same('delivered') ? { arrived: a.arrived } : {}), ...(same('promised') && same('ref') ? { rows: a.rows } : {}) };
+  return { order: a.order, returns: a.returns, list: 'yes', ...(same('promised') ? { promise: a.promise, due: a.due } : {}), ...(same('delivered') ? { arrived: a.arrived } : {}), ...(same('promised') && same('ref') ? { rows: a.rows } : {}) };
 };
 export interface LateWords {
   /** the head of the page */

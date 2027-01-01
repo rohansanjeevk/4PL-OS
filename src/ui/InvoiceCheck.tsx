@@ -17,7 +17,7 @@ import type { PdfFile } from '@/kernel/prospectpdf';
 import type { PdfAgreement } from '@/kernel/prospectratespdf';
 import { Btn, cx, Stat, Waiting } from './bits';
 import { OwnOpen } from './OwnOpen';
-import { loadXlsx, NoReader, readFileRows, saveFile } from './xlsx';
+import { ExportXlsx, loadXlsx, NoReader, readFileRows, saveFile } from './xlsx';
 import { day } from './format';
 import { prospectErrorText } from './prospectErrorText';
 import { askHeadline, asking, looked, nothingFound, tested, testedOn, testedShort, withoutRates, askKinds, askLines, askSheets, askTitle } from './asking';
@@ -666,9 +666,7 @@ function Report({ onSaved, r, who, from, words, rates, page: public_, next }: { 
       <Btn kind="solid" onClick={() => { printEl(page.current); onSaved(); }}>
         Print or save as PDF
       </Btn>
-      <Btn kind="line" onClick={() => void downloadReport(r, who, from, words, rates).then(onSaved)}>
-        Download Excel
-      </Btn>
+      <ExportXlsx label="Download Excel" save={() => downloadReport(r, who, from, words, rates)} onDone={onSaved} />
       <span className="text-[12px] text-muted">The PDF lists every finding; Excel also lists every line {ask && !rates ? 'whose price was not compared' : 'not checked'}.</span>
     </div>
   );
