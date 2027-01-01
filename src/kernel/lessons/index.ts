@@ -1,5 +1,5 @@
 // Every Academy track, in the order the Academy lists them (#542). A new track is a file in this folder added here;
-// `lessonErrors` in academy.ts, run by tests/logic/academytest.ts, checks it. The team's own playbooks are a further
+// `lessonErrors` in academycheck.ts, run by tests/logic/academytest.ts, checks it. The team's own playbooks are a further
 // track built from the log (`withTeamTrack` in fromteam.ts, read by ui/useTracks.ts).
 import type { Track } from '../academy';
 import { FIRST_DAY } from './firstday';

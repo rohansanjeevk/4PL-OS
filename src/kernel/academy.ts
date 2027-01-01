@@ -7,14 +7,14 @@
 // the case it set up), LESSON_STEP_DONE and LESSON_COMPLETED; `projectLessons` reads them back.
 //
 // To add a track: write a `Track` in `kernel/lessons/<name>.ts` and add it to `TRACKS` in `kernel/lessons/index.ts`.
-// `lessonErrors` (run by the tests) refuses duplicate ids, a step with no check or question, and glossary links
-// to terms that do not exist. See docs/ARCHITECTURE.md, "Academy lessons".
+// `lessonErrors` in `kernel/academycheck.ts` (run by the tests) refuses duplicate ids, a step with no check or
+// question, and glossary links to terms that do not exist; it lives apart so the glossary it reads stays off
+// the first screen (#2123). See docs/ARCHITECTURE.md, "Academy lessons".
 import type { KernelEvent } from './types';
 import { evtId, hash, H } from './ids';
 import { makePlan, sampleLines } from './sim';
 import { CLIENT, LOC, PARTIES, PARTY } from './ref';
 import { excId } from './rules';
-import { glossaryErrors } from './glossary';
 import type { FamilyId } from './eventfamily';
 
 export type LessonEvent =
@@ -323,41 +323,6 @@ export function findLesson(tracks: Track[], lessonId: string): { track: Track; l
     if (index >= 0) return { track, lesson: track.lessons[index], index };
   }
   return undefined;
-}
-
-/** What is wrong with a set of tracks: for the tests, so a new track cannot ship broken. */
-export function lessonErrors(tracks: Track[]): string[] {
-  const out: string[] = [];
-  const ids = new Set<string>();
-  const sample: Facts = new Proxy({}, { get: () => 'x' }) as Facts;
-  const texts = (where: string, ...ts: (Txt | undefined)[]) => {
-    for (const t of ts) for (const g of glossaryErrors(txt(t, sample))) out.push(`${where}: “${g}” is not in the glossary`);
-  };
-  const trackIds = new Set<string>();
-  for (const t of tracks) {
-    if (trackIds.has(t.id)) out.push(`track ${t.id}: id used twice`);
-    trackIds.add(t.id);
-    if (!t.lessons.length) out.push(`track ${t.id}: no lessons`);
-    texts(`track ${t.id}`, t.blurb);
-    for (const l of t.lessons) {
-      if (ids.has(l.id)) out.push(`lesson ${l.id}: id used twice`);
-      ids.add(l.id);
-      if (!l.why.trim()) out.push(`lesson ${l.id}: no reason why it matters`);
-      if (!l.steps.length) out.push(`lesson ${l.id}: no steps`);
-      if (l.situation && !SITUATIONS[l.situation]) out.push(`lesson ${l.id}: practice case ${l.situation} does not exist`);
-      texts(`lesson ${l.id}`, l.why, l.wrap);
-      const stepIds = new Set<string>();
-      for (const s of l.steps) {
-        if (stepIds.has(s.id)) out.push(`lesson ${l.id}, step ${s.id}: id used twice`);
-        stepIds.add(s.id);
-        if (!s.check && !s.ask) out.push(`lesson ${l.id}, step ${s.id}: no check and no question`);
-        if (s.check && s.ask) out.push(`lesson ${l.id}, step ${s.id}: both a check and a question`);
-        if (!txt(s.hint, sample).trim()) out.push(`lesson ${l.id}, step ${s.id}: no hint`);
-        texts(`lesson ${l.id}, step ${s.id}`, s.do, s.hint, s.done);
-      }
-    }
-  }
-  return out;
 }
 
 // ---------- building blocks for checks ----------

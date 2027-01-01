@@ -4,7 +4,8 @@
 import { readdirSync, readFileSync } from 'node:fs';
 import { gunzipSync } from 'node:zlib';
 import { ok, done } from './_ok';
-import { findLesson, lessonErrors, planLessonStart, txt } from '../../src/kernel/academy';
+import { findLesson, planLessonStart, txt } from '../../src/kernel/academy';
+import { lessonErrors } from '../../src/kernel/academycheck';
 import { TRACKS } from '../../src/kernel/lessons';
 import { MAPS_LESSON, mapsCase } from '../../src/kernel/lessons/maps';
 import { APP_TOURS } from '../../src/ui/apptours';

@@ -2,7 +2,8 @@
 // practice case is deterministic, sandbox-only and sets up what its lesson asks about, and each checked step passes
 // only after the learner's own real action.
 import { ok, done } from './_ok';
-import { lessonErrors, planLessonStart, stepPasses, txt, type LessonCtx } from '../../src/kernel/academy';
+import { planLessonStart, stepPasses, txt, type LessonCtx } from '../../src/kernel/academy';
+import { lessonErrors } from '../../src/kernel/academycheck';
 import { TRACKS } from '../../src/kernel/lessons';
 import { NEW_LESSONS, HANSE_INVOICE_ID } from '../../src/kernel/lessons/newfeatures';
 import { NEW_CASES, TARIFF_CASE, SAMPLE_TARIFF_LINES } from '../../src/kernel/lessons/newcases';

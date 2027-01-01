@@ -46,4 +46,8 @@ for (const f of ['metrics', 'aitasks', 'contract', 'docread', 'trips', 'process'
 // sources.practiceEdi loads them on demand, so no static import may reach them from the entry.
 ok('the practice EDI readers arrive on demand', reaches('src/kernel/edi/practice.ts') === '', reaches('src/kernel/edi/practice.ts'));
 
+// The Academy glossary (#2123): only the Academy and lesson screens show it, and the lesson checks that read
+// it live in academycheck.ts, so no static import may reach the glossary from the entry.
+ok('the Academy glossary arrives on demand', reaches('src/kernel/glossary.ts') === '', reaches('src/kernel/glossary.ts'));
+
 done();
