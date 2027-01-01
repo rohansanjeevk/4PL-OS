@@ -123,6 +123,35 @@ export function project(events: KernelEvent[], now: number, asOf = Infinity, cfg
   return out;
 }
 
+/**
+ * `project` for a log that only grows at its end (#1543): what a practice run keeps. A delivered shipment's state does not
+ * read the time (its predicted arrival is its delivery and its status "Delivered"), so one whose events are the very ones
+ * folded last time, under the same learned settings, is kept as it was, and only the others are folded again. The map's
+ * order is `project`'s. `prev` is what this returned last time, for an earlier part of the same log.
+ */
+export function projectGrowing(prev: { ships: Map<string, ShipmentState>; cfg: LearnedConfig } | null, events: KernelEvent[], now: number, cfg?: LearnedConfig): { ships: Map<string, ShipmentState>; cfg: LearnedConfig } {
+  const c = cfg ?? active();
+  const keep = prev && prev.cfg === c ? prev.ships : null;
+  const out = new Map<string, ShipmentState>();
+  const byShip = new Map<string, KernelEvent[]>();
+  for (const e of events) {
+    let arr = byShip.get(e.shipmentId);
+    if (!arr) byShip.set(e.shipmentId, (arr = []));
+    arr.push(e);
+  }
+  for (const [id, evs] of byShip) {
+    const was = keep?.get(id);
+    const n = evs.length;
+    if (was && was.actualDelivery != null && was.events.length === n && was.events[0] === evs[0] && was.events[n - 1] === evs[n - 1]) {
+      out.set(id, was);
+      continue;
+    }
+    const s = foldShipment(id, evs, now, c);
+    if (s) out.set(id, s);
+  }
+  return { ships: out, cfg: c };
+}
+
 // The predicted delivery as it stood at `asOf`, without folding a whole shipment state
 // (#1472): Prediction quality replays every delivered shipment twice (3 days and 1 day
 // before delivery) and reads only `predictedEta` and whether it had already delivered, yet
