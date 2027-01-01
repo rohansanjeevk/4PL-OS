@@ -5,6 +5,7 @@ import { CLIENT, LOC, PARTY } from '@/kernel/ref';
 import { filterDndBoxes, WARN_DAYS, type Box, type Clock, type DndQueue } from '@/kernel/dnd';
 import { useUi } from './Shell';
 import { Btn, cx, Empty, PageHead, Stat } from './bits';
+import { QueueFilter, queueShown, type QueueOption } from './QueueFilter';
 import { DOT_SHAPE } from './markshape';
 import { day } from './format';
 
@@ -57,7 +58,13 @@ export function Dnd() {
   const soon = filterDndBoxes(running, 'soon').length;
   const charging = filterDndBoxes(running, 'charging').length;
   const defaults = running.filter((b) => b.terms.source === 'default').length;
-  const rows = show === 'running' ? filterDndBoxes(running, queue) : closed;
+  const queueOptions: QueueOption<DndQueue>[] = ([
+    ['charging', 'Already charging', 'Queue: running clocks already charging'],
+    ['soon', `Free time ends within ${WARN_DAYS} days`, 'Queue: running clocks whose free time ends soon'],
+    ['free', 'Still free', 'Queue: running clocks still free'],
+    ['all', 'All running', 'Queue: every running clock'],
+  ] as const).map(([v, label, aria]) => [v, label, aria, filterDndBoxes(running, v).length]);
+  const rows = show === 'running' ? queueShown(running, filterDndBoxes(running, queue), queueOptions.map((o) => o[3])) : closed;
   const next7 = sum((b) => b.next7Inr);
   return (
     <div className="h-full overflow-y-auto">
@@ -85,25 +92,7 @@ export function Dnd() {
         </div>
         <span className="text-[12px] text-muted">{show === 'running' ? 'Most avoidable cost first. Days are counted whole and rounded up, the way carriers bill them.' : 'Finished clocks that ended in a charge, largest first.'}</span>
       </div>
-      {show === 'running' && running.length > 0 && (
-        <div className="flex flex-wrap items-center gap-1 px-5 pb-1.5">
-          {(
-            [
-              ['charging', 'Already charging'],
-              ['soon', `Free time ends within ${WARN_DAYS} days`],
-              ['free', 'Still free'],
-              ['all', 'All running'],
-            ] as const
-          ).map(([v, label]) => (
-            <button key={v} aria-pressed={queue === v} onClick={() => setQueue(v)} className={cx('min-h-[36px] rounded-[4px] px-2.5 text-[12px] sm:min-h-[26px]', queue === v ? 'bg-ink text-bg' : 'hover:bg-hover')}>
-              {label}
-            </button>
-          ))}
-          <span className="ml-auto text-[12px] text-muted" data-testid="dnd-queue-count">
-            {Math.min(rows.length, 200)} of {running.length} shown
-          </span>
-        </div>
-      )}
+      {show === 'running' && running.length > 0 && <QueueFilter options={queueOptions} value={queue} onChange={setQueue} total={running.length} shown={Math.min(rows.length, 200)} groupLabel="Filter running clocks by queue" countTestId="dnd-queue-count" className="px-5 pb-1.5" />}
       {incomplete.length > 0 && <details className="px-5 py-2 text-[12px] text-amber">
         <summary>Missing free time terms on {incomplete.length} routes. Unpriced charges are excluded.</summary>
         {incomplete.map(b => <div key={b.shipmentId + b.legSeq + b.port}>{b.ref} · {b.carrier} · {b.port} · {b.exporting ? 'export' : 'import'} · No {[!b.terms.demurrage && 'demurrage', !b.terms.detention && 'detention'].filter(Boolean).join(' or ')} terms on file.</div>)}

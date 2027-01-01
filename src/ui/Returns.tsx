@@ -8,6 +8,7 @@ import { OTHER_DEFINITIONS } from '@/kernel/metrics';
 import { DISPOSITION_LABEL, REASON_LABEL, STEP_LABEL, chargeFor, costEstimate, dispositionFor, filterReturns, projectGoodsReturns, rateFor, requestErrors, returnLineId, returnRates, returnSla, sampleReturns, suggestSite, type Condition, type Disposition, type RateRow, type ReturnQueue, type ReturnReason, type ReturnState, type Step } from '@/kernel/returns';
 import { projectBilling } from '@/kernel/billing';
 import { Btn, cx, Empty, PageHead, Stat, rowOpen } from './bits';
+import { QueueFilter, queueShown, type QueueOption } from './QueueFilter';
 import { day } from './format';
 import { Def } from './Explore';
 
@@ -70,7 +71,13 @@ export function ReturnsView() {
   const [queue, setQueue] = useState<ReturnQueue>('all');
   const open = filterReturns(st.returns, 'open');
   const overdue = filterReturns(st.returns, 'overdue');
-  const shown = filterReturns(st.returns, queue);
+  const queueOptions: QueueOption<ReturnQueue>[] = ([
+    ['open', 'Open', 'Queue: open returns'],
+    ['overdue', 'A step overdue', 'Queue: returns with a step overdue'],
+    ['finished', 'Finished', 'Queue: finished returns'],
+    ['all', 'All returns', 'Queue: every return'],
+  ] as const).map(([v, label, aria]) => [v, label, aria, filterReturns(st.returns, v).length]);
+  const shown = queueShown(st.returns, filterReturns(st.returns, queue), queueOptions.map((o) => o[3]));
   const cur = st.returns.find((r) => r.id === sel) ?? null;
   const ship = form.sid ? allShips.get(form.sid) : undefined;
   const sites = ship ? LOCATIONS.filter((l) => l.id !== ship.plan.destination && l.kind !== 'customer') : [];
@@ -186,23 +193,7 @@ export function ReturnsView() {
             <Empty title="No returns yet">{k.canSimulate ? 'Add sample returns to practise, or request one below for a delivered shipment.' : 'Request a return below for a delivered shipment.'}</Empty>
           ) : (
             <>
-            <div className="flex flex-wrap items-center gap-1 px-5 pt-2">
-              {(
-                [
-                  ['open', 'Open'],
-                  ['overdue', 'A step overdue'],
-                  ['finished', 'Finished'],
-                  ['all', 'All returns'],
-                ] as const
-              ).map(([v, label]) => (
-                <button key={v} aria-pressed={queue === v} onClick={() => setQueue(v)} className={cx('min-h-[36px] rounded-[4px] px-2.5 text-[12px] sm:min-h-[26px]', queue === v ? 'bg-ink text-bg' : 'hover:bg-hover')}>
-                  {label}
-                </button>
-              ))}
-              <span className="ml-auto text-[12px] text-muted" data-testid="return-queue-count">
-                {shown.length} of {st.returns.length} shown
-              </span>
-            </div>
+            <QueueFilter options={queueOptions} value={queue} onChange={setQueue} total={st.returns.length} shown={shown.length} groupLabel="Filter returns by queue" countTestId="return-queue-count" className="px-5 pt-2" />
             {!shown.length && <p className="px-5 py-2 text-muted">No returns in this queue.</p>}
             <div className="max-lg:overflow-x-auto">
             <table className="w-full text-[12.5px]" aria-label="Returns list">
