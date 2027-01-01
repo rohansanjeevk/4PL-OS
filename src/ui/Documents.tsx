@@ -16,6 +16,7 @@ import { DOC_LABEL, FIELD_LABEL, filterMismatches, mismatches, readDocByRules, s
 import { hsReviewProblem, type HsReviewReason } from '@/kernel/docEvidence';
 import type { ShipmentState } from '@/kernel/types';
 import { Btn, Chevron, cx, Waiting } from './bits';
+import { QueueFilter, queueShown, type QueueOption } from './QueueFilter';
 import { day } from './format';
 
 const field = 'h-7 rounded-[4px] border border-line bg-raise px-2 text-[16px] sm:text-[12.5px]';
@@ -28,7 +29,12 @@ export function Documents({ s, canWrite }: { s: ShipmentState; canWrite: boolean
   const [adding, setAdding] = useState(false);
   const [queue, setQueue] = useState<MismatchQueue>('all');
   const open = filterMismatches(mm, 'to-settle');
-  const shown = filterMismatches(mm, queue);
+  const queueOptions: QueueOption<MismatchQueue>[] = ([
+    ['to-settle', 'To settle', 'Queue: document differences to settle'],
+    ['settled', 'Settled', 'Queue: settled document differences'],
+    ['all', 'All differences', 'Queue: every document difference'],
+  ] as const).map(([v, label, aria]) => [v, label, aria, filterMismatches(mm, v).length]);
+  const shown = queueShown(mm, filterMismatches(mm, queue), queueOptions.map((o) => o[3]));
   return (
     <div className="space-y-3 px-4 py-3">
       <div className="flex flex-wrap items-center gap-2">
@@ -46,22 +52,7 @@ export function Documents({ s, canWrite }: { s: ShipmentState; canWrite: boolean
       {mm.length > 0 && (
         <section>
           <h3 className="text-[12.5px] font-semibold">Differences</h3>
-          <div className="mt-1 flex flex-wrap items-center gap-1">
-            {(
-              [
-                ['to-settle', 'To settle'],
-                ['settled', 'Settled'],
-                ['all', 'All differences'],
-              ] as const
-            ).map(([v, label]) => (
-              <button key={v} aria-pressed={queue === v} onClick={() => setQueue(v)} className={cx('min-h-[36px] rounded-[4px] px-2.5 text-[12px] sm:min-h-[26px]', queue === v ? 'bg-ink text-bg' : 'hover:bg-hover')}>
-                {label}
-              </button>
-            ))}
-            <span className="ml-auto text-[12px] text-muted" data-testid="difference-queue-count">
-              {shown.length} of {mm.length} shown
-            </span>
-          </div>
+          <QueueFilter options={queueOptions} value={queue} onChange={setQueue} total={mm.length} shown={shown.length} groupLabel="Filter document differences by queue" countTestId="difference-queue-count" className="mt-1" />
           {!shown.length && <p className="mt-2 text-muted">No differences in this queue.</p>}
           <ul className="mt-1 space-y-1.5">
             {shown.map((m) => (
