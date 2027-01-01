@@ -18,6 +18,7 @@ import type { ExtraCharge } from './surcharges';
 import { resolveLocation } from './intake';
 import { guessMapping, missingFields, sheetDate, sheetNum, toRecords, type Col, type Field, type RowError, type SheetMapping, type SheetSpec } from './sheets';
 import { rateText, wilson } from './metrics';
+import { canon, doubtsIn, type DoubtRow } from './prospectdoubt';
 import { CELL_KEY, joinHeadings, type Table, GAP_KEYS, ROW_KEYS, looksLikeCharge, NOT_SPLIT, perIn, splitRoute, accountsList, unfoldInvoices, unfoldRates, type ReadAs } from './prospectwide';
 import { notBills, notBillsText, type NotBills } from './prospectkinds';
 import { hash } from './ids';
@@ -189,6 +190,8 @@ export interface ProspectLine {
   plusCredit?: true;
   /** what in the file argues against taking this for a bill sent twice, in words */
   doubt?: string[];
+  /** rows of the file that may take this bill back, by their amount or its number, whatever columns were chosen */
+  beside?: DoubtRow[];
 }
 export interface ProspectRate {
   row: number;
@@ -376,9 +379,6 @@ function duplicateHeaderError(rows: string[][], headers: string[]): RowError | u
   const index = rows.findIndex(r => r.length === headers.length && r.every((h, i) => String(h ?? '').trim() === headers[i]));
   return { row: index < 0 ? 1 : index + 1, msg: `Repeated column heading "${duplicate}"; rename the columns so each has a distinct name.` };
 }
-
-/** Words on a row that say it may not be what it seems: taken back, put right, or only part of a bill. */
-const SECOND_THOUGHT = /\b(?:cancel\w*|revers\w*|void\w*|revis\w*|correct(?:ed|ion|s)\w*|amend\w*|replac\w*|re-?issue\w*|wrongly|by mistake|duplicate entry|part (?:bill|payment|shipment|invoice)|balance (?:bill|amount|payment)|instal\w*|supplementary)\b/i;
 /** A vehicle's registration number, which says nothing about its size. */
 const PLATE = /^[A-Z]{2}[\s-]?\d{1,2}[\s-]?[A-Z]{0,3}[\s-]?\d{4}$/i;
 /** Why the chosen columns cannot be right, in words: a column of trucks chosen as the charge must never become a claim (#1628). */
@@ -428,12 +428,9 @@ export function readProspectInvoices(rows: string[][], picked: SheetMapping, { b
   if (miss.length > 2 && !bills) return { items: [], errors: [{ row: 1, msg: NOT_INVOICES }], rows: records.length };
   if (miss.length) return { items: [], errors: [{ row: 1, msg: `Missing columns: ${miss.join(', ')}` }], rows: records.length };
   const summaries = new Set<number>();
-  const refusedRows: { row: number; invoice: string; carrier: string; amount: number }[] = [];
-  const said = new Map<number, string | undefined>();
-  const doubtsOf = (row: number, r: Record<string, string>): { doubt?: string[] } => {
-    if (!said.has(row)) said.set(row, Object.values(r).map((c) => SECOND_THOUGHT.exec(c)?.[0]).find(Boolean));
-    const why = [...(r[ROW_KEYS.doubt] ? [r[ROW_KEYS.doubt]] : []), ...(said.get(row) ? [`row ${row} says “${said.get(row)}”`] : [])];
-    return why.length ? { doubt: why } : {};
+  const unused = new Set<number>();
+  const doubtsOf = (r: Record<string, string>): { doubt?: string[] } => {
+    return r[ROW_KEYS.doubt] ? { doubt: [r[ROW_KEYS.doubt]] } : {};
   };
   const items: ProspectLine[] = [];
   const errors: RowError[] = [];
@@ -467,17 +464,20 @@ export function readProspectInvoices(rows: string[][], picked: SheetMapping, { b
     if (g('serviceDate') && serviceDate == null) err.push(`unreadable service date "${g('serviceDate')}"`);
     if (err.length || date == null || !ccy) {
       errors.push(...err.map((msg) => ({ row, msg })));
-      if (!refusedRows.some((x) => x.row === row)) refusedRows.push({ row, invoice: g('invoice'), carrier: g('carrier'), amount });
+      unused.add(row);
       continue;
     }
     const charge = g('charge') || NOT_SPLIT;
-    items.push({ row, invoice: g('invoice'), carrier: g('carrier'), date, ref: g('ref'), origin: g('origin'), destination: g('destination'), charge, code: chargeFromText(charge), amount, ccy, mode: modeOf(g('mode')), equipment: PLATE.test(g('equipment')) ? undefined : g('equipment') || undefined, qty, weightKg, unitRate, total, serviceDate, ...(Number(r[GAP_KEYS.gap]) ? { gap: { amount: Number(r[GAP_KEYS.gap]), ...(r[GAP_KEYS.column] ? { column: r[GAP_KEYS.column] } : {}) } } : {}), ...(Number(r[ROW_KEYS.said]) ? { taxSaid: Number(r[ROW_KEYS.said]) } : {}), ...(r[ROW_KEYS.plus] ? { plusCredit: true as const } : {}), ...doubtsOf(row, r) });
+    items.push({ row, invoice: g('invoice'), carrier: g('carrier'), date, ref: g('ref'), origin: g('origin'), destination: g('destination'), charge, code: chargeFromText(charge), amount, ccy, mode: modeOf(g('mode')), equipment: PLATE.test(g('equipment')) ? undefined : g('equipment') || undefined, qty, weightKg, unitRate, total, serviceDate, ...(Number(r[GAP_KEYS.gap]) ? { gap: { amount: Number(r[GAP_KEYS.gap]), ...(r[GAP_KEYS.column] ? { column: r[GAP_KEYS.column] } : {}) } } : {}), ...(Number(r[ROW_KEYS.said]) ? { taxSaid: Number(r[ROW_KEYS.said]) } : {}), ...(r[ROW_KEYS.plus] ? { plusCredit: true as const } : {}), ...doubtsOf(r) });
   }
-  // a row that could not be read still counts against a claim: it may be the one that takes the bill back
+  // from the file's own rows and headings, so that the same rows count against a claim whichever columns were chosen
+  const own = prospectTable(rows, 'invoices');
+  const doubts = doubtsIn(rows, own.headers, own.records, prospectColumns(rows, 'invoices').map, dateOf, unused, carrierKey);
+  const near = new Map<string, DoubtRow[]>();
   for (const l of items) {
-    const near = (x: number) => Math.abs(Math.abs(x) - Math.abs(l.amount)) <= Math.abs(l.amount) * 0.05;
-    const beside = refusedRows.find((x) => (x.invoice && refKey(x.invoice) === refKey(l.invoice)) || (x.amount < 0 && near(x.amount) && (!x.carrier || carrierKey(x.carrier) === carrierKey(l.carrier))));
-    if (beside) l.doubt = [...(l.doubt ?? []), `row ${beside.row} of the file belongs with it and could not be read`];
+    const key = `${l.row}|${l.invoice}`;
+    if (!near.has(key)) near.set(key, doubts.near(l.row, l.invoice));
+    if (near.get(key)!.length) l.beside = near.get(key);
   }
   const notes = [...(readAs?.notes ?? []), ...(summaries.size ? [`${count(summaries.size, 'total row')} left out.`] : [])];
   return { items, errors, rows: records.length - summaries.size, ...(readAs ? { readAs: { ...readAs, bills: items.length ? countBills(items) : readAs.bills, ...(notes.length ? { notes } : {}) } } : {}) };
@@ -941,8 +941,6 @@ function netOff(lines: ProspectLine[]): { lines: ProspectLine[]; reversed: numbe
   }
   return { lines: lines.filter((l) => !out.has(l)), reversed };
 }
-/** A number without what people change when they type it again: AB/07/0031 and AB-07-31 are one. */
-const canon = (x: string) => (x.toLowerCase().match(/[a-z]+|\d+/g) ?? []).map((w) => w.replace(/^0+(?=\d)/, '')).join(' ');
 const billKey = (l: ProspectLine) => `${carrierKey(l.carrier)}|${refKey(l.invoice)}|${Math.floor(l.date / D)}`;
 
 type Group = { key: string; carrier: string; number: string; date: number; ccy: Ccy; lines: Placed[]; again?: true };
@@ -1588,7 +1586,9 @@ export function auditProspect(pack: ProspectPack, now: number): ProspectReport {
   const doubts = new Map<string, string[]>();
   // the minus that took a bill back has done what its words say; any other row of the number still speaks
   const standingRows = new Set(prepared.map((l) => l.row));
-  for (const l of allLines) if (l.doubt?.length && (l.amount > 0 || standingRows.has(l.row))) doubts.set(numberKey(l.carrier, l.invoice), [...(doubts.get(numberKey(l.carrier, l.invoice)) ?? []), ...l.doubt]);
+  const used = new Set(allLines.filter((l) => l.amount < 0 && !standingRows.has(l.row)).map((l) => l.row));
+  const doubtsOn = (l: ProspectLine) => [...(l.doubt ?? []), ...(l.beside ?? []).filter((x) => !used.has(x.row)).map((x) => x.why)];
+  for (const l of allLines) if (doubtsOn(l).length && !used.has(l.row)) doubts.set(numberKey(l.carrier, l.invoice), [...(doubts.get(numberKey(l.carrier, l.invoice)) ?? []), ...doubtsOn(l)]);
   const against = (f: Finding): string | undefined => {
     const g = groupOf.get(billId(f.id))!;
     const inv = matched.invoices.find((i) => i.id === billId(f.id))!;
