@@ -4,8 +4,9 @@
 import { useMemo, useState } from 'react';
 import { useKernel } from '@/kernel/kernel';
 import { dutyFinBlock, dutyFinRequest, dutyOffer, filterDutyFin, DUTYFIN_NOTE, practiceDutyAssessments, projectDutyFin, type DutyFinQueue } from '@/kernel/dutyfin';
+import { practiceDutyShownOffer } from '@/kernel/dutyfinpracticecost';
 import { projectLimits } from '@/kernel/ops';
-import { dutyFinSummary } from '@/kernel/metrics';
+import { dutyFinSummary, practiceDutyTotal, PRACTICE_DUTY_TOTAL_DEFINITION } from '@/kernel/metrics';
 import { Btn } from './bits';
 import { QueueFilter, queueShown, type QueueOption } from './QueueFilter';
 import { day } from './format';
@@ -66,8 +67,8 @@ export function DutyFinPanel() {
         </thead>
         <tbody>
           {shown.map((a) => {
-            const offer = dutyOffer(a);
             const r = st.get(a.id);
+            const offer = practiceDutyShownOffer(dutyOffer(a), r);
             const block = dutyFinBlock(a, st, k.workspace, { byPerson: true, perActionLimitInr: limit });
             return (
               <tr key={a.id} className="border-b border-line2 align-top" data-testid="dutyfin-row">
@@ -83,6 +84,7 @@ export function DutyFinPanel() {
                   ) : (
                     <div className="text-[12px]">
                       {inr(offer.amountInr)} for {offer.termDays} days, fee {inr(offer.feeInr)}, {offer.annualRatePct}% a year (simulated, illustrative).
+                      <div title={PRACTICE_DUTY_TOTAL_DEFINITION}>{practiceDutyTotal(offer) === null ? 'Illustrative amount plus fee unavailable.' : `Illustrative amount plus fee ${inr(practiceDutyTotal(offer)!)}; nothing is owed.`}</div>
                       {r ? (
                         <div>Requested by {k.nameOf(r.requestedBy)} on {day(r.requestedAt)}. Nothing was sent, borrowed or paid.</div>
                       ) : (
