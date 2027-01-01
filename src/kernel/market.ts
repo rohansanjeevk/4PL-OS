@@ -111,6 +111,16 @@ export function marketSeries(figs: MarketFigure[], now: number, s: MarketSetting
     })
     .sort((a, b) => a.from.localeCompare(b.from) || a.to.localeCompare(b.to) || a.unit.localeCompare(b.unit) || a.source.localeCompare(b.source));
 }
+export type MarketSeriesQueue = 'attention' | 'stale' | 'practice' | 'index' | 'fresh' | 'all';
+/** Queue filter for the market figures list (#2030): needs attention is out of date, by the same stale,
+ *  practice (latest.via) and unit facts each series card states; out-of-date and up-to-date partition it. */
+export function filterMarketSeries<T extends Pick<MarketSeries, 'stale' | 'unit'> & { latest: Pick<MarketFigure, 'via'> }>(list: readonly T[], queue: MarketSeriesQueue): T[] {
+  if (queue === 'all') return [...list];
+  if (queue === 'attention' || queue === 'stale') return list.filter((s) => s.stale);
+  if (queue === 'practice') return list.filter((s) => s.latest.via === 'sample');
+  if (queue === 'index') return list.filter((s) => s.unit === 'index');
+  return list.filter((s) => !s.stale);
+}
 /** The figure of a series that held on a day: the latest on or before it, or none. */
 export const figureOn = (sr: MarketSeries, at: number) => [...sr.points].reverse().find((p) => p.asOf <= at);
 

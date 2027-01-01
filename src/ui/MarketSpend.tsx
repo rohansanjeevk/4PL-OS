@@ -8,7 +8,7 @@ import { LOC, PARTY } from '@/kernel/ref';
 import { money } from '@/kernel/audit';
 import { OTHER_DEFINITIONS } from '@/kernel/metrics';
 import { benchmark, UNITS, type IndexEntry, type MarketUnit } from '@/kernel/spend';
-import { aboveMarket, DEFAULT_MARKET, isStale, marketRef, marketSettingsErrors, type MarketSeries } from '@/kernel/market';
+import { aboveMarket, DEFAULT_MARKET, filterMarketSeries, isStale, marketRef, marketSettingsErrors, type MarketSeries, type MarketSeriesQueue } from '@/kernel/market';
 import type { Ccy } from '@/kernel/orders';
 import { hash } from '@/kernel/ids';
 import { POOL_MIN_PRICES, POOL_MIN_TEAMS } from '@/kernel/pool';
@@ -54,6 +54,8 @@ export function MarketSection() {
   const bench = useMemo(() => new Map(series.filter((s) => s.unit !== 'index').map((s) => [s.key, benchmark([s.latest], k.rateCards)[0]])), [series, k.rateCards]);
   const flag = useMemo(() => aboveMarket(series, k.rateCards, k.now, settings), [series, k.rateCards, k.now, settings]);
   const lanes = useMemo(() => [...new Set([...k.rateCards.values()].filter((c) => c.mode === 'ocean' || c.mode === 'air' || c.mode === 'road').map((c) => `${c.from}→${c.to}`))].sort(), [k.rateCards]);
+  const [queue, setQueue] = useState<MarketSeriesQueue>('all');
+  const shownSeries = filterMarketSeries(series, queue);
   const [form, setForm] = useState<Form | null>(null);
   const [importing, setImporting] = useState(false);
   const [pooling, setPooling] = useState(false);
@@ -275,8 +277,29 @@ export function MarketSection() {
       {series.length === 0 ? (
         <p className="mt-1 text-muted">No market figures entered yet.</p>
       ) : (
+        <>
+          <div className="mt-2 flex flex-wrap items-center gap-1">
+            {(
+              [
+                ['attention', 'Needs attention', 'Queue: market series out of date'],
+                ['stale', 'Out of date', 'Queue: market series past their date limit'],
+                ['practice', 'Practice figures', 'Queue: practice market series'],
+                ['index', 'Trend indexes', 'Queue: trend-index market series'],
+                ['fresh', 'Up to date', 'Queue: market series still in date'],
+                ['all', 'All series', 'Queue: every market series'],
+              ] as const
+            ).map(([v, label, aria]) => (
+              <button key={v} aria-label={aria} aria-pressed={queue === v} onClick={() => setQueue(v)} className={cx('min-h-[36px] rounded-[4px] px-2.5 text-[12px] sm:min-h-[26px]', queue === v ? 'bg-ink text-raise' : 'hover:bg-hover')}>
+                {label}
+              </button>
+            ))}
+            <span className="ml-auto text-[12px] text-muted">
+              {shownSeries.length} of {series.length} shown
+            </span>
+          </div>
+          {shownSeries.length === 0 && <p className="mt-2 text-[12.5px] text-muted">No series in this queue.</p>}
         <div className="mt-2 space-y-3" data-testid="benchmarks">
-          {series.map((sr) => {
+          {shownSeries.map((sr) => {
             const b = bench.get(sr.key);
             return (
               <div key={sr.key} className="max-w-[1000px] rounded-[4px] border border-line p-3" data-testid="market-series">
@@ -349,6 +372,7 @@ export function MarketSection() {
             );
           })}
         </div>
+        </>
       )}
     </section>
   );
