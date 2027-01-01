@@ -58,7 +58,10 @@ const CARRIES = /\b(?:carrier|transporter|transport|courier|fleet|haulier|haulag
 const NOT_NAME = /\b(?:no|number|id|code|phone|mobile|gst|gstin|date|status|rate|type|charge\w*|remark\w*|vehicle|truck)\b/;
 const STATUS = /\b(?:status|state|stage|outcome|disposition|result|remarks?|comments?|reason|condition|situation)\b/;
 /** What comes back or is called off on an ordinary delivery: the empty container, the signed papers, the pallets, a booked slot. */
-const THINGS = 'empt(?:y|ies)|pod|pods|documents?|docs?|papers|crates?|pallets?|packaging|packing|dunnage|bins?|drums?|cylinders?|trolleys?|roll ?cages?|totes?|slots?|appointments?';
+const PAPERS = 'empt(?:y|ies)|pod|pods|documents?|docs?|papers|packing|slots?|appointments?';
+/** Load carriers are packaging when they come back, and the load itself when they are refused or go back to whoever sent them. */
+const CARRIERS = 'crates?|pallets?|packaging|dunnage|bins?|drums?|cylinders?|trolleys?|roll ?cages?|totes?';
+const THINGS = `${PAPERS}|${CARRIERS}`;
 /** A column about the papers, the empty box or the pallets, and not about the shipment. */
 const ofThing = (h: string) => new RegExp(`\\b(?:${THINGS})\\b`).exec(wordsOf(h))?.[0];
 const IS_DATE = (c: string) => dayOf(c, 'dmy') != null || dayOf(c, 'mdy') != null;
@@ -245,7 +248,16 @@ export interface ListRead {
 const NONE = /^(?:-+|–|—|n\.?a\.?|n\/a|nil|null|none|pending|tbd|tba|awaited|not delivered|in transit|0|0000-00-00)$/i;
 /** What is only denied ("not returned") is taken out before a row is read for these words. */
 const DENIED = /\b(?:not|no|non|never|without|nor)[ -]+(?:been |yet |to be )?(?:returned?|returns|cancell?ed|cancellations?|rejected|rejections?|refused|refusal|rto)\b/gi;
-const OF_THINGS = new RegExp(`\\b(?:${THINGS})\\b(?: (?!to (?:origin|sender|shipper))[\\w-]+){0,2} (?:returned|return|sent back|cancell?ed|rejected|refused)\\b|\\b(?:returned|return of|return|cancell?ed)(?: (?:the|all|of|\\d+|first|our|old))* (?:${THINGS})\\b`, 'gi');
+const TO_SENDER = ' to (?:the )?(?:origin|sender|shipper|consignor|seller|vendor|hub|depot|warehouse)';
+const OF_THINGS = new RegExp(
+  [
+    `\\b(?:${PAPERS})\\b(?: (?!to (?:origin|sender|shipper))[\\w-]+){0,2} (?:returned|return|sent back|cancell?ed|rejected|refused)\\b`,
+    `\\b(?:returned|return of|return|cancell?ed)(?: (?:the|all|of|\\d+|first|our|old))* (?:${PAPERS})\\b`,
+    `\\b(?:${CARRIERS})\\b(?: (?!to (?:origin|sender|shipper))[\\w-]+){0,2} (?:returned|return|sent back)\\b(?!${TO_SENDER})`,
+    `\\b(?:returned|return of|return)(?: (?:the|all|of|\\d+|our|old))* (?:${CARRIERS})\\b(?!${TO_SENDER})`,
+  ].join('|'),
+  'gi',
+);
 const CANCELLED = /\b(?:cancell?ed|cancell?ation|cancel|voided|void)\b/i;
 const RETURNED = /\b(?:rto(?! (?:charge|fine|tax|permit|check|fee|office|paper)\w*)|returned|return(?:ing)? to (?:origin|sender|shipper|consignor|warehouse|hub|depot|seller|vendor)|delivered (?:back )?to (?:origin|sender|shipper|consignor|seller)|return (?:initiated|received|delivered|in transit|completed?|accepted)|refused|refusal|rejected|rejection|sent back|brought back)\b/i;
 /** A cell that is nothing but a code. */
@@ -255,10 +267,10 @@ const STATUS_CODE: [RegExp, Taken][] = [[/^(?:ret|return|returns|ref)$/i, 'retur
 /** A status that begins by saying it arrived. "RTO delivered" and "Delivered to shipper" do not. */
 const ARRIVED_SAID = /^(?:successfully |order |shipment |consignment |goods )?(?:delivered(?! (?:back )?to (?:origin|sender|shipper|consignor|seller))|dlvd?\b|dld\b|del$|completed?\b|closed\b|pod (?:received|recd|rcvd|uploaded|ok|done|collected|submitted|attached|signed)|received|arrived|reached|signed)/i;
 /** Some of the load and not the shipment: "2 cartons damaged and returned", "1 pc rejected", "partly refused". */
-const PART = /\b(?:partial(?:ly)?|partly|in part|some|few)\b|(?<!\b(?:all|entire|full|whole|total)(?: of)?(?: the)? )\b(?:\d+|one|two|three|four|five|a|an)(?: \w+)? (?:cartons?|ctns?|crtns?|pcs?|pieces?|box(?:es)?|units?|bags?|cases?|items?|nos?|packets?|pkts?|pkgs?|rolls?|bottles?|kgs?|bundles?|sets?)\b/i;
+const PART = /\b(?:partial(?:ly)?|partly|in part|some|few)\b|(?<!\b(?:all|entire|full|whole|total)(?: of)?(?: the)? )\b(?:\d+|one|two|three|four|five|a|an)(?: \w+)? (?:cartons?|ctns?|crtns?|pcs?|pieces?|box(?:es)?|units?|bags?|cases?|items?|nos?|packets?|pkts?|pkgs?|rolls?|bottles?|kgs?|bundles?|sets?|pallets?|crates?|drums?)\b/i;
 const NO = /^(?:n|no|false|f|0)$/i;
 /** The signed delivery paper is in, so it arrived, whatever the column is called. */
-const POD_IN = /^(?:y|yes|received|recd|rcvd|uploaded|ok|done|collected|submitted|attached|signed|available)\b/i;
+const POD_IN = /^(?:pod )?(?:y|yes|received|recd|rcvd|uploaded|ok|done|collected|submitted|attached|signed|available)\b/i;
 const YES = /^(?:y|yes|true|t|x|✓|✔|1)$/i;
 type Taken = 'returned' | 'cancelled';
 const clean = (c: string) => c.replace(/_+/g, ' ').replace(DENIED, ' ').replace(OF_THINGS, ' ').trim();
