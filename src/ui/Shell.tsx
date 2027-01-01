@@ -1139,15 +1139,16 @@ const TopBar = memo(function TopBar({
 });
 
 // A preview deployment (scripts/mark-preview.mjs) says so on every screen: it is not the published artifact.
-/** Shown on builds deployed from the repository (scripts/mark-preview.mjs), never in the artifact. It says
+/** Shown on previews of pull requests (scripts/mark-preview.mjs), never in the artifact or on the live site. It says
  *  what this build actually does: where data is kept and whether Claude is connected. */
 const PreviewBanner = memo(function PreviewBanner() {
   const k = useKernelData();
   const [ai, setAi] = useState<boolean | null>(null);
   const d = (window as { __DEPLOY?: { label?: string; commit?: string } })
     .__DEPLOY;
+  const main = d?.label === "main"; // the live site: a visitor can do nothing with which build it is (#2164)
   useEffect(() => {
-    if (!d?.label || k.status === "connecting") return;
+    if (!d?.label || main || k.status === "connecting") return;
     let live = true;
     getSample().then(
       (s) => live && setAi(!!s),
@@ -1156,9 +1157,8 @@ const PreviewBanner = memo(function PreviewBanner() {
     return () => {
       live = false;
     };
-  }, [d?.label, k.status]);
-  if (!d?.label) return null;
-  const main = d.label === "main";
+  }, [d?.label, main, k.status]);
+  if (!d?.label || main) return null;
   const where =
     k.mode === "shared"
       ? "data is saved to your team’s database"
@@ -1175,9 +1175,8 @@ const PreviewBanner = memo(function PreviewBanner() {
       role="note"
       aria-label="Preview deployment"
     >
-      {main ? "Standalone build of main" : `Preview of ${d.label}`}
-      {d.commit ? ` at ${d.commit}` : ""}
-      {main ? "." : ", for review only."} Not the published artifact: {where}
+      Preview of {d.label}
+      {d.commit ? ` at ${d.commit}` : ""}, for review only. Not the published artifact: {where}
       {claude ? `, ${claude}` : ""}, and the sandbox is simulated.
     </div>
   );
