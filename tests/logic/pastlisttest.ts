@@ -175,6 +175,17 @@ for (const [head, late] of [['Remark', 'RTO'], ['Remark', 'Returned to origin'],
     ok(`"${head}: ${late}"${status ? '' : ', no status'}: none is never said alone`, !bad.length, bad.slice(0, 2).join(' | '));
   }
 
+// ---- late ones left out for their words are said beside the count, and not only when it is none
+const marked = read(`LR|Promised date|Delivered on|Status\n${Array.from({ length: 20 }, (_, i) => `L${i}|2026-11-10|2026-11-${i < 6 ? 13 : 9}|${i < 5 ? 'Returned' : 'Delivered'}`).join('\n')}`);
+ok('one late and five left out for a word: both are in the headline', listHeadline(scoreList(marked.judged), marked.left) === '1 of 15 shipments arrived after the promised day. 5 more that did were left out: 5 marked returned or refused.', listHeadline(scoreList(marked.judged), marked.left));
+const row = (status: string, remark: string, more = '', v = '') => read(`LR|Promised date|Delivered on|Status|Remark${more && `|${more}`}\nA|2026-11-03|2026-11-09|${status}|${remark}${more && `|${v}`}\nB|2026-11-03|2026-11-03|Delivered|${more && '|'}\nC|2026-11-03|2026-11-03|Delivered|${more && '|'}`);
+const asks = (x: ReturnType<typeof read>) => x.judged.length === 3 && x.questions.some((q) => q.id === 'returns');
+ok('"POD received" has arrived, whatever the remark says', ['POD received', 'POD recd', 'POD uploaded'].every((x) => asks(row(x, 'Returned to origin'))));
+ok('so it has when only the POD column says so', (() => { const x = read('LR|Promised date|Delivered on|POD status|Remark\nA|2026-11-03||Received|Returned to origin\nB|2026-11-20|2026-11-20|Received|'); return !x.left.length && x.open[0]?.ref === 'A'; })());
+ok('part of a load is a question, in the status or the remark', ['2 cartons damaged and returned', '1 pc rejected', 'Partially returned', '3 boxes refused by customer'].every((x) => asks(row('Delivered', x)) && asks(row(x, ''))), JSON.stringify(row('1 pc rejected', '').left));
+ok('all of it is a return', row('All 10 cartons returned', '').left[0]?.why === 'returned');
+ok('"Returned?" that says no is believed', ['N', 'No', 'FALSE', '0'].every((v) => { const x = row('Delivered', 'goods returned earlier, redelivered', 'Returned?', v); return x.judged.length === 3 && !x.questions.length; }));
+
 // ---- headings
 for (const h of ['Promised dt', 'Promise date', 'Agreed delivery', 'Due at destination', 'Committed Delivery Dt', 'SLA date', 'PromisedDate'])
   ok(`"${h}" is a promise`, listGuess(t(`LR|${h}|Delivered on\nA|2026-11-03|2026-11-09`)).promised === h);
@@ -188,6 +199,7 @@ ok('"Delivered: yes" is no date, and a state with Maharashtra in it no status', 
 ok('a tracking history is called one', notList(t('Shipment|Event|Planned date|Actual date\nA|Picked up|2026-11-03|2026-11-03\nA|Delivered|2026-11-05|2026-11-06\nB|Picked up|2026-11-03|2026-11-03\nB|Delivered|2026-11-05|2026-11-05'))?.looksLike === 'a tracking history');
 ok('a list of bills is called one', notList(t('Bill No|Transporter|Bill Date|Amount\nA|X|2026-11-03|500'))?.looksLike === 'a list of bills');
 ok('a list of bills with a due date and a received date is one too', notList(t('Bill No|Vendor|Due date|Received on|Amount\nA|X|2026-11-03|2026-11-09|500'))?.looksLike === 'a list of bills' && notList(t('Vendor|Bill date|Due date|Received on|Bill amount\nX|2026-11-01|2026-11-03|2026-11-09|500'))?.looksLike === 'a list of bills' && !notList(t('Invoice No|Promised delivery|Delivered on|Invoice amount\nA|2026-11-03|2026-11-09|500')));
+ok('a list of goods in stock is called one, with some of the columns there too', notList(t('SKU|Warehouse|Stock on hand|Expiry date\nA|X|40|2027-11-03'))?.looksLike === 'a list of goods in stock' && notList(t('Item code|On hand|Due date|Received on\nA|40|2026-11-03|2026-11-09'))?.looksLike === 'a list of goods in stock' && !notList(t('LR No|SKU|Promised date|Delivered on\nA|X|2026-11-03|2026-11-09')));
 ok('a file with no dates is no list', /None of its columns holds dates/.test(notList(t('Name|City\nRavi|Pune'))?.why ?? ''));
 ok('a list with odd headings is not turned away', !notList(t('LR|Alpha|Beta\nA|2026-11-03|2026-11-09')));
 

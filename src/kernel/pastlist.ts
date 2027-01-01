@@ -116,6 +116,7 @@ export function notList(rows: string[][]): { looksLike?: string; why: string; br
   // "Due date" and "Received on" are on a list of bills too, where they are about the money
   const toPay = !/deliver|arriv|destination|promis|commit|agreed/.test(wordsOf(m.promised ?? '')) && (!m.ref || /\b(?:bill|invoice)\b/.test(wordsOf(m.ref)));
   if (toPay && any(/\b(?:invoice|bill)\b/) && any(/\b(?:amount|total|taxable|gst|igst|cgst)\b/)) return { looksLike: 'a list of bills', why: 'It has amounts to pay, and no day a delivery was promised.', bring };
+  if (any(/\b(?:stock|sku|on hand|inventory|reorder|closing balance|opening balance|batch|uom)\b/) && !(m.ref && !/\b(?:item|sku|stock|batch|order|po)\b/.test(wordsOf(m.ref)) && m.promised)) return { looksLike: 'a list of goods in stock', why: 'It counts goods, and has no day a delivery was promised.', bring };
   if (m.promised && m.delivered) return undefined;
   const dates = headers.filter((h) => h && share(records.slice(0, 400).map(({ r }) => (r[h] ?? '').trim()), IS_DATE) >= 0.5).length;
   if (any(/\b(?:rate|tariff)\b/) && any(/\b(?:origin|from|lane|route)\b/) && !m.promised && !m.delivered) return { looksLike: 'a list of rates', why: 'It has prices, and no promised or actual delivery dates.', bring };
@@ -252,7 +253,12 @@ const CODE: [RegExp, Taken][] = [[/^(?:rto|rts|rtd|rtv|rtn|rtnd|rej|rejd)$/i, 'r
 /** Codes that are also other things (CAN is Canada), so only in a status. */
 const STATUS_CODE: [RegExp, Taken][] = [[/^(?:ret|return|returns|ref)$/i, 'returned'], [/^can$/i, 'cancelled']];
 /** A status that begins by saying it arrived. "RTO delivered" and "Delivered to shipper" do not. */
-const ARRIVED_SAID = /^(?:successfully |order |shipment |consignment |goods )?(?:delivered(?! (?:back )?to (?:origin|sender|shipper|consignor|seller))|dlvd?\b|dld\b|del$|completed?\b|closed\b|pod (?:received|uploaded|ok)|received|arrived|reached|signed)/i;
+const ARRIVED_SAID = /^(?:successfully |order |shipment |consignment |goods )?(?:delivered(?! (?:back )?to (?:origin|sender|shipper|consignor|seller))|dlvd?\b|dld\b|del$|completed?\b|closed\b|pod (?:received|recd|rcvd|uploaded|ok|done|collected|submitted|attached|signed)|received|arrived|reached|signed)/i;
+/** Some of the load and not the shipment: "2 cartons damaged and returned", "1 pc rejected", "partly refused". */
+const PART = /\b(?:partial(?:ly)?|partly|in part|some|few)\b|(?<!\b(?:all|entire|full|whole|total)(?: of)?(?: the)? )\b(?:\d+|one|two|three|four|five|a|an)(?: \w+)? (?:cartons?|ctns?|crtns?|pcs?|pieces?|box(?:es)?|units?|bags?|cases?|items?|nos?|packets?|pkts?|pkgs?|rolls?|bottles?|kgs?|bundles?|sets?)\b/i;
+const NO = /^(?:n|no|false|f|0)$/i;
+/** The signed delivery paper is in, so it arrived, whatever the column is called. */
+const POD_IN = /^(?:y|yes|received|recd|rcvd|uploaded|ok|done|collected|submitted|attached|signed|available)\b/i;
 const YES = /^(?:y|yes|true|t|x|✓|✔|1)$/i;
 type Taken = 'returned' | 'cancelled';
 const clean = (c: string) => c.replace(/_+/g, ' ').replace(DENIED, ' ').replace(OF_THINGS, ' ').trim();
@@ -325,22 +331,37 @@ export function readList(rows: string[][], m: SheetMapping, answers: ListAnswers
     const at = (h: string) => (r[h] ?? '').trim();
     for (const f of flags) if (f.sure && (YES.test(at(f.h)) || IS_DATE(at(f.h)))) return { taken: f.of };
     let delivered = false;
-    let back: Taken | undefined, words = '';
+    let back: Taken | undefined, words = '', weak = true;
     for (const h of statuses) {
       const c = at(h);
       const said = STATUS_CODE.find(([re]) => re.test(c))?.[1] ?? wordsSay(c);
+      if (said && PART.test(c) && !ARRIVED_SAID.test(c)) {
+        words ||= c;
+        continue;
+      }
       if (ARRIVED_SAID.test(c.replace(/_+/g, ' '))) {
         delivered = true;
         if (said) words ||= c;
-      } else if (said) (back ??= said), (words ||= c);
+      } else if (said) {
+        back ??= said;
+        words ||= c;
+        if (isStatus(h)) weak = false;
+      }
     }
-    if (back && !delivered) return { taken: back };
+    const paper = texts.some((h) => /^pods?$/.test(ofThing(h) ?? '') && !/\bpending\b/.test(wordsOf(h)) && POD_IN.test(at(h)));
+    // a status against it stands; a remark that stands in for a status gives way to the signed paper
+    if (back && !delivered && !(paper && weak)) return { taken: back };
+    if (paper) delivered = true;
+    // "Returned?" says no: then a remark about something that went back is about something else
+    const denied = flags.some((f) => f.sure && f.of === 'returned' && NO.test(at(f.h)));
     let remark: Taken | undefined;
     for (const h of texts) {
       if (statuses.includes(h) || flags.some((f) => f.h === h)) continue;
       const c = at(h);
       const said = c && !/^[\d.,]+$/.test(c) ? wordsSay(ofThing(h) ? `${ofThing(h)} ${c}` : c) : undefined;
-      if (said) (remark ??= said), (words ||= c);
+      if (!said || (denied && said === 'returned')) continue;
+      if (!PART.test(c)) remark ??= said;
+      words ||= c;
     }
     for (const f of flags) if ((!f.sure || Number(at(f.h)) > 1) && (YES.test(at(f.h)) || Number(at(f.h)) > 0) && !IS_DATE(at(f.h))) words ||= `${f.h}: ${at(f.h)}`;
     if (remark && !delivered && !arrived) return { taken: remark };
@@ -618,13 +639,18 @@ export function readText(r: ListRead): string {
   const when = a == null || b == null ? '' : monthText(a, true) === monthText(b, true) ? `, ${monthText(a, true)}` : `, ${monthText(a, monthText(a, true).slice(-4) !== monthText(b, true).slice(-4))} to ${monthText(b, true)}`;
   return `${many(r.shipments, 'shipment')}${r.carriers ? ` from ${many(r.carriers, 'carrier')}` : ''}${when}. ${n0(r.judged.length)} ${r.judged.length === 1 ? 'has' : 'have'} both dates and can be judged.`;
 }
-/** `left`: what was left out and came late all the same. "None was late" is never said without it. */
+/**
+ * `left`: what was left out and came late all the same. "None was late" is never said without it; and where a word in the file left a
+ * late one out, that is said beside the count as well, so no list of words has to be complete.
+ */
 export function listHeadline(s: ListScore, left: ListRead['left'] = []): string {
-  const gone = s.late ? [] : left.filter((x) => x.late);
+  const gone = left.filter((x) => x.late && (!s.late || BY_WORDS.includes(x.why)));
   const also = gone.length ? ` ${n0(gone.length)} that did ${gone.length === 1 ? 'was' : 'were'} left out: ${(Object.keys(LEFT_OUT) as LeftOut[]).flatMap((why) => { const k = gone.filter((x) => x.why === why).length; return k ? [`${n0(k)} ${GONE[why]}`] : []; }).join(', ')}.` : '';
   if (!s.judged) return `No shipment in this list could be judged.${also.replace(' that did ', ' that came after the promised day ')}`;
   if (s.judged === 1) return `The one shipment that could be judged arrived ${s.late ? `${many(s.worst, 'day')} after` : 'by'} the promised day.${also.replace(' that did ', ' that came after it ')}`;
   if (!s.late) return `None of the ${many(s.judged, 'shipment')} ${gone.length ? 'judged ' : ''}arrived after the promised day.${also}`;
-  return `${n0(s.late)} of ${many(s.judged, 'shipment')} arrived after the promised day${s.late > 2 ? `, ${s.halfBy!.most ? 'most' : 'half of them'} by ${many(s.halfBy!.days, 'day')}${s.halfBy!.orMore ? ' or more' : ''}` : ''}.`;
+  return `${n0(s.late)} of ${many(s.judged, 'shipment')} arrived after the promised day${s.late > 2 ? `, ${s.halfBy!.most ? 'most' : 'half of them'} by ${many(s.halfBy!.days, 'day')}${s.halfBy!.orMore ? ' or more' : ''}` : ''}.${also.replace(' that did ', ' more that did ')}`;
 }
+/** Left out for what its row says. */
+const BY_WORDS: LeftOut[] = ['returned', 'cancelled', 'onTheWay'];
 const GONE: Record<LeftOut, string> = { noPromise: 'with no promised date', repeated: 'under a reference used more than once', cancelled: 'marked cancelled', returned: 'marked returned or refused', onTheWay: 'still on the way by its status', beforePickup: 'delivered before pickup', future: 'dated in the future', far: 'with a date likely wrong', unreadable: 'with a date that can’t be read' };
