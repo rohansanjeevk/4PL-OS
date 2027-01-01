@@ -7,7 +7,7 @@ import { useKernel } from '@/kernel/kernel';
 import { modeOf, projectAgents, type BookedProposal } from '@/kernel/agents/book';
 import { MODE_LABEL } from '@/kernel/agents/contract';
 import { deskInputs } from '@/kernel/agents/planning';
-import { planningDesk, practicePlanning, decisionScenarios, HORIZON_D, type Band3, type DeskOption, type DeskView, type PlanningDecision, type WeekSeen } from '@/kernel/planningdesk';
+import { filterWatched, planningDesk, practicePlanning, decisionScenarios, HORIZON_D, type Band3, type DeskOption, type DeskView, type PlanningDecision, type WatchedQueue, type WeekSeen } from '@/kernel/planningdesk';
 import { projectInventory } from '@/kernel/inventory';
 import { projectIbpCycles } from '@/kernel/ibpcycle';
 import { PERIOD_LABEL } from '@/kernel/demand';
@@ -304,9 +304,33 @@ function Watching({ view, full }: { view: DeskView; full: boolean }) {
 }
 function WatchedTable({ view }: { view: DeskView }) {
   const order = { decision: 0, 'left its range, no decision needed': 1, 'not judged': 2, 'in range': 3 } as const;
-  const rows = [...view.watched].sort((a, b) => order[a.state] - order[b.state]);
+  const all = [...view.watched].sort((a, b) => order[a.state] - order[b.state]);
+  const [queue, setQueue] = useState<WatchedQueue>('all');
+  const rows = filterWatched(all, queue);
   const LABEL = { decision: 'Decision raised', 'left its range, no decision needed': 'Out of range, covered', 'not judged': 'Not judged', 'in range': 'In range' };
   return (
+    <>
+      <div className="mb-2 flex flex-wrap items-center gap-1.5">
+        {(
+          [
+            ['attention', 'Needs attention', 'Queue: watched items needing a look'],
+            ['decision', 'Decision raised', 'Queue: watched items with a decision raised'],
+            ['covered', 'Out of range, covered', 'Queue: watched items out of range but covered'],
+            ['notjudged', 'Not judged', 'Queue: watched items not judged'],
+            ['inrange', 'In range', 'Queue: watched items in range'],
+            ['all', 'All watched', 'Queue: every watched item'],
+          ] as [WatchedQueue, string, string][]
+        ).map(([q, label, aria]) => (
+          <button key={q} aria-label={aria} aria-pressed={queue === q} onClick={() => setQueue(q)} className={cx('min-h-[44px] rounded-[4px] border px-2.5 py-1 text-[12px] sm:min-h-0', queue === q ? 'border-ink bg-ink text-bg' : 'border-line bg-raise text-muted hover:bg-hover')}>
+            {label}
+          </button>
+        ))}
+        <span className="text-[12px] text-muted">
+          {rows.length} of {all.length} shown
+        </span>
+      </div>
+      {!rows.length && <p className="pb-2 text-muted">No watched items in this queue.</p>}
+      <div className="overflow-x-auto">
     <table className="tnum w-full text-left">
       <thead className="text-small text-muted">
         <tr>
@@ -330,6 +354,8 @@ function WatchedTable({ view }: { view: DeskView }) {
         })}
       </tbody>
     </table>
+      </div>
+    </>
   );
 }
 

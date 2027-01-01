@@ -1,7 +1,8 @@
 import { useState } from 'react';
-import { decisionBands, rankChecks, valueOfCheck } from '@/kernel/decisioncheck';
+import { decisionBands, filterCheckRows, rankChecks, valueOfCheck, type CheckQueue } from '@/kernel/decisioncheck';
 import type { PlanAction } from '@/kernel/ops';
 import { LEVER, type LeverKind } from '@/kernel/mitigate';
+import { cx } from './bits';
 
 const question: Record<LeverKind, string> = {
   PRIORITY_CUSTOMS: 'Can the broker still submit a priority filing with the documents available?',
@@ -73,13 +74,35 @@ function CheckMove({ move, threshold }: { move: PlanAction; threshold: number })
 
 export function DecisionCheck({ actions, sandbox }: { actions: PlanAction[]; sandbox: boolean }) {
   const rows = rankChecks(actions);
+  const [queue, setQueue] = useState<CheckQueue>('all');
+  const shown = filterCheckRows(rows, queue);
   if (!actions.length) return null;
   return (
     <details className="rounded-md border border-line bg-panel text-[12px]">
       <summary className="cursor-pointer p-3 font-medium">Decision intelligence · What is worth checking?</summary>
       <p className="px-3 pb-2 text-muted">{sandbox ? 'Simulated shipments. ' : ''}Ranked by the most a perfect answer could be worth, before checking costs. Each move stands alone. These estimates do not change the plan, reserve capacity or contact anyone.</p>
       {!rows.length && <p className="p-3">No paid move has an estimated benefit above its cost. A check cannot improve the financial choice under these assumptions.</p>}
-      {rows.map(({ move, threshold, ceiling }) => (
+      {!!rows.length && (
+        <div className="flex flex-wrap items-center gap-1 px-3 pb-2">
+          {(
+            [
+              ['PRIORITY_CUSTOMS', 'Priority customs', 'Queue: customs-clearance moves to check'],
+              ['HOT_BOX', 'Priority discharge', 'Queue: discharge moves to check'],
+              ['EXPRESS_ROAD', 'Express final leg', 'Queue: express-leg moves to check'],
+              ['all', 'All moves', 'Queue: every move worth checking'],
+            ] as const
+          ).map(([val, label, aria]) => (
+            <button key={val} aria-label={aria} aria-pressed={queue === val} onClick={() => setQueue(val)} className={cx('min-h-[44px] rounded-[4px] px-2.5 text-[12px] sm:min-h-[26px]', queue === val ? 'bg-ink text-bg' : 'hover:bg-hover')}>
+              {label}
+            </button>
+          ))}
+          <span className="ml-auto text-[12px] text-muted">
+            {shown.length} of {rows.length} shown
+          </span>
+        </div>
+      )}
+      {!!rows.length && !shown.length && <p className="px-3 pb-3 text-muted">No moves in this queue.</p>}
+      {shown.map(({ move, threshold, ceiling }) => (
         <details key={move.id} className="border-t border-line">
           <summary className="cursor-pointer p-3">{move.ref} · {LEVER[move.kind].label} · Up to {money(ceiling)}</summary>
           <CheckMove move={move} threshold={threshold} />
