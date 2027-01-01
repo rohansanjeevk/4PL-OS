@@ -9,7 +9,7 @@ import { OTHER_DEFINITIONS, rateText } from '@/kernel/metrics';
 import { AGENT_MODES, isDesk, MODE_LABEL, type AgentLimits, type AgentMode, type DutyId, type ExistingId, type StopScope } from '@/kernel/agents/contract';
 import { DUTIES, DUTY_IDS, EXISTING, EXISTING_IDS, isDuty, notTried } from '@/kernel/agents/registry';
 import { isTaughtId, projectRoutines, taughtToRun } from '@/kernel/agents/taughtlist';
-import { agentStandings, isStopped, limitsOf, modeOf, waitingFor, type BookedProposal, type SettingChange } from '@/kernel/agents/book';
+import { agentStandings, filterWaitingProposals, isStopped, limitsOf, modeOf, waitingFor, type BookedProposal, type SettingChange, type WaitingProposalQueue } from '@/kernel/agents/book';
 import { needsAdmin } from '@/kernel/agents/gate';
 import { dutyFigures, existingStatus, FIGURE_DAYS, type DutyFigures, type Share } from '@/kernel/agents/figures';
 import { useUi, type Route } from './Shell';
@@ -96,6 +96,8 @@ export function AgentDesk() {
   const allStopped = b.stops.has('all');
   const act = useDo();
   const [all, setAll] = useState(false);
+  const [queue, setQueue] = useState<WaitingProposalQueue>('all');
+  const shown = filterWaitingProposals(inOrder, queue);
   const [found, setFound] = useState<string | null>(null);
   const last = lastRun(k.workspace);
   const catchUp = last?.gap && now - last.gap.at < 864e5 ? last.gap : null;
@@ -138,15 +140,36 @@ export function AgentDesk() {
       <section aria-label="Waiting for a person">
         <SectionHead title="Waiting for a person" note={waiting.length > 0 ? (inOrder === waiting ? 'Most money first' : 'Most money first, after that the kinds you usually refuse') : undefined} />
         {!waiting.length && <p className="px-5 text-body text-muted">Nothing. Agents in shadow mode record their answers without showing them.</p>}
+        {waiting.length > 0 && (
+          <div className="flex flex-wrap items-center gap-1.5 px-5 pb-2">
+            {(
+              [
+                ['attention', 'Needs attention', 'Queue: waiting proposals needing a look'],
+                ['spends', 'Spends money', 'Queue: waiting proposals that spend money'],
+                ['contacts', 'Contacts someone', 'Queue: waiting proposals that contact someone'],
+                ['quiet', 'Spends nothing, contacts nobody', 'Queue: waiting proposals that spend nothing and contact nobody'],
+                ['all', 'All waiting', 'Queue: every waiting proposal'],
+              ] as [WaitingProposalQueue, string, string][]
+            ).map(([q, label, aria]) => (
+              <button key={q} aria-label={aria} aria-pressed={queue === q} onClick={() => setQueue(q)} className={cx('min-h-[44px] rounded-[4px] border px-2.5 py-1 text-[12px] sm:min-h-0', queue === q ? 'border-ink bg-ink text-bg' : 'border-line bg-raise text-muted hover:bg-hover')}>
+                {label}
+              </button>
+            ))}
+            <span className="text-[12px] text-muted">
+              {shown.length} of {waiting.length} shown
+            </span>
+          </div>
+        )}
         {!habits.late && lines}
         <ul className="space-y-2 px-5">
-          {inOrder.slice(0, all ? 100 : SHOW).map((p) => (
+          {shown.slice(0, all ? 100 : SHOW).map((p) => (
             <Card key={p.id} p={p} />
           ))}
         </ul>
-        {waiting.length > SHOW && (
+        {waiting.length > 0 && !shown.length && <p className="px-5 pt-2 text-body text-muted">No proposals in this queue.</p>}
+        {shown.length > SHOW && (
           <div className="px-5 pt-2">
-            <Btn onClick={() => setAll(!all)}>{all ? 'Show fewer' : `Show all ${waiting.length}`}</Btn>
+            <Btn onClick={() => setAll(!all)}>{all ? 'Show fewer' : `Show all ${shown.length}`}</Btn>
           </div>
         )}
         {habits.late && lines && <div className="pt-2">{lines}</div>}
