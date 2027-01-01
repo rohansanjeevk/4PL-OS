@@ -2,6 +2,124 @@
 Published artifact version: `1797751718-002b` (with #460). 
 Newest first. Detail for each slice is in the technical spec's "built as" sections.
 
+## A public page that shows which shipments came late (#2160)
+
+Published artifact version: `1798836541-dcd1`.
+
+The standalone site has a second free check beside `/check`. At `/late`, with no sign-in, anyone chooses a list with a row for each
+shipment and sees which arrived after the promised day, by carrier and by route, and how many were overdue on any past day. One press
+opens the report on made-up shipments. The file is read in the browser and is not sent or stored, and the browser asks before the page
+is left only when a file of one's own is open and its report has not been saved. The two pages link to each other, and on both the made-up example asks before it takes the place of a
+person's own files. The page says
+nothing about warnings: a list does not show what was known on each day.
+
+In the app, “Late deliveries” asks before the page is left by the same rule: no longer for its made-up list, nor once saved.
+
+Both places also hold the figure, and ask, when the column chosen for the delivery date is named for another day, such as the day a
+shipment was sent, booked or billed, or is the promised date too: "none was late" must not come from the day of dispatch. The promised column is held the same
+way, so that no carrier is called late against the day a shipment was sent. When the
+page's Excel reader can't be loaded, as with the connection gone, it says so and no longer blames the file; the invoice check does too.
+
+Every "Export to Excel" and "Download Excel" button now says so when its writer can't be loaded, where it used to do nothing.
+
+## `/?try` first screen: taught-routine lists stay off it (#2123)
+
+The kernel imported `isTaughtDoc` and the agents registry imported `withTaught` from
+`kernel/agents/taughtlist.ts`, pulling its fixed lists, validation and projection into the first
+download although only the agents screens show them. Those two helpers, with `TAUGHT_ACTIONS`,
+`TAUGHT_DESKS` and `isTaughtId`, move unchanged to the light seam `kernel/agents/taughtseam.ts`;
+`taughtlist.ts` re-exports them, so existing callers and tests are unchanged. Pinned in
+`firstscreentest.ts`, appended to main's current copy.
+
+Measured with a local artifact build before and after in the same checkout (index.html + script +
+stylesheet; the base predates several merged #2123 slices, so absolutes have moved and this saving
+stacks): 1,496,880 bytes (1,462 KB) -> 1,483,588 bytes (1,449 KB), about 13 KB less before first
+paint. No test loosened.
+
+## The invoice check reads a file's columns once (#2198)
+
+- The page and the readers asked for the same file's columns many times over, and each time the whole file was read again. The reading is now kept with the file's rows, so the made-up company's report comes sooner on a slow phone. The reports are the same.
+
+## Feed list stays off the first screen (#2123)
+
+Next part of the try page's first screen it never shows: the feed list (`kernel/datafeeds.ts`).
+`sources.ts` imported the off feed-server seam (`noFeedServer`) from it, and that pulled the whole
+feed list into the first download although only the Connect screens show it.
+
+- `FeedServer` and `noFeedServer` moved unchanged to `kernel/feedserver.ts`; `sources.ts` imports
+  them from there, and `datafeeds.ts` re-exports them so its existing callers and tests are unchanged.
+- Pinned in `tests/logic/firstscreentest.ts`: no static import may reach `src/kernel/datafeeds.ts`
+  from the entry.
+- First screen (index.html plus its script and stylesheet, local artifact build, same checkout
+  before and after; the base predates the merged glossary/know-how parts and the open Evolution and
+  figures parts, so the absolutes will move as those land and the saving stacks):
+  1,496,880 bytes (1,462 KB) -> 1,486,789 bytes (1,452 KB), about 10 KB less before the first paint.
+
+## Evolution controller loads after the first paint (#2123)
+
+The Evolution controller wrapped the shell, so the try page's first screen downloaded it although it
+never shows it. A light context now carries the autonomous badge the shell reads, and the controller
+loads after the first paint at idle — or at once when a screen that uses it opens — mounting beside
+the shell so nothing remounts and its bench and autonomous effects run as before. First screen:
+1,496,880 bytes (1,462 KB) to 1,457,910 bytes (1,424 KB), about 38 KB less before the first paint
+(local artifact build; the base includes #2171's practice readers, still in flight). Pinned in
+`tests/logic/firstscreentest.ts`.
+
+## Agents' figures stay off the first screen (#2123)
+
+Next part of the try page's first screen it never shows: the control room's agent figures
+(`kernel/agents/figures.ts`) and the triage and outreach projections they read. The header chip on
+every screen imported the small `actingAlone` helper from figures.ts, and that pulled all of it into
+the first download although only the agents screens show the figures.
+
+- `actingAlone` moved unchanged to `kernel/agents/actingalone.ts`; the header chip imports it from
+  there and figures.ts re-exports it, so its other readers are unchanged. Must-know seam note
+  included.
+- Pinned in `tests/logic/firstscreentest.ts`: no static import may reach figures.ts, triage.ts or
+  outreach.ts from the entry.
+- First screen (index.html plus its script and stylesheet, local artifact build): 1,496,880 bytes
+  (1,462 KB) -> 1,482,191 bytes (1,447 KB), about 15 KB less before the first paint. That base is
+  main before #2191/#2193/#2181 land, so the saving stacks with theirs. Measured actual, not the
+  detailed report: Parcel lists figures.ts, triage.ts and outreach.ts at 7.59 + 8.67 + 22.66 kB
+  before minifying and tree-shaking.
+
+## `/?try` first screen: the Academy glossary stays off it (#2123)
+
+After the practice readers (#2168, #2171) and the Evolution controller (#2181), the next part of the first
+screen it never shows was the Academy glossary: `kernel/academy.ts` imported `glossaryErrors` for
+`lessonErrors`, the track checks only the tests run, and that pulled every glossary term (and the term files
+under `kernel/lessons/`) into the first download although only the Academy and lesson screens show them.
+
+`lessonErrors` moved unchanged to `kernel/academycheck.ts`; the nine test files that call it import it from
+there, and no check was loosened. `kernel/academy.ts` no longer imports the glossary, and
+`tests/logic/firstscreentest.ts` pins that no static import reaches `glossary.ts` from the entry.
+
+Two candidates measured and left alone: the Python jobs contract is already tree-shaken out of the first
+screen (splitting it moved the total by 27 bytes), and the sea-route distance table is read synchronously by
+carbon figures, so loading it late would change those figures until it arrived. Sizes are in the pull
+request description. The rest of #2123 — a throttled phone-profile timing of the whole first screen — stays
+open.
+
+## Practice warehouse receipt units (#2192)
+
+Sandbox operators and practice customers can compare recorded unit quantities on a received notice, including differences that pallet counts alone do not show.
+
+## Know-how mining stays off the first screen (#2123)
+
+Next part of the try page's first screen it never shows: the know-how case mining and playbook drafts
+(`kernel/knowhow.ts`). The kernel imported `practiceHandling` from it to seed sandbox practice history,
+and that pulled the whole mining and draft code into the first download although only the Know-how
+screens show it.
+
+- `practiceHandling`, `PRACTICE_STYLE` and `practiceMark` moved unchanged to
+  `kernel/knowhowpractice.ts`; the kernel and the two test files import them from there.
+- Pinned in `tests/logic/firstscreentest.ts`: no static import may reach `src/kernel/knowhow.ts` from
+  the entry.
+- First screen (index.html plus its script and stylesheet, local artifact build):
+  1,587,640 bytes (1,550 KB) -> 1,573,120 bytes (1,536 KB), about 14 KB less before the first paint.
+  The Parcel detailed report lists knowhow.ts at 35.32 kB before minifying; the measured saving is
+  smaller because the practice-handling part stays and the rest minifies.
+
 ## Practice early-payment repayment time (#2172)
 
 Published artifact version: `1798832171-9b72`.

@@ -35,6 +35,36 @@ Code session: #7 first, then #42 (preview deployments), then number order.
 
 ## What the other session must know
 
+- #2123 (Muse): the taught-routine lists, validation and projection stay off the first screen. Other
+  builders: import `isTaughtDoc`, `isTaughtId`, `TAUGHT_ACTIONS`, `TAUGHT_DESKS` and `withTaught`
+  from `kernel/agents/taughtseam.ts`, not statically from `agents/taughtlist.ts` in anything the
+  entry reaches, or they come back into the first download — `tests/logic/firstscreentest.ts` fails
+  if they do. `taughtlist.ts` re-exports them for the agents screens.
+- **`prospectTable` keeps its reading with the rows it was given (#2198).** Give changed rows as a new array, and never change rows or a reading in place.
+- #2123 seam: `FeedServer` and `noFeedServer` now live in `kernel/feedserver.ts`, not
+  `kernel/datafeeds.ts` (which re-exports them). Import them from `feedserver.ts` in anything the
+  entry reaches; do not import `kernel/datafeeds.ts` statically from there, or the feed list
+  returns to the first screen (firstscreentest pins this).
+- #2123 (Muse): the Evolution controller (`src/kernel/evolution.tsx`) no longer wraps the shell and
+  must not be imported statically from anything the entry reaches, or it returns to the first screen —
+  `tests/logic/firstscreentest.ts` fails if it does. Screens use `useEvolution` from
+  `@/kernel/evolutioncontext` (it waits via Suspense and asks for the controller at once); the shell
+  uses `useEvolutionLight` for the autonomous badge. Type-only imports from `@/kernel/evolution` are
+  fine. `EvolutionProvider` is gone: the controller is `EvolutionController`, mounted by
+  `EvolutionHost` beside the shell, registering its API with the light context.
+- #2123 seam: `actingAlone` now lives in `kernel/agents/actingalone.ts`, not
+  `kernel/agents/figures.ts` (which re-exports it). Anything the entry reaches must import it from
+  actingalone.ts; do not import `kernel/agents/figures.ts`, `kernel/triage.ts` or
+  `kernel/outreach.ts` statically from anything the entry reaches, or they return to the first
+  screen (firstscreentest pins this).
+- #2123 (Muse): `lessonErrors` moved from `kernel/academy.ts` to `kernel/academycheck.ts`, so the Academy
+  glossary stays off the first screen. Other builders: import `lessonErrors` from `academycheck` in tests,
+  and do not import `kernel/glossary.ts` (or `academycheck`) statically from anything the entry reaches —
+  pinned in `firstscreentest`. The Academy and lesson screens still load the glossary with their screens.
+- #2123 seam: `practiceHandling`, `PRACTICE_STYLE` and `practiceMark` now live in
+  `kernel/knowhowpractice.ts`, not `kernel/knowhow.ts`. Import them from there; do not import
+  `kernel/knowhow.ts` statically from anything the entry reaches, or the case-mining and
+  playbook-draft code returns to the first screen (firstscreentest pins this).
 - #2123 (Muse): all the practice reader seams in `kernel/sources.ts` load on demand, not only
   `practiceEdi`. Other builders: `await sources.practiceSap.load()` (and likewise `practiceAir`,
   `practiceRail`, `practiceNetSuite`, `practiceGst`, `practiceRfid`, `practiceRoadDocuments`,
@@ -1135,6 +1165,7 @@ a new rule in `CLAUDE.md`, a file that moved. Delete an entry once both sessions
 
 | Artifact version | Commit | Date | What |
 |---|---|---|---|
+| `1798836541-dcd1` | `4a2e2f72` | 2027-01-02 | Late deliveries asks when a chosen date column is named for another day, so it no longer says that none was late on a dispatch date (#2160, with the public page `/late` on the standalone site); the invoice check reads a file once (#2198); more loads on demand (#2123) |
 | `1798832171-9b72` | `8542d3e8` | 2027-01-02 | The More menu opens whole in a wide, short window too (#2186); Late deliveries and Late warnings on their past, beside the invoice check (#1405); less to download before the first screen (#2123) |
 | `1798828931-6e26` | `40a23e56` | 2027-01-02 | An empty sandbox opens on four things to do, each one press away (#2159); the invoice check reads plain registers, the carrier's own bill number, credit notes and foreign amounts (#1621, #2142), with a public page on the standalone site; the More menu opens whole in a narrow window (#2169); less to download before the first screen (#2123) |
 | `1798448468-7a09` | `1e01234a` | 2026-12-28 | A visitor works in a practice copy of their own, and the shared store can no longer be read by anybody outside the team (#1623); moves on one shipment no longer count a delay twice (#1592); a price per unit as agreed (#1591); the payment export and settled cases keep the right amounts (#1590, #1593, #1594, #1605); Everyday work learns what you usually refuse (#1413); Engraved Ledger's Tower, shipment and invoice (#1506) |
@@ -1240,6 +1271,23 @@ is behind the repo: the next artifact session pulls, runs the checks, builds and
 Newest first, a few lines each: what was done, what was left, what to do next. New lines arrive from
 `docs/status.d/` (`section: session-log`).
 
+- **2027-01-02 · artifact session** – #2160 `/late` (`late.html`, `src/late`), standalone only: `ui/LateCheck.tsx` with its own words. `LateCheck` gained `runSample`, and `LateWords` gained `cannot` and `audience`; `ExportXlsx` gained `onDone`. No event, seam or `KernelApi` change.
+- #2123: taught-routine lists off the first screen via `kernel/agents/taughtseam.ts`, about 13 KB
+  less before first paint on the measured base; pinned in `firstscreentest.ts`.
+- #2123 (Muse): feed list off the first screen — `FeedServer`/`noFeedServer` moved to
+  `kernel/feedserver.ts`, first screen 1,462 KB -> 1,452 KB on the measured base, pinned in
+  firstscreentest.
+- #2123 (Muse): the Evolution controller loads on demand after the first paint; the shell's autonomous
+  badge reads the light context in `src/kernel/evolutioncontext.tsx`. First screen 1,462 KB to
+  1,424 KB (local artifact build).
+- #2123 (Muse): agents' figures off the first screen. `actingAlone` moved from
+  `kernel/agents/figures.ts` to `kernel/agents/actingalone.ts` (figures.ts re-exports it); the header
+  chip imports the light file, so figures/triage/outreach arrive with the agents screens.
+  First screen 1,496,880 -> 1,482,191 bytes on the pre-#2191/#2193/#2181 base; pinned in
+  firstscreentest.
+- **2027-01-02 · Codex** – #2192: added customer-scoped practice notice and receipt unit comparisons.
+- #2123 (Muse): know-how mining off the first screen — `practiceHandling` moved to
+  `kernel/knowhowpractice.ts`, first screen 1,550 KB -> 1,536 KB, pinned in firstscreentest.
 - **2027-01-01 · Codex** – #2172: aligned practice early-payment repayment flags with the selected view time.
 - **2027-01-01 · artifact session, builder 3** – **A company's own past (#1405).** `kernel/pastlist.ts` reads and scores a shipment list (days as plain day numbers, no time zones); `ui/LateCheck.tsx` is the check, with words passed in and no kernel, so a public page can use it; `ui/PastList.tsx` is the app's wrapper. `PAST_PROMISED` in `metrics.ts` is its measure and is not the on-time rate. `kernel/pastvault.ts` and `pastreplay.ts` replay a tracking history in a worker (`ui/PastReplay.tsx`). `ui/ProspectDesk.tsx` holds the three views. Neither writes an event.
 - **2027-01-02 · Codex** – #2185: showed when a tracker's latest practice sample first appeared in an eligible upload, part of #2183.
