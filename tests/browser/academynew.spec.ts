@@ -168,6 +168,7 @@ test('road, control tower, ocean and air: trip times, a spot load, learned delay
   await spot.getByRole('button', { name: /^Offer to \d+ carriers$/ }).click();
   await expectStep(app, 'Add bids from the carriers');
   await spot.locator('article').filter({ hasText: ref }).getByRole('button', { name: 'Add practice bids' }).click();
+  await expect(spot.locator('article').filter({ hasText: ref }).getByTestId('spot-practice-range')).toContainText('Simulated sample bids');
   await answer(app, 'Who awards it', 'An admin');
   await finish(app, 'Offer a load to a pool of carriers');
 

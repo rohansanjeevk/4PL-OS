@@ -1,0 +1,28 @@
+import { ok, done } from './_ok';
+import { PRACTICE_SPOT_RANGE_DEFINITION, practiceSpotBidRange } from '../../src/kernel/metrics';
+import { projectSpot, type SpotOffer } from '../../src/kernel/spot';
+import type { KernelEvent } from '../../src/kernel/types';
+
+const now = 1_000_000;
+const offer: SpotOffer = { id: 'o', loadId: 'load', legSeq: 1, partyIds: ['A', 'B', 'C', 'D'], closesAt: now + 100 };
+let n = 0;
+const ev = (data: object, at: number): KernelEvent => ({ id: `e${n++}`, aggregateId: '_spot', shipmentId: '_spot', occurredAt: at, recordedAt: at, source: 'manual', actor: 'u', ...data }) as KernelEvent;
+const bid = (partyId: string, rateInr: number, via: 'sample' | 'manual' = 'sample') => ({ id: `b-${partyId}-${rateInr}`, offerId: 'o', partyId, rate: rateInr, ccy: 'INR' as const, rateInr, via });
+const opened = ev({ type: 'SPOT_OFFERED', offer }, now - 100);
+const events = [opened, ev({ type: 'SPOT_BID', bid: bid('A', 100) }, now - 50), ev({ type: 'SPOT_BID', bid: bid('B', 250) }, now), ev({ type: 'SPOT_BID', bid: bid('C', 900, 'manual') }, now), ev({ type: 'SPOT_BID', bid: bid('D', 1) }, now + 1)];
+const state = projectSpot(events).offers.get('o')!;
+const load = { id: 'load', simulated: true };
+const range = practiceSpotBidRange(state, load, now, true, '4pl', true)!;
+ok('the range uses only current sample bids recorded by the view time, including its boundary', range.count === 2 && range.range?.low === 100 && range.range.high === 250);
+ok('the complete sample range has a shared internal-only definition', PRACTICE_SPOT_RANGE_DEFINITION.internal && PRACTICE_SPOT_RANGE_DEFINITION.definition.includes('not a live market rate'));
+ok('fewer than two current sample bids do not produce a range', practiceSpotBidRange({ ...state, bids: state.bids.filter((b) => b.partyId === 'A') }, load, now, true, '4pl', true)?.range === null);
+const baseBid = state.bids.find((b) => b.partyId === 'A')!;
+const bad = { ...state, bids: [...state.bids, { ...baseBid, partyId: 'D', rateInr: NaN }, { ...baseBid, partyId: 'D', rateInr: 0 }, { ...baseBid, partyId: 'D', offerId: 'other' }, { ...baseBid, partyId: 'not-invited' }, { ...baseBid, partyId: 'D', at: state.openedAt - 1 }, { ...baseBid, partyId: 'D', at: state.closesAt + 1 }] };
+ok('invalid prices, wrong offers, uninvited carriers and bids outside the offer time are excluded', practiceSpotBidRange(bad, load, now, true, '4pl', true)?.count === 2);
+ok('the live workspace, shipper view, users without cost access and real or unrelated loads cannot expose cost figures', practiceSpotBidRange(state, load, now, false, '4pl', true) === null && practiceSpotBidRange(state, load, now, true, 'shipper', true) === null && practiceSpotBidRange(state, load, now, true, '4pl', false) === null && practiceSpotBidRange(state, { ...load, simulated: false }, now, true, '4pl', true) === null && practiceSpotBidRange(state, { ...load, id: 'other' }, now, true, '4pl', true) === null);
+ok('finished offers, invalid clocks and offers opened after the view are unavailable', practiceSpotBidRange({ ...state, status: 'awarded' }, load, now, true, '4pl', true) === null && practiceSpotBidRange(state, load, NaN, true, '4pl', true) === null && practiceSpotBidRange({ ...state, openedAt: now + 1 }, load, now, true, '4pl', true) === null);
+const revised = projectSpot([...events, ev({ type: 'SPOT_BID', bid: bid('A', 75) }, now + 2)]).offers.get('o')!;
+ok('a later current revision is excluded rather than reconstructing the previous bid', practiceSpotBidRange(revised, load, now, true, '4pl', true)?.count === 1);
+const duplicate = { ...state, bids: [...state.bids, state.bids.find((b) => b.partyId === 'A')!] };
+ok('ambiguous duplicate current sample bids are not presented as a range', practiceSpotBidRange(duplicate, load, now, true, '4pl', true) === null);
+done();
