@@ -580,6 +580,17 @@ export interface PortalForecast {
   /** this client's proposals on this cycle and grain, newest first */
   proposals: PortalProposal[];
 }
+/** The queues the portal forecast lines filter by (#1986): the same proposal status each line already states.
+ *  Waiting, decided and no proposal partition the lines; a line with a proposal still waiting is in the
+ *  waiting queue even when an earlier proposal on it was decided, and a line with no proposal is in neither. */
+export type PortalLineQueue = 'waiting' | 'decided' | 'noProposal' | 'all';
+export function filterPortalLines<T extends { key: string; period: string }>(lines: T[], proposals: readonly { key: string; period: string; status: PortalProposal['status'] }[], queue: PortalLineQueue): T[] {
+  if (queue === 'all') return lines;
+  const on = (l: T) => proposals.filter((p) => p.key === l.key && p.period === l.period);
+  if (queue === 'waiting') return lines.filter((l) => on(l).some((p) => p.status === 'pending'));
+  if (queue === 'decided') return lines.filter((l) => on(l).length > 0 && !on(l).some((p) => p.status === 'pending'));
+  return lines.filter((l) => on(l).length === 0);
+}
 /**
  * What the portal shows from the client's copy (`client_events`): the newest shared forecast for this client and its
  * own proposals with their decisions. Anything naming another client, or a line of another client's series, is left out
