@@ -1,6 +1,6 @@
 ## Which shipments came after the promised day, from a company's own list (#1405)
 
-- Freight audit → Prospect audit → Late deliveries takes one list with a row for each shipment. It says how many arrived after the promised day, by how many days, and by which carrier and route.
+- Freight audit → Check your invoices → Late deliveries takes one list with a row for each shipment. It says how many arrived after the promised day, by how many days, and by which carrier and route.
 - Late is by the day, in the file's own dates, with nothing allowed for, and the screen says so. A difference between carriers is named only when it is more than chance, and only from 30 shipments.
 - Any past day can be looked back at: how many shipments were past their promised day and had not arrived. It is worded as what happened, not as what anybody knew.
 - A shipment in several parts counts once, and has arrived when its last part has.

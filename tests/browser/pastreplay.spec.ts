@@ -5,7 +5,7 @@ import { test, expect, type App } from './fixtures';
 
 const shots = process.env.SHOTS;
 async function open(app: App) {
-  await app.page.getByRole('button', { name: 'Prospect audit', exact: true }).click();
+  await app.page.getByRole('button', { name: 'Check your invoices', exact: true }).click();
   await app.page.getByRole('button', { name: 'Late warnings on their past' }).click();
   await expect(app.page.getByRole('heading', { name: 'Late warnings on a company’s own past' })).toBeVisible();
 }

@@ -71,7 +71,7 @@ export const Ask = on(() => import('./Ask'), 'Ask');
 export const NewShipment = on(() => import('./NewShipment'), 'NewShipment');
 // Master data → Import from Excel (#371): the spreadsheet importer (and SheetJS) load only when it is opened
 export const SheetImport = on(() => import('./SheetImport'), 'SheetImport');
-// Freight audit → Prospect audit (#486): a prospect's invoices audited in the page, nothing stored
+// Freight audit → Check your invoices (#486): a prospect's invoices audited in the page, nothing stored
 // electronic trade documents (#1035): the bill record on a shipment, and the arrivals still waiting for a surrendered bill
 export const ETradeDocs = on(() => import('./ETradeDocs'), 'ETradeDocs');
 // imports whose customs papers are missing or disagree (#1186)

@@ -6,7 +6,7 @@ import { test, expect, type App } from './fixtures';
 const shots = process.env.SHOTS;
 async function open(app: App) {
   await app.open('audit');
-  await app.page.getByRole('button', { name: 'Prospect audit', exact: true }).click();
+  await app.page.getByRole('button', { name: 'Check your invoices', exact: true }).click();
   await app.page.getByRole('button', { name: 'Late deliveries', exact: true }).click();
   await expect(app.page.getByRole('heading', { name: 'Which shipments came after the promised day' })).toBeVisible();
 }
@@ -71,7 +71,7 @@ test('a company’s own list on a phone: read, answered, counted once, and kept 
   await file(p).setInputFiles(csv('qzlist.csv', OWN));
   await expect(p.getByTestId('list-read')).toContainText('4 shipments from 1 carrier, November 2026. 2 have both dates and can be judged.');
   await expect(p.getByTestId('list-read')).toContainText('promised from Promised Date, delivered from Delivered On. 1 row is more of a shipment already counted.');
-  await expect(headline(p)).toHaveText('1 of 2 shipments arrived after the promised day.');
+  await expect(headline(p)).toHaveText('1 of 2 shipments arrived after the promised day. 1 more that did was left out: 1 marked cancelled.');
   await expect(headline(p)).toBeInViewport({ ratio: 1 });
   await expect(p.getByTestId('list-figures')).toBeInViewport({ ratio: 1 });
   await expect(p.getByTestId('list-open')).toContainText('1 shipment has no delivery date, and the promised day has passed. Did it arrive?');
