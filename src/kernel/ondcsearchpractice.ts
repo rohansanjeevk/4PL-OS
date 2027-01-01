@@ -25,6 +25,7 @@ export function readOndcSearchPractice(ws: Workspace, raw: string, requests: rea
   sandbox(ws);
   const out: { simulated: true; candidates: OndcQuoteCandidate[]; refused: { field: string; reason: string }[] } = { simulated: true, candidates: [], refused: [] };
   const no = (field: string, reason: string) => out.refused.push({ field, reason });
+  if (!Number.isFinite(now)) { no('clock', 'A valid reference time is required.'); return out; }
   if (new TextEncoder().encode(raw).length > 1_000_000) { no('payload', 'Payload is too large.'); return out; }
   let p: Record<string, unknown> | undefined; try { p = obj(JSON.parse(raw)); } catch { no('payload', 'Invalid JSON.'); return out; }
   const ctx = obj(p?.context), message = obj(p?.message), catalog = obj(message?.catalog);
