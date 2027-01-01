@@ -1,6 +1,6 @@
 ---
 section: session-log
 ---
-- #2123 (Muse): fix for red main from #2165 — `tests/browser/fixtures.ts` `open()` waits for the idle font
-  stylesheet request, so outside-request counting in placefind/lanemap/livemap/maps/setupcrew/mapflows
-  starts after it; no assertion loosened.
+- #2123 (Muse): #2174 is now a plain revert of #2165 to fix red main — fonts asked for at module
+  start in `src/main.tsx` again, its firstscreentest assertion removed, fixture wait removed, no
+  browser test changes; #2168/#2171 speed wins stay.
