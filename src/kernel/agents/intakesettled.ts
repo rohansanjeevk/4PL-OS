@@ -32,6 +32,14 @@ export function settledStaging(staging: StagingItem[], events: readonly KernelEv
   if (!done.size) return staging;
   return staging.map((s) => {
     const d = s.status === 'pending' ? done.get(s.id) : undefined;
-    return d ? { ...s, status: 'posted', postedAt: d.at, postedBy: d.by, postedEventIds: d.ids } : s;
+    if (!d) return s;
+    // the same posted item for the same item and record: the agents' gate knows staging by its objects, and a new copy
+    // at every step made it ask the Intake, lead and customs desks for everything again (#1543, #2128)
+    const held = posted.get(s);
+    if (held && held.d === d) return held.out;
+    const out: StagingItem = { ...s, status: 'posted', postedAt: d.at, postedBy: d.by, postedEventIds: d.ids };
+    posted.set(s, { d, out });
+    return out;
   });
 }
+const posted = new WeakMap<StagingItem, { d: object; out: StagingItem }>();
