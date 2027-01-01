@@ -6,6 +6,7 @@ import { FALLBACK } from '@/kernel/lateness';
 import { clientCopy, filterQuotes, laneName, newLane, priceLane, projectQuotes, ratesFromQuote, winRate, type Quote, type QuoteLane, type QuoteQueue, type QuoteState } from '@/kernel/quote';
 import { askedByLabel, offerFor, orderFromRequest, orderIdFor, projectRequests, quoteFromRequest, REQUEST_STATUS, type QuoteRequest, type RequestState, type Via } from '@/kernel/portalquote';
 import { Btn, cx, Empty, Intro, ModeIcon, PageHead, rowOpen } from './bits';
+import { QueueFilter, queueShown, type QueueOption } from './QueueFilter';
 import { QuoteRequestForm } from './QuoteRequestForm';
 import { day } from './format';
 
@@ -31,7 +32,17 @@ export function QuotesView() {
   const requests = useMemo(() => projectRequests(k.events, quotes, Date.now()), [k.events, quotes]);
   const cur = (sel && quotes.get(sel)) || (!creating ? list[0] : undefined);
   const wr = winRate(list);
-  const shown = filterQuotes(list, queue);
+  const queueOptions: readonly QueueOption<QuoteQueue>[] = (
+    [
+      ['draft', 'Draft', 'Queue: draft quotes'],
+      ['sent', 'Out with clients', 'Queue: quotes out with clients'],
+      ['won', 'Won', 'Queue: won quotes'],
+      ['lost', 'Lost', 'Queue: lost quotes'],
+      ['withdrawn', 'Withdrawn', 'Queue: withdrawn quotes'],
+      ['all', 'All quotes', 'Queue: every quote'],
+    ] as const
+  ).map(([v, label, aria]) => [v, label, aria, filterQuotes(list, v).length]);
+  const shown = queueShown(list, filterQuotes(list, queue), queueOptions.map((o) => o[3]));
   return (
     <div className="scroll-y h-full">
       <PageHead
@@ -53,16 +64,7 @@ export function QuotesView() {
       </PageHead>
       <Requests requests={requests} onPick={(id) => (setSel(id), setCreating(false))} onPrice={(r) => (setFromReq(r), setCreating(true), setSel(null))} />
       {list.length > 0 && (
-        <div className="flex flex-wrap items-center gap-1 px-5">
-          {([['draft', 'Draft'], ['sent', 'Out with clients'], ['won', 'Won'], ['lost', 'Lost'], ['withdrawn', 'Withdrawn'], ['all', 'All quotes']] as const).map(([v, label]) => (
-            <button key={v} aria-pressed={queue === v} onClick={() => setQueue(v)} className={cx('h-[26px] rounded-[4px] px-2.5 text-[12px]', queue === v ? 'bg-ink text-bg' : 'hover:bg-hover')}>
-              {label}
-            </button>
-          ))}
-          <span className="ml-auto self-center text-[12px] text-muted" data-testid="quote-queue-count">
-            {shown.length} of {list.length} shown
-          </span>
-        </div>
+        <QueueFilter options={queueOptions} value={queue} onChange={setQueue} total={list.length} shown={shown.length} groupLabel="Filter quotes by queue" countTestId="quote-queue-count" className="px-5" />
       )}
       {list.length > 0 && (
         <table className="w-full text-[12.5px]" aria-label="Quotes">

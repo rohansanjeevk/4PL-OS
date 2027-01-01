@@ -6,6 +6,7 @@ import { ordersByShipment, type Forecast } from '@/kernel/stock';
 import { fitSteps, runTwin } from '@/kernel/twin';
 import { CAPACITY_WINDOW_D, HORIZON_D, MIN_COVER_D, actionErrors, filterStockPositions, shipmentImpact, projectInventory, sampleStock, type Position, type StockAction, type StockQueue } from '@/kernel/inventory';
 import { Btn, cx, Empty, Intro, PageHead } from './bits';
+import { QueueFilter, queueShown, type QueueOption } from './QueueFilter';
 import { day } from './format';
 import { Def } from './Explore';
 import { useUi } from './Shell';
@@ -85,7 +86,17 @@ export function InventoryView() {
     setMsg({ ok: true, t: 'Recorded.' });
   };
   const atSite = inv.positions.filter((p) => !site || p.site === site);
-  const shown = filterStockPositions(atSite, queue);
+  const queueOptions: readonly QueueOption<StockQueue>[] = (
+    [
+      ['attention', 'Needs attention', 'Queue: stock positions needing attention'],
+      ['recount', 'Recount', 'Queue: stock positions to recount'],
+      ['short', `Out or under ${MIN_COVER_D} days`, 'Queue: stock positions out or under minimum cover'],
+      ['covered', 'Covered', 'Queue: covered stock positions'],
+      ['no-rate', 'No rate yet', 'Queue: stock positions with no rate yet'],
+      ['all', 'All positions', 'Queue: every stock position'],
+    ] as const
+  ).map(([v, label, aria]) => [v, label, aria, filterStockPositions(atSite, v).length]);
+  const shown = queueShown(atSite, filterStockPositions(atSite, queue), queueOptions.map((o) => o[3]));
   const low = inv.positions.filter((p) => p.state === 'low' || p.state === 'out').length;
   const siteIds = [...new Set(inv.positions.map((p) => p.site))].sort();
   return (
@@ -224,26 +235,8 @@ export function InventoryView() {
                 </option>
               ))}
             </select>
-            <span className="ml-auto text-[12px] text-muted" data-testid="stock-queue-count">
-              {shown.length} of {atSite.length} shown
-            </span>
           </div>
-          <div className="mt-2 flex flex-wrap items-center gap-1">
-            {(
-              [
-                ['attention', 'Needs attention'],
-                ['recount', 'Recount'],
-                ['short', `Out or under ${MIN_COVER_D} days`],
-                ['covered', 'Covered'],
-                ['no-rate', 'No rate yet'],
-                ['all', 'All positions'],
-              ] as const
-            ).map(([v, label]) => (
-              <button key={v} aria-pressed={queue === v} onClick={() => setQueue(v)} className={cx('h-[26px] rounded-[4px] px-2.5 text-[12px]', queue === v ? 'bg-ink text-bg' : 'hover:bg-hover')}>
-                {label}
-              </button>
-            ))}
-          </div>
+          <QueueFilter options={queueOptions} value={queue} onChange={setQueue} total={atSite.length} shown={shown.length} groupLabel="Filter stock positions by queue" countTestId="stock-queue-count" />
           {atSite.length > 0 && !shown.length && <p className="mt-2 text-muted">No positions in this queue{site ? ` at ${place(site)}` : ''}.</p>}
           <div className="max-lg:overflow-x-auto">
           <table className="mt-1 w-full" aria-label="Stock positions">
