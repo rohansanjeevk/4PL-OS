@@ -47,6 +47,7 @@ import { OTHER_DEFINITIONS, recoveryRate, recoveryRealised, recoveryTime } from 
 import { hash } from '@/kernel/ids';
 import { projectTaxMarkets, taxLabelFor } from '@/kernel/taxmarkets';
 import { Btn, cx, Empty, PageHead } from './bits';
+import { QueueFilter, queueShown, type QueueOption } from './QueueFilter';
 import { day } from './format';
 import { Findings } from './RecoveryFindings';
 import { RecoveryFlow } from './RecoveryFlow';
@@ -117,7 +118,13 @@ function Ledger({ start }: { start: string | null }) {
   const [show, setShow] = useState<RecoveryQueue>(start ? 'all' : 'open');
   const [msg, setMsg] = useState('');
   const cand = useMemo(() => candidates(k.invoices, k.claims, ships, ledger), [k.invoices, k.claims, ships, ledger]);
-  const list = filterRecoveries(ledger.cases, show, k.now);
+  const queueOptions: readonly QueueOption<RecoveryQueue>[] = ([
+    ['open', 'Open', 'Queue: open recovery cases'],
+    ['due', 'Due a chase', 'Queue: recovery cases due a chase'],
+    ['finished', 'Finished', 'Queue: finished recovery cases'],
+    ['all', 'All', 'Queue: every recovery case'],
+  ] as const).map(([v, label, aria]) => [v, label, aria, filterRecoveries(ledger.cases, v, k.now).length]);
+  const list = queueShown(ledger.cases, filterRecoveries(ledger.cases, show, k.now), queueOptions.map((o) => o[3]));
   const c = ledger.byId.get(sel ?? '') ?? list[0];
   const raise = async (cs: RecoveryCase[]) => {
     for (const x of cs) await k.record({ type: 'RECOVERY_RAISED', case: x }, 'recovery', `${x.id}:raise`);
@@ -164,22 +171,8 @@ function Ledger({ start }: { start: string | null }) {
         )}
         <ByHand onRaise={(x) => raise([x])} />
         {msg && <p className="px-5 py-1 text-small text-ok">{msg}</p>}
-        <div className="flex flex-wrap items-center gap-1 border-b border-line px-5 py-2">
-          {(
-            [
-              ['open', 'Open'],
-              ['due', 'Due a chase'],
-              ['finished', 'Finished'],
-              ['all', 'All'],
-            ] as [RecoveryQueue, string][]
-          ).map(([v, label]) => (
-            <button key={v} aria-pressed={show === v} onClick={() => setShow(v)} className={cx('h-[26px] rounded-[4px] px-2.5 text-[12px]', show === v ? 'bg-ink text-bg' : 'hover:bg-hover')}>
-              {label}
-            </button>
-          ))}
-          <span className="ml-auto text-[12px] text-muted">
-            Showing {list.length} of {ledger.cases.length}
-          </span>
+        <div className="border-b border-line px-5 py-2">
+          <QueueFilter options={queueOptions} value={show} onChange={setShow} total={ledger.cases.length} shown={list.length} groupLabel="Show recovery cases" className="" />
         </div>
         {!list.length ? (
           <Empty title={ledger.cases.length ? 'Nothing in this queue' : 'No recovery cases'}>
