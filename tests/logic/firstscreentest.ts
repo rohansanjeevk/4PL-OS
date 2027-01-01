@@ -35,10 +35,6 @@ ok('the Supabase client is not', reaches('@supabase/') === '', reaches('@supabas
 ok('nor is its provider', reaches('providers/supabase.ts') === '', reaches('providers/supabase.ts'));
 ok('nor is the sign-in page', reaches('ui/SignIn.tsx') === '', reaches('ui/SignIn.tsx'));
 
-// The Evolution controller (#2123) wrapped the shell but is never shown on the first screen: the light
-// context carries the autonomous badge, and the controller loads after the first paint at idle.
-ok('the Evolution controller arrives on demand', reaches('src/kernel/evolution.tsx') === '', reaches('src/kernel/evolution.tsx'));
-
 // Each of these was once downloaded at the start because something the kernel loads imported it for one small helper.
 // If one fails, import the helper from its own file (docs/ARCHITECTURE.md) instead of taking the file off this list.
 for (const f of ['metrics', 'aitasks', 'contract', 'docread', 'trips', 'process', 'loading'].map((n) => `src/kernel/${n}.ts`)) {
@@ -65,5 +61,9 @@ for (const f of [
 // seeds sandbox practice handling from kernel/knowhowpractice.ts, so knowhow.ts itself must not be reached
 // by a static import from the entry.
 ok('the know-how mining arrives with its screens', reaches('src/kernel/knowhow.ts') === '', reaches('src/kernel/knowhow.ts'));
+
+// The Evolution controller (#2123) wrapped the shell but is never shown on the first screen: the light
+// context carries the autonomous badge, and the controller loads after the first paint at idle.
+ok('the Evolution controller arrives on demand', reaches('src/kernel/evolution.tsx') === '', reaches('src/kernel/evolution.tsx'));
 
 done();
