@@ -11,6 +11,7 @@ import { CLIENT, CLIENTS } from '@/kernel/ref';
 import type { ShipmentState } from '@/kernel/types';
 import { Btn, cx } from './bits';
 import { abs } from './format';
+import { practiceUploadTime } from './practiceSensorTime';
 
 const LINE = '#257de0';
 const W = 560,
@@ -219,7 +220,7 @@ export function ShipmentSensors({ s, live, now }: { s: ShipmentState; live: bool
       )}
       {practiceLast && practiceLast.length > 0 && <section className="mt-2 text-[12px]" aria-label="Practice tracker latest readings" data-testid="sensor-practice-last">
         <p className="text-muted">Practice tracker history: first and last known sample reading times, distinct sample reading times and latest sample upload recorded for each device. These recorded bounds do not indicate device health, coverage or cargo condition.</p>
-        <ul>{practiceLast.map((r) => <li key={r.deviceId}>{r.deviceId} · {r.count} distinct sample {r.count === 1 ? 'reading time' : 'reading times'} · first sample reading {Math.abs(r.firstAt) <= 8.64e15 ? abs(r.firstAt) : 'unavailable'} · last sample reading {abs(r.at)} · last sample upload recorded {abs(r.uploadedAt)}</li>)}</ul>
+        <ul>{practiceLast.map((r) => <li key={r.deviceId}>{r.deviceId} · {r.count} distinct sample {r.count === 1 ? 'reading time' : 'reading times'} · first sample reading {Math.abs(r.firstAt) <= 8.64e15 ? abs(r.firstAt) : 'unavailable'} · last sample reading {abs(r.at)} · last sample upload recorded {practiceUploadTime(r.uploadedAt)}</li>)}</ul>
       </section>}
       {v && <SensorCharts v={v} />}
       {canSet && !edit && (
