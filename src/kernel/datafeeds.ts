@@ -12,6 +12,9 @@
 // where nothing records it.
 import type { KernelEvent } from './types';
 import type { FamilyId } from './eventfamily';
+import type { FeedServer } from './feedserver';
+
+export { noFeedServer, type FeedServer } from './feedserver';
 import type { SheetMapping } from './sheets';
 import type { Answers } from './sheetclean';
 import { hash } from './ids';
@@ -240,14 +243,7 @@ export function feedSources(events: readonly KernelEvent[]): FeedSource[] {
 }
 
 // ---------- the server's side of a feed ----------
-/** What only a server can do for a feed (#1206): hold a key, own a mail address, fetch a file on a schedule. The page
- *  asks through this seam and never sees a key. Off everywhere until that lands. */
-export interface FeedServer {
-  enabled: boolean;
-  /** what it waits for, in words, while it is off */
-  waits: string;
-}
-export const noFeedServer: FeedServer = { enabled: false, waits: 'It needs the standalone site’s server, which is being built.' };
+// FeedServer and noFeedServer live in kernel/feedserver.ts (#2123), re-exported above.
 
 // ---------- what to connect, and how ----------
 export type SystemId = 'dynamics' | 'netsuite' | 'oracle' | 'otm' | 'other' | 'sap' | 'sap-tm' | 'sheets' | 'tally' | 'tms' | 'zoho';
