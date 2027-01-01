@@ -7,6 +7,7 @@ import { fmtKg } from '@/kernel/carbon';
 import type { Filter } from '@/kernel/analytics';
 import { useUi } from './Shell';
 import { Btn, cx, Empty, PageHead } from './bits';
+import { QueueFilter, queueShown, type QueueOption } from './QueueFilter';
 import { day } from './format';
 import { useAgreed } from './useAgreed';
 
@@ -40,7 +41,13 @@ export function OpportunitiesView({ f }: { f: Filter }) {
     return findOpportunities({ delivered, history, cards: k.rateCards, loads: k.loads, contractFor: k.contractFor, requiredBy, consolidations });
   }, [k.archived, k.shipments, k.loads, k.orders, k.cards, k.rateCards, k.contractFor, f, agreed]);
   const ofKind = list.filter((o) => !kind || o.kind === kind);
-  const shown = filterOpportunities(ofKind, queue).sort((a, b) => (by === 'inr' ? b.savingInr - a.savingInr : b.co2SavedKg - a.co2SavedKg));
+  const queueOptions: readonly QueueOption<OpportunityQueue>[] = [
+    ['not-worse', 'Service not worse', 'Queue: savings where service is not worse', filterOpportunities(ofKind, 'not-worse').length],
+    ['possibly-worse', 'Service possibly worse', 'Queue: savings where service is possibly worse', filterOpportunities(ofKind, 'possibly-worse').length],
+    ['unknown', 'Service unknown', 'Queue: savings where service is unknown', filterOpportunities(ofKind, 'unknown').length],
+    ['all', 'All', 'Queue: every saving', ofKind.length],
+  ];
+  const shown = [...queueShown(ofKind, filterOpportunities(ofKind, queue), queueOptions.map((o) => o[3]))].sort((a, b) => (by === 'inr' ? b.savingInr - a.savingInr : b.co2SavedKg - a.co2SavedKg));
   if (!k.rateCards.size) return <Empty title="No rate cards yet">Opportunities are priced from contract rate cards. Load or publish rate cards in Freight audit first.</Empty>;
   return (
     <div className="scroll-y h-full">
@@ -69,23 +76,7 @@ export function OpportunitiesView({ f }: { f: Filter }) {
           ))}
         </div>
       </PageHead>
-      <div className="flex flex-wrap items-center gap-1.5 px-5 py-2" role="group" aria-label="Service-risk queue">
-        {(
-          [
-            ['not-worse', 'Service not worse'],
-            ['possibly-worse', 'Service possibly worse'],
-            ['unknown', 'Service unknown'],
-            ['all', 'All'],
-          ] as const
-        ).map(([v, l]) => (
-          <button key={v} onClick={() => setQueue(v)} aria-pressed={queue === v} className={cx('min-h-11 rounded-[4px] border border-line px-2.5 text-[12px] sm:min-h-[26px]', queue === v ? 'bg-ink text-bg' : 'bg-raise hover:bg-hover')}>
-            {l}
-          </button>
-        ))}
-        <span className="text-[12px] text-muted">
-          {shown.length} of {ofKind.length} shown
-        </span>
-      </div>
+      <QueueFilter options={queueOptions} value={queue} onChange={setQueue} total={ofKind.length} shown={shown.length} groupLabel="Service-risk queue" className="px-5 py-2" />
       {!shown.length ? (
         ofKind.length ? (
           <Empty title="Nothing in this queue">No saving of this kind has that service risk in this range and scope. Choose another queue to see the rest.</Empty>

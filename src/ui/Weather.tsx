@@ -15,6 +15,7 @@ import { learnedForEffect } from '@/kernel/learndisruption';
 import { LearnedDelayLine, useDisruptionHistory } from './LearnedDelay';
 import { useUi } from './Shell';
 import { Btn, cx, rowOpen } from './bits';
+import { QueueFilter, queueShown, type QueueOption } from './QueueFilter';
 import { abs } from './format';
 import { Later, SheetImport } from './screens';
 
@@ -34,7 +35,15 @@ export function WeatherAhead() {
   const [msg, setMsg] = useState<{ ok: boolean; t: string } | null>(null);
   const can = k.canWrite && k.can('WEATHER_WARNING_SET');
   const [queue, setQueue] = useState<WarningQueue>('all');
-  const shownViews = filterWarnings(views, queue);
+  const queueOptions: readonly QueueOption<WarningQueue>[] = [
+    ['lanes', 'On our lanes', 'Queue: warnings on our lanes', filterWarnings(views, 'lanes').length],
+    ['due', 'Shipments due', 'Queue: warnings with shipments due', filterWarnings(views, 'due').length],
+    ['idle', 'Touches none', 'Queue: warnings touching none of ours', filterWarnings(views, 'idle').length],
+    ['started', 'Under way', 'Queue: warnings under way', filterWarnings(views, 'started').length],
+    ['tocome', 'To come', 'Queue: warnings to come', filterWarnings(views, 'tocome').length],
+    ['all', 'All warnings', 'Queue: every warning', views.length],
+  ];
+  const shownViews = queueShown(views, filterWarnings(views, queue), queueOptions.map((o) => o[3]));
   const v = shownViews.find((x) => x.w.id === sel) ?? shownViews.find((x) => !x.idle) ?? shownViews[0] ?? null;
   const active = views.filter((x) => !x.idle);
   const due = new Set(active.flatMap((x) => x.due.map((d) => d.sid)));
@@ -87,25 +96,7 @@ export function WeatherAhead() {
         <p className="px-4 pb-3 text-[12.5px] text-muted">No weather warnings in force or to come.{!can && ' Entering one needs a contributor or an admin.'}</p>
       ) : (
         <>
-        <div className="flex flex-wrap items-center gap-1 bg-bg px-4 py-2">
-          {(
-            [
-              ['lanes', 'On our lanes'],
-              ['due', 'Shipments due'],
-              ['idle', 'Touches none'],
-              ['started', 'Under way'],
-              ['tocome', 'To come'],
-              ['all', 'All warnings'],
-            ] as const
-          ).map(([val, label]) => (
-            <button key={val} aria-pressed={queue === val} onClick={() => setQueue(val)} className={cx('min-h-[36px] rounded-[4px] px-2.5 text-[12px] sm:min-h-[26px]', queue === val ? 'bg-ink text-bg' : 'hover:bg-hover')}>
-              {label}
-            </button>
-          ))}
-          <span className="ml-auto text-[12px] text-muted" data-testid="weather-queue-count">
-            {shownViews.length} of {views.length} shown
-          </span>
-        </div>
+        <QueueFilter options={queueOptions} value={queue} onChange={setQueue} total={views.length} shown={shownViews.length} groupLabel="Warning queue" countTestId="weather-queue-count" className="bg-bg px-4 py-2" />
         {!shownViews.length && <p className="bg-bg px-4 pb-3 text-[12.5px] text-muted">No warnings in this queue.</p>}
         <div className="grid gap-px bg-line xl:grid-cols-[minmax(0,400px)_minmax(0,1fr)]">
           <ul className="bg-bg" aria-label="Weather warnings">
