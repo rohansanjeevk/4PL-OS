@@ -116,3 +116,8 @@ ok('trade compliance arrives with its screens', reaches('src/kernel/compliance.t
 // sample duty table from kernel/dutytable.ts, so landed.ts itself must not be reached by a static import
 // from the entry.
 ok('the landed-cost projection arrives with its screens', reaches('src/kernel/landed.ts') === '', reaches('src/kernel/landed.ts'));
+
+// The network panel (#2123) is only read by the radar, Globe and Twin, and the kernel asks for it
+// on a timer after the first paint: sources.network.load() loads panel.ts on demand, so no static
+// import may reach it from the entry.
+ok('the network panel arrives on demand', reaches('src/kernel/panel.ts') === '', reaches('src/kernel/panel.ts'));
