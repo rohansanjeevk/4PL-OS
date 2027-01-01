@@ -155,7 +155,6 @@ export type KernelEvent =
   | (Base & import('./clientcontract').ClientContractEvent)
   | (Base & import('./clientlife').ClientLifeEvent) // client lifecycle and governance: stages, reviews, changes, commitments (#720)
   | (Base & import('./clientreport').ClientReportEvent) // SLA scorecard, value report and review pack shared with the client portal (#489)
-  | (Base & import('./compliance').ComplianceEvent)
   | (Base & import('./connectors').ConnectorEvent) // ERP/TMS/WMS connections and their sync log (#550)
   | (Base & import('./contractlife').ContractLifeEvent) // contract lifecycle: recorded contracts and obligations (#722)
   | (Base & import('./costserve').CostServeEvent) // TDABC activity times and rates, admin-set (#721)
@@ -166,6 +165,7 @@ export type KernelEvent =
   | (Base & import('./datasharing').SharingEvent) // the data-sharing agreement (#545), admin only
   | (Base & import('./decarbon').DecarbonEvent) // decarbonisation programme: science-based target and chosen levers (#726)
   | (Base & import('./demand').DemandEvent) // demand planning: sales history, statistical runs, overrides, final plans (#712)
+  | (Base & import('./deniedlist').ComplianceEvent) // trade-compliance clearance, on the light seam (#2123)
   | (Base & import('./dnd').DndEvent)
   | (Base & import('./docks').DockEvent)
   | (Base & import('./docmake').DocMakeEvent)
