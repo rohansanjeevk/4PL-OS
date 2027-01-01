@@ -21,6 +21,7 @@ import {
   SAMPLE_PARCEL_NOTE,
   auditInvoice,
   deliveredOf,
+  filterParcelAuditLines,
   istDay,
   manifests,
   parcelLabels,
@@ -37,6 +38,9 @@ import {
   serviceName,
   trackingError,
   type Manifest,
+  type ParcelAuditQueue,
+  type ParcelBook,
+  type ParcelInvoice,
   type ParcelLabel,
   type ParcelPiece,
   type ParcelRequest,
@@ -1264,81 +1268,121 @@ function Invoices() {
       {!book.invoices.length && (
         <Empty title="No parcel invoices yet">Import one above.</Empty>
       )}
-      {book.invoices.map((inv) => {
-        const lines = auditInvoice(inv, book);
-        const over = lines.reduce(
-          (a, l) =>
-            a +
-            (l.flag === "zone" || l.flag === "weight" || l.flag === "rate"
-              ? l.over
-              : 0),
-          0,
-        );
-        return (
-          <div key={inv.id} className="rounded-[4px] border border-line p-3">
-            <div className="font-semibold">
-              {inv.carrier}, invoice {inv.number}
-              {inv.sample && (
-                <span className="ml-1 rounded-[3px] bg-hover px-1 text-[10.5px] font-normal text-muted">
-                  Sample
-                </span>
-              )}
-            </div>
-            <div className="text-muted">
-              {lines.length} line{lines.length === 1 ? "" : "s"};{" "}
-              {lines.filter((l) => l.over > 1 && l.flag !== "ok").length} billed
-              above the sheet by {inr(over)} in all
-              {lines.some((l) => l.flag === "unmatched")
-                ? `; ${lines.filter((l) => l.flag === "unmatched").length} not matched to a parcel of ours`
-                : ""}
-              .
-            </div>
-            <table className="mt-2 w-full text-left">
-              <thead className="text-[11.5px] text-muted">
-                <tr>
-                  <th className="py-1">Line</th>
-                  <th>Parcel</th>
-                  <th>Check</th>
-                  <th>Billed</th>
-                  <th>Sheet</th>
-                  <th>Above</th>
-                  <th>Evidence</th>
-                </tr>
-              </thead>
-              <tbody>
-                {lines.map((l) => (
-                  <tr
-                    key={l.line.n}
-                    className="border-t border-line align-top"
-                    data-testid="parcel-audit-line"
-                    data-flag={l.flag}
-                  >
-                    <td className="py-1">{l.line.n}</td>
-                    <td className="font-mono">
-                      {l.parcel?.ref ?? l.line.ref ?? l.line.tracking}
-                    </td>
-                    <td
-                      className={cx(
-                        l.flag !== "ok" && "font-medium text-red-700",
-                      )}
-                    >
-                      {AUDIT_FLAG_LABEL[l.flag]}
-                    </td>
-                    <td className="tnum">{inr(l.billed)}</td>
-                    <td className="tnum">
-                      {l.expected == null ? "—" : inr(l.expected)}
-                    </td>
-                    <td className="tnum">{l.over > 0 ? inr(l.over) : ""}</td>
-                    <td className="text-[11.5px] text-muted">
-                      {l.evidence.slice(1).join(" ")}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        );
-      })}
+      {book.invoices.map((inv) => (
+        <InvoiceAuditCard key={inv.id} inv={inv} book={book} />
+      ))}
+    </div>
+  );
+}
+
+function InvoiceAuditCard({ inv, book }: { inv: ParcelInvoice; book: ParcelBook }) {
+  const [queue, setQueue] = useState<ParcelAuditQueue>("all");
+  const lines = auditInvoice(inv, book);
+  const shown = filterParcelAuditLines(lines, queue);
+  const over = lines.reduce(
+    (a, l) =>
+      a +
+      (l.flag === "zone" || l.flag === "weight" || l.flag === "rate"
+        ? l.over
+        : 0),
+    0,
+  );
+  return (
+    <div className="rounded-[4px] border border-line p-3">
+      <div className="font-semibold">
+        {inv.carrier}, invoice {inv.number}
+        {inv.sample && (
+          <span className="ml-1 rounded-[3px] bg-hover px-1 text-[10.5px] font-normal text-muted">
+            Sample
+          </span>
+        )}
+      </div>
+      <div className="text-muted">
+        {lines.length} line{lines.length === 1 ? "" : "s"};{" "}
+        {lines.filter((l) => l.over > 1 && l.flag !== "ok").length} billed
+        above the sheet by {inr(over)} in all
+        {lines.some((l) => l.flag === "unmatched")
+          ? `; ${lines.filter((l) => l.flag === "unmatched").length} not matched to a parcel of ours`
+          : ""}
+        .
+      </div>
+      <div className="mt-2 flex flex-wrap items-center gap-1">
+        {(
+          [
+            ["attention", "Needs attention", "Queue: parcel invoice lines needing a look"],
+            ["above", "Billed above the sheet", "Queue: parcel invoice lines billed above the sheet"],
+            ["unmatched", "No parcel of ours", "Queue: parcel invoice lines with no parcel of ours"],
+            ["no-sheet", "Sheet not on record", "Queue: parcel invoice lines whose sheet version is not on record"],
+            ["ok", "As the sheet", "Queue: parcel invoice lines as the sheet gives"],
+            ["all", "All lines", "Queue: every parcel invoice line"],
+          ] as const
+        ).map(([v, label, aria]) => (
+          <button
+            key={v}
+            type="button"
+            aria-label={aria}
+            aria-pressed={queue === v}
+            onClick={() => setQueue(v)}
+            className={cx(
+              "min-h-[36px] rounded-[4px] px-2.5 text-[12px] sm:min-h-[26px]",
+              queue === v ? "bg-ink text-bg" : "hover:bg-hover",
+            )}
+          >
+            {label}
+          </button>
+        ))}
+        <span className="ml-auto text-[12px] text-muted" data-testid="parcel-audit-queue-count">
+          {shown.length} of {lines.length} shown
+        </span>
+      </div>
+      {!shown.length && (
+        <p className="mt-2 text-muted">No lines in this queue.</p>
+      )}
+      <div className="overflow-x-auto">
+        <table className="mt-2 w-full min-w-[720px] text-left">
+          <thead className="text-[11.5px] text-muted">
+            <tr>
+              <th className="py-1">Line</th>
+              <th>Parcel</th>
+              <th>Check</th>
+              <th>Billed</th>
+              <th>Sheet</th>
+              <th>Above</th>
+              <th>Evidence</th>
+            </tr>
+          </thead>
+          <tbody>
+            {shown.map((l) => (
+              <tr
+                key={l.line.n}
+                className="border-t border-line align-top"
+                data-testid="parcel-audit-line"
+                data-flag={l.flag}
+              >
+                <td className="py-1">{l.line.n}</td>
+                <td className="font-mono">
+                  {l.parcel?.ref ?? l.line.ref ?? l.line.tracking}
+                </td>
+                <td
+                  className={cx(
+                    l.flag !== "ok" && "font-medium text-red-700",
+                  )}
+                >
+                  {AUDIT_FLAG_LABEL[l.flag]}
+                </td>
+                <td className="tnum">{inr(l.billed)}</td>
+                <td className="tnum">
+                  {l.expected == null ? "—" : inr(l.expected)}
+                </td>
+                <td className="tnum">{l.over > 0 ? inr(l.over) : ""}</td>
+                <td className="text-[11.5px] text-muted">
+                  {l.evidence.slice(1).join(" ")}
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
     </div>
   );
 }
