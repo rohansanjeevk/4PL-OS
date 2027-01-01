@@ -107,7 +107,7 @@ ok('the market sources arrive with their screens', ['src/kernel/market.ts', 'src
 // reach shouldcost.ts from the entry.
 ok('the should-cost inputs arrive on demand', reaches('src/kernel/shouldcost.ts') === '', reaches('src/kernel/shouldcost.ts'));
 
-// The landed-cost projection (#2123) is only shown on customs and landed-cost screens: sources reads the
-// sample duty table from kernel/dutytable.ts, so landed.ts itself must not be reached by a static import
-// from the entry (once compliance is off the first screen, #2212).
-ok('the landed-cost projection arrives with its screens', reaches('src/kernel/landed.ts') === '', reaches('src/kernel/landed.ts'));
+// Trade compliance (#2123) is only shown on the Compliance screens: sources, customs readiness and the
+// security pack read the light seam in kernel/deniedlist.ts, so compliance.ts itself must not be
+// reached by a static import from the entry.
+ok('trade compliance arrives with its screens', reaches('src/kernel/compliance.ts') === '', reaches('src/kernel/compliance.ts'));
