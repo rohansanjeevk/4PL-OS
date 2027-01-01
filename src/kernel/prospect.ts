@@ -712,7 +712,7 @@ export interface ProspectReport {
   /** why the result cannot be right yet, and what to try. While it is set, no finding and no amount to claim is in the report at all */
   held?: { cause: string; fix?: string };
   /** how many bills each thing was really tested on */
-  tested: { bills: number; prices: number; tax: number; totals: number; sums: number };
+  tested?: { bills: number; prices: number; tax: number; totals: number; sums: number };
   /** kinds of finding above an agreed price that are on a large part of the bills: claimed, with this to say beside the amount */
   common?: { kind: FindingKind; bills: number; of: number; /** how far above, where most are the same */ pct?: number; text: string }[];
   /** set when nothing was found and no price could be checked: why that is no clean bill of health, in one sentence */
@@ -1728,7 +1728,7 @@ export const FEW_BILLS = 4;
 /** How many prices a rate file gives: one for two sizes is one price. */
 export const pricesIn = (rates: readonly ProspectRate[]) => new Set(rates.map((r, i) => r.cell ?? i)).size;
 /** What finding nothing means when no price was checked: only what was really tested in this file, and on how many bills. */
-function cannotSay(t: ProspectReport['tested']): string {
+function cannotSay(t: NonNullable<ProspectReport['tested']>): string {
   const on = (n: number) => (n === t.bills ? (n === 1 ? 'on it' : 'on all of them') : `on ${n.toLocaleString('en-IN')}`);
   const also = [t.tax ? `check the tax ${on(t.tax)}` : '', t.totals ? `add up the total ${on(t.totals)}` : '', t.sums ? `check quantity times rate ${on(t.sums)}` : ''].filter(Boolean);
   const list = also.length > 1 ? `, ${also.slice(0, -1).join(', ')} and ${also[also.length - 1]}` : also.length ? ` and ${also[0]}` : '';

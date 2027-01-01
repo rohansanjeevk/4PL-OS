@@ -295,9 +295,9 @@ ok('two real repeats beside two cancellations are claimed', V([['B/7', '100'], [
 
 // ---- only what was tested is named, with the number of bills ----
 const some = run('Supplier|Bill No|Bill Date|Taxable Value|IGST|Invoice Value\nHeronsgate Haulage|T1|01/11/2026|500|90|590\nHeronsgate Haulage|T2|02/11/2026|700||700\nHeronsgate Haulage|T3|03/11/2026|800|144|944');
-ok('tax on two of three bills is said of two', some.r.tested.tax === 2 && some.r.tested.totals === 3 && /these 3 bills, check the tax on 2 and add up the total on all of them\./.test(some.r.cannotSay ?? ''), some.r.cannotSay);
+ok('tax on two of three bills is said of two', some.r.tested?.tax === 2 && some.r.tested?.totals === 3 && /these 3 bills, check the tax on 2 and add up the total on all of them\./.test(some.r.cannotSay ?? ''), some.r.cannotSay);
 const noTotals = run('Supplier|Bill No|Bill Date|Amount|Invoice Value\nHeronsgate Haulage|T1|01/11/2026|500|590\nHeronsgate Haulage|T2|02/11/2026|700|826');
-ok('totals that hold a tax the file never shows were not tested', noTotals.r.tested.totals === 0 && noTotals.r.tested.tax === 0 && !/tax|total/.test(noTotals.r.cannotSay ?? 'tax'), noTotals.r.cannotSay);
+ok('totals that hold a tax the file never shows were not tested', noTotals.r.tested?.totals === 0 && noTotals.r.tested?.tax === 0 && !/tax|total/.test(noTotals.r.cannotSay ?? 'tax'), noTotals.r.cannotSay);
 
 // ---- a list that leaves some charges out is no list of wrong totals ----
 const partial = run(`Supplier|Bill No|Bill Date|Freight|Fuel|Total\n${Array.from({ length: 40 }, (_, i) => `Heronsgate Haulage|P${i}|03/11/2026|1000|100|${1100 + (i % 6 ? 0 : 60 + i)}`).join('\n')}`);
