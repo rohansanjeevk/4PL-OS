@@ -7,7 +7,7 @@ import { filterHiddenWaits, hiddenWaits, otherQueues, type HiddenWaitQueue } fro
 import { APP_LABEL, type AppId, type NeedId } from '@/kernel/paths';
 import { PROCESSES } from '@/kernel/processes';
 import { processStatus } from '@/kernel/processstatus';
-import { cx } from './bits';
+import { QueueFilter, queueShown, type QueueOption } from './QueueFilter';
 import { openStageWith } from './openStage';
 import { useUi } from './Shell';
 import { useProcessFacts } from './useProcessFacts';
@@ -21,28 +21,18 @@ export default function HiddenWaiting({ hidden, counts, above }: { hidden: AppId
   // what “What needs you now” already lists for this path is not said again
   const waits = hiddenWaits(hidden, counts, stages, other).filter((w) => !(above as readonly string[]).includes(w.key));
   const [queue, setQueue] = useState<HiddenWaitQueue>('all');
-  const shown = filterHiddenWaits(waits, queue);
+  const queueOptions: readonly QueueOption<HiddenWaitQueue>[] = [
+    ['several', 'Several waiting', 'Queue: outside-menu queues with several waiting', filterHiddenWaits(waits, 'several').length],
+    ['one', 'One waiting', 'Queue: outside-menu queues with one waiting', filterHiddenWaits(waits, 'one').length],
+    ['all', 'All queues', 'Queue: every outside-menu queue', waits.length],
+  ];
+  const shown = queueShown(waits, filterHiddenWaits(waits, queue), queueOptions.map((o) => o[3]));
   if (!waits.length) return null;
   return (
     <section aria-label="Waiting in apps outside your menu" className="rounded-card border border-line bg-raise p-3">
       <h2 className="text-section font-semibold">Waiting in apps outside your menu</h2>
       <p className="text-small text-muted">Your team’s menu leaves these apps out, but work still arrives in them. Each line opens where it is decided.</p>
-      <div className="mb-1.5 mt-2 flex flex-wrap items-center gap-1">
-        {(
-          [
-            ['several', 'Several waiting', 'Queue: outside-menu queues with several waiting'],
-            ['one', 'One waiting', 'Queue: outside-menu queues with one waiting'],
-            ['all', 'All queues', 'Queue: every outside-menu queue'],
-          ] as const
-        ).map(([v, label, aria]) => (
-          <button key={v} aria-label={aria} aria-pressed={queue === v} onClick={() => setQueue(v)} className={cx('min-h-[36px] rounded-[4px] px-2.5 text-[12px] sm:min-h-[26px]', queue === v ? 'bg-ink text-bg' : 'hover:bg-hover')}>
-            {label}
-          </button>
-        ))}
-        <span className="ml-auto text-[12px] text-muted">
-          {shown.length} of {waits.length} shown
-        </span>
-      </div>
+      <QueueFilter options={queueOptions} value={queue} onChange={setQueue} total={waits.length} shown={shown.length} groupLabel="Outside-menu queue" className="mb-1.5 mt-2" />
       {!shown.length && <p className="mb-1.5 text-[12.5px] text-muted">No queues in this queue.</p>}
       <ul className="mt-1.5 grid gap-1.5 sm:grid-cols-2">
         {shown.map((w) => (

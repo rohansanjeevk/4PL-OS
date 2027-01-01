@@ -43,7 +43,15 @@ export function CategorySection() {
   const [editing, setEditing] = useState<CategoryId | null>(null);
   const [queue, setQueue] = useState<CalendarQueue>('all');
   const [catQueue, setCatQueue] = useState<CategoryQueue>('all');
-  const shownRows = filterCategoryRows(rows, catQueue);
+  const catOptions: readonly QueueOption<CategoryQueue>[] = [
+    ['attention', 'Needs attention', 'Queue: categories needing a look', filterCategoryRows(rows, 'attention').length],
+    ['strategic', 'Strategic', 'Queue: strategic categories', filterCategoryRows(rows, 'strategic').length],
+    ['bottleneck', 'Bottleneck', 'Queue: bottleneck categories', filterCategoryRows(rows, 'bottleneck').length],
+    ['leverage', 'Leverage', 'Queue: leverage categories', filterCategoryRows(rows, 'leverage').length],
+    ['routine', 'Routine', 'Queue: routine categories', filterCategoryRows(rows, 'routine').length],
+    ['all', 'All categories', 'Queue: every category', rows.length],
+  ];
+  const shownRows = queueShown(rows, filterCategoryRows(rows, catQueue), catOptions.map((o) => o[3]));
   const calendarOptions: readonly QueueOption<CalendarQueue>[] = [
     ['action', 'Needs action now', 'Queue: sourcing lanes needing action now', filterCalendarRows(calendar, 'action').length],
     ['due-soon', 'Tender soon', 'Queue: sourcing lanes to tender soon', filterCalendarRows(calendar, 'due-soon').length],
@@ -86,25 +94,7 @@ export function CategorySection() {
               <p className="mt-1 max-w-[520px] text-[11.5px] text-muted">By carrier and lane are the breakdown above; by category is the table below. Every grouping adds up to the same approved spend.</p>
             </div>
           </div>
-          <div className="mt-4 flex flex-wrap items-center gap-1">
-            {(
-              [
-                ['attention', 'Needs attention', 'Queue: categories needing a look'],
-                ['strategic', 'Strategic', 'Queue: strategic categories'],
-                ['bottleneck', 'Bottleneck', 'Queue: bottleneck categories'],
-                ['leverage', 'Leverage', 'Queue: leverage categories'],
-                ['routine', 'Routine', 'Queue: routine categories'],
-                ['all', 'All categories', 'Queue: every category'],
-              ] as const
-            ).map(([v, label, aria]) => (
-              <button key={v} aria-label={aria} aria-pressed={catQueue === v} onClick={() => setCatQueue(v)} className={cx('min-h-[36px] rounded-[4px] px-2.5 text-[12px] sm:min-h-[26px]', catQueue === v ? 'bg-ink text-bg' : 'hover:bg-hover')}>
-                {label}
-              </button>
-            ))}
-            <span className="ml-auto text-[12px] text-muted" data-testid="category-queue-count">
-              {shownRows.length} of {rows.length} shown
-            </span>
-          </div>
+          <QueueFilter options={catOptions} value={catQueue} onChange={setCatQueue} total={rows.length} shown={shownRows.length} groupLabel="Category queue" countTestId="category-queue-count" className="mt-4" />
           {!shownRows.length && <p className="mt-2 text-muted">No categories in this queue.</p>}
           <div className="max-lg:overflow-x-auto">
           <table className="mt-2 w-full max-w-[1100px]" aria-label="Categories">

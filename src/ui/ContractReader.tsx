@@ -7,6 +7,7 @@ import { readContractWithClaude, readPdf } from '@/kernel/aitasks';
 import { SAMPLE_CONTRACT, draftCards, filterTerms, readByRules, verify, type Reading, type Term, type TermQueue } from '@/kernel/contract';
 import { LOC, LOCATIONS, PARTIES, PARTY } from '@/kernel/ref';
 import { Btn, cx, Waiting } from './bits';
+import { QueueFilter, queueShown, type QueueOption } from './QueueFilter';
 
 const toDay = (t?: number) => (t == null ? '' : new Date(t).toISOString().slice(0, 10));
 const fromDay = (v: string, end = false) => (v ? Date.parse(`${v}T00:00:00Z`) + (end ? 864e5 - 1 : 0) : undefined);
@@ -67,7 +68,13 @@ export function ContractReader({ onClose }: { onClose: () => void }) {
     setReading(verify(text, readByRules(text)));
   };
   const terms = useMemo(() => (reading ? reading.terms.filter((t) => !off.has(t.id)) : []), [reading, off]);
-  const shownTerms = reading ? filterTerms(reading.terms, queue) : [];
+  const termOptions: readonly QueueOption<TermQueue>[] = [
+    ['money', 'Money', 'Queue: contract terms about money', reading ? filterTerms(reading.terms, 'money').length : 0],
+    ['freetime', 'Free time', 'Queue: contract terms about free time', reading ? filterTerms(reading.terms, 'freetime').length : 0],
+    ['parties', 'Who, where and when', 'Queue: contract terms about who, where and when', reading ? filterTerms(reading.terms, 'parties').length : 0],
+    ['all', 'All terms', 'Queue: every contract term read', reading?.terms.length ?? 0],
+  ];
+  const shownTerms = queueShown(reading?.terms ?? [], reading ? filterTerms(reading.terms, queue) : [], termOptions.map((o) => o[3]));
   const draft = useMemo(() => draftCards(terms, choose, k.rateCards), [terms, choose, k.rateCards]);
   const found = {
     partyId: terms.find((t) => t.kind === 'carrier')?.partyId,
@@ -134,23 +141,7 @@ export function ContractReader({ onClose }: { onClose: () => void }) {
           <h3 className="text-[13px] font-semibold">
             {reading.terms.length} terms read {reading.by === 'claude' ? 'by Claude, each checked against the text' : 'by the rule-based reader'}
           </h3>
-          <div className="mt-1.5 flex flex-wrap items-center gap-1">
-            {(
-              [
-                ['money', 'Money', 'Queue: contract terms about money'],
-                ['freetime', 'Free time', 'Queue: contract terms about free time'],
-                ['parties', 'Who, where and when', 'Queue: contract terms about who, where and when'],
-                ['all', 'All terms', 'Queue: every contract term read'],
-              ] as [TermQueue, string, string][]
-            ).map(([v, label, aria]) => (
-              <button key={v} aria-label={aria} aria-pressed={queue === v} onClick={() => setQueue(v)} className={cx('min-h-[36px] rounded-[4px] px-2.5 text-[12px] sm:min-h-[26px]', queue === v ? 'bg-ink text-bg' : 'hover:bg-hover')}>
-                {label}
-              </button>
-            ))}
-            <span className="ml-auto text-[12px] text-muted">
-              Showing {shownTerms.length} of {reading.terms.length}
-            </span>
-          </div>
+          <QueueFilter options={termOptions} value={queue} onChange={setQueue} total={reading.terms.length} shown={shownTerms.length} groupLabel="Contract term queue" className="mt-1.5" />
           {!shownTerms.length ? (
             <p className="mt-1.5 text-[12.5px] text-muted">No terms in this queue.</p>
           ) : (
