@@ -126,3 +126,7 @@ ok('the network panel arrives on demand', reaches('src/kernel/panel.ts') === '',
 // class names from kernel/roadclasses.ts, so roads.ts itself must not be reached by a static
 // import from the entry.
 ok('the road routing arrives with its screens', reaches('src/kernel/roads.ts') === '', reaches('src/kernel/roads.ts'));
+
+// Past-action precedents (#2123) are only shown on the precedents and agents screens: the kernel's
+// sandbox seeding loads practiceHistory from precedent.ts on demand, so no static import may reach it.
+ok('the past-action precedents arrive on demand', reaches('src/kernel/precedent.ts') === '', reaches('src/kernel/precedent.ts'));
