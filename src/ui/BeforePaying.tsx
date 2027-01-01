@@ -11,6 +11,7 @@ import { projectPay } from '@/kernel/payables';
 import { publishedLately } from '@/kernel/financeaudit';
 import type { StagingItem } from '@/kernel/intake';
 import { Btn, cx, Empty, Intro, PageHead, SectionHead, Stat } from './bits';
+import { QueueFilter, queueFilterVisible, type QueueOption } from './QueueFilter';
 import { Def } from './Explore';
 import { day, dur } from './format';
 import { settleInvoiceItem } from './invoiceitem';
@@ -33,7 +34,15 @@ export function BeforePaying({ onOpen, onComplete }: { onOpen: (invoiceId: strin
   const [msg, setMsg] = useState<{ ok: boolean; t: string } | null>(null);
   const [queue, setQueue] = useState<PayQueue>('all');
   const waiting = board.rows.filter((r) => r.outcome !== 'decided');
-  const shown = filterPayRows(board.rows, queue, k.now);
+  const queueOptions: readonly QueueOption<PayQueue>[] = [
+    ['attention', 'Needs attention', 'Queue: invoices needing a look before paying', filterPayRows(board.rows, 'attention', k.now).filter((r) => r.outcome !== 'decided').length],
+    ['pastdue', 'Past due', 'Queue: invoices past their due day', filterPayRows(board.rows, 'pastdue', k.now).filter((r) => r.outcome !== 'decided').length],
+    ['duesoon', 'Due within a week', 'Queue: invoices due within a week', filterPayRows(board.rows, 'duesoon', k.now).filter((r) => r.outcome !== 'decided').length],
+    ['later', 'Due later', 'Queue: invoices due after a week', filterPayRows(board.rows, 'later', k.now).filter((r) => r.outcome !== 'decided').length],
+    ['nodue', 'No due date', 'Queue: invoices with no due day yet', filterPayRows(board.rows, 'nodue', k.now).filter((r) => r.outcome !== 'decided').length],
+    ['all', 'All invoices', 'Queue: every invoice waiting', filterPayRows(board.rows, 'all', k.now).filter((r) => r.outcome !== 'decided').length],
+  ];
+  const shown = queueFilterVisible(waiting.length, queueOptions.map((o) => o[3])) ? filterPayRows(board.rows, queue, k.now) : board.rows;
   const of = (o: PayRow['outcome']) => shown.filter((r) => r.outcome === o);
   // the filter changes only which rows are shown; approving still covers every invoice that agrees
   const agrees = board.rows.filter((r) => r.outcome === 'agrees');
@@ -120,25 +129,7 @@ export function BeforePaying({ onOpen, onComplete }: { onOpen: (invoiceId: strin
       ) : (
         <div className="pb-6">
           {waiting.length > 0 && (
-            <div className="flex flex-wrap items-center gap-1 px-5 pt-3" role="group" aria-label="Invoices queue">
-              {(
-                [
-                  ['attention', 'Needs attention', 'Queue: invoices needing a look before paying'],
-                  ['pastdue', 'Past due', 'Queue: invoices past their due day'],
-                  ['duesoon', 'Due within a week', 'Queue: invoices due within a week'],
-                  ['later', 'Due later', 'Queue: invoices due after a week'],
-                  ['nodue', 'No due date', 'Queue: invoices with no due day yet'],
-                  ['all', 'All invoices', 'Queue: every invoice waiting'],
-                ] as [PayQueue, string, string][]
-              ).map(([val, label, aria]) => (
-                <button key={val} aria-label={aria} aria-pressed={queue === val} onClick={() => setQueue(val)} className={cx('min-h-[36px] rounded-[4px] px-2.5 text-[12px] sm:min-h-[26px]', queue === val ? 'bg-ink text-bg' : 'hover:bg-hover')}>
-                  {label}
-                </button>
-              ))}
-              <span className="ml-2 text-[12px] text-muted" data-testid="pay-queue-count">
-                {shown.filter((r) => r.outcome !== 'decided').length} of {waiting.length} shown
-              </span>
-            </div>
+            <QueueFilter options={queueOptions} value={queue} onChange={setQueue} total={waiting.length} shown={shown.filter((r) => r.outcome !== 'decided').length} groupLabel="Invoices queue" countTestId="pay-queue-count" className="px-5 pt-3" />
           )}
           {waiting.length > 0 && shown.every((r) => r.outcome === 'decided') && <p className="px-5 pt-2 text-muted">No invoice in this queue.</p>}
           <Group id="arrived" title="Arrived, not checked yet" rows={of('arrived')} row={row} />

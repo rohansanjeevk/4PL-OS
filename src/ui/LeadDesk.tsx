@@ -10,6 +10,7 @@ import { CLIENT } from '@/kernel/ref';
 import type { ExceptionState } from '@/kernel/types';
 import { useUi } from './Shell';
 import { Btn, cx, Sev } from './bits';
+import { QueueFilter, queueShown, type QueueOption } from './QueueFilter';
 import { rel } from './format';
 
 const DUTY = 'lead.exceptions' as const;
@@ -120,8 +121,14 @@ export function LeadCard({ x, p }: { x: ExceptionState; p: BookedProposal | unde
   const { cause, decide, told } = (p.params ?? {}) as { cause?: string | null; decide?: string; told?: boolean };
   const members = membersOf(p);
   const listed = members.flatMap((m) => ({ x: k.exceptions.find((v) => v.id === m.x), s: k.shipments.get(m.sid) })).flatMap((m) => (m.x && m.s ? [{ x: m.x, s: m.s }] : []));
+  const queueOptions: readonly QueueOption<BriefQueue>[] = [
+    ['attention', 'Needs attention', 'Queue: brief exceptions needing a look', filterBriefMembers(listed.map((m) => m.x), 'attention').length],
+    ['open', 'Still open', 'Queue: brief exceptions still open', filterBriefMembers(listed.map((m) => m.x), 'open').length],
+    ['settled', 'Settled', 'Queue: brief exceptions settled', filterBriefMembers(listed.map((m) => m.x), 'settled').length],
+    ['all', 'All in brief', 'Queue: every exception in the brief', filterBriefMembers(listed.map((m) => m.x), 'all').length],
+  ];
   const inQueue = new Set(filterBriefMembers(listed.map((m) => m.x), queue));
-  const shown = listed.filter((m) => inQueue.has(m.x));
+  const shown = queueShown(listed, listed.filter((m) => inQueue.has(m.x)), queueOptions.map((o) => o[3]));
   const s = k.shipments.get(x.shipmentId);
   // the list above already names each one, so only the other facts follow it
   const facts = members.length ? p.evidence.filter((e) => e.source !== 'the rule') : p.evidence;
@@ -158,23 +165,7 @@ export function LeadCard({ x, p }: { x: ExceptionState; p: BookedProposal | unde
         </p>
       )}
       {members.length > 0 && (
-        <div className="mb-1.5 mt-2 flex flex-wrap items-center gap-1">
-          {(
-            [
-              ['attention', 'Needs attention', 'Queue: brief exceptions needing a look'],
-              ['open', 'Still open', 'Queue: brief exceptions still open'],
-              ['settled', 'Settled', 'Queue: brief exceptions settled'],
-              ['all', 'All in brief', 'Queue: every exception in the brief'],
-            ] as const
-          ).map(([v, label, aria]) => (
-            <button key={v} aria-label={aria} aria-pressed={queue === v} onClick={() => setQueue(v)} className={cx('min-h-[36px] rounded-[4px] px-2.5 text-[12px] sm:min-h-[26px]', queue === v ? 'bg-ink text-bg' : 'hover:bg-hover')}>
-              {label}
-            </button>
-          ))}
-          <span className="ml-auto text-[12px] text-muted">
-            {shown.length} of {listed.length} shown
-          </span>
-        </div>
+        <QueueFilter options={queueOptions} value={queue} onChange={setQueue} total={listed.length} shown={shown.length} groupLabel="Brief exceptions queue" className="mb-1.5 mt-2" />
       )}
       {members.length > 0 && !shown.length && <p className="mb-1.5 text-[12.5px] text-muted">No exceptions in this queue.</p>}
       {members.length > 0 && (
