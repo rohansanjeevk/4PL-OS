@@ -50,23 +50,25 @@ const n = (x: number) => x.toLocaleString('en-IN');
 /** "2 of 3 lines have something to ask about": a count, not a rate, because it is about this person's own few files. */
 export const askLines = (r: ProspectReport) => (!r.lineErrors.n ? { count: 'None', what: 'of the lines could be checked' } : { count: `${n(r.lineErrors.k)} of ${n(r.lineErrors.n)}`, what: `${r.unchecked.length ? 'checked lines' : 'lines'} ${r.lineErrors.k === 1 ? 'has' : 'have'} something to ask about` });
 
-export const tested = (r: ProspectReport) => r.tested ?? { bills: r.counts.invoices, prices: 0, tax: 0, totals: 0, sums: 0 };
+export const tested = (r: ProspectReport) => r.tested ?? { bills: r.counts.invoices, prices: 0, tax: 0, totals: 0, sums: 0, weights: 0, repeats: true };
 const bills = (x: number) => `${n(x)} bill${x === 1 ? '' : 's'}`;
 export const looked = (r: ProspectReport) => bills(tested(r).bills);
 /** What was really tested, and on how many bills: nothing is named that the file did not let the check look at. */
 export function testedOn(r: ProspectReport): { what: string; short: string; n: number }[] {
   const t = tested(r);
   return [
-    { what: 'Billed twice', short: 'repeats', n: t.bills },
+    // by the company's own entry number no bill can show twice, so that was not looked for
+    { what: 'Billed twice', short: 'repeats', n: t.repeats ? t.bills : 0 },
     { what: 'Price against the agreed rate', short: 'prices', n: t.prices },
     { what: 'GST', short: 'tax', n: t.tax },
     { what: 'Bill total against its lines', short: 'totals', n: t.totals },
     { what: 'Quantity times rate', short: 'quantity times rate', n: t.sums },
-  ].filter((x, i) => !i || x.n > 0);
+    { what: 'Weight times rate', short: 'weight times rate', n: t.weights },
+  ].filter((x) => x.n > 0);
 }
 const and = (xs: string[]) => (xs.length > 1 ? `${xs.slice(0, -1).join(', ')} and ${xs[xs.length - 1]}` : xs[0] ?? '');
-export const testedShort = (r: ProspectReport) => `for ${and(testedOn(r).map((x) => x.short))}`;
-const wasTested = (r: ProspectReport) => `${looked(r)} ${tested(r).bills === 1 ? 'was' : 'were'} looked at for ${and(testedOn(r).map((x) => (x.n === tested(r).bills ? x.short : `${x.short} (on ${n(x.n)})`)))}`;
+export const testedShort = (r: ProspectReport) => (testedOn(r).length ? `for ${and(testedOn(r).map((x) => x.short))}` : 'nothing in them could be tested');
+const wasTested = (r: ProspectReport) => `${looked(r)} ${tested(r).bills === 1 ? 'was' : 'were'} looked at${testedOn(r).length ? ' for ' : ', and nothing in them could be tested'}${and(testedOn(r).map((x) => (x.n === tested(r).bills ? x.short : `${x.short} (on ${n(x.n)})`)))}`;
 /** What was found, in two or three words, when there is no amount to ask about. The audit says in `cannotSay` when that is no clean bill of health. */
 export const nothingFound = (r: ProspectReport, rates: boolean) => (r.queries.length || !rates ? 'No clear mistake' : r.cannotSay ? 'No price checked' : 'Nothing to ask about');
 

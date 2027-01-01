@@ -355,6 +355,78 @@ test('a price above the agreed one on most bills is asked about, with the dates 
   expect(seen.errors).toEqual([]);
 });
 
+/** Whether the browser would ask before this page is left. */
+const asksToLeave = (page: Page) => page.evaluate(() => { const e = new Event('beforeunload', { cancelable: true }); window.dispatchEvent(e); return e.defaultPrevented; });
+test('leaving the page is asked about only with a file of one’s own, and not once the report is saved', async ({ page }) => {
+  const seen = await open(page);
+  await page.evaluate(() => { window.print = () => window.dispatchEvent(new Event('afterprint')); });
+  expect(await asksToLeave(page), 'nothing opened').toBe(false);
+  await page.getByRole('button', { name: 'Show me' }).click();
+  await page.getByRole('button', { name: /six months of made-up/ }).click();
+  await expect(report(page)).toBeVisible({ timeout: 30_000 });
+  expect(await asksToLeave(page), 'the made-up company’s report').toBe(false);
+  await step(page, 1).click();
+  const choose = async (name: string) => {
+    await page.getByLabel('Carrier invoices file').setInputFiles(csv(name, INVOICES));
+    await expect(page.getByTestId('understood-1')).toContainText('3 invoices');
+    if (!(await run(page).isVisible())) await page.getByRole('button', { name: 'I don’t have my rates to hand' }).click();
+  };
+  await choose('mine.csv');
+  expect(await asksToLeave(page), 'a file of one’s own').toBe(true);
+  await run(page).click();
+  await expect(report(page)).toBeVisible();
+  expect(await asksToLeave(page), 'its report, not saved').toBe(true);
+  const [file] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: 'Download Excel' }).click()]);
+  expect(file.suggestedFilename()).toMatch(/\.xlsx$/);
+  await expect.poll(() => asksToLeave(page), 'downloaded').toBe(false);
+  if (!(await page.getByLabel('Carrier invoices file').isVisible())) await step(page, 1).click();
+  await page.getByLabel('Carrier invoices file').setInputFiles(csv('again.csv', INVOICES));
+  await expect(page.getByTestId('prospect-invoices-read')).toContainText('again.csv:');
+  expect(await asksToLeave(page), 'another file').toBe(true);
+  if (!(await run(page).isVisible())) await step(page, 3).click();
+  await run(page).click();
+  await expect(report(page)).toBeVisible();
+  await page.getByRole('button', { name: 'Print or save as PDF' }).click();
+  await expect.poll(() => asksToLeave(page), 'printed').toBe(false);
+  expect(seen.errors).toEqual([]);
+});
+
+test('our own entry number, weight times rate, a list of bills, and money chosen as the bill number are each said', async ({ page }) => {
+  const seen = await open(page);
+  const rows = (n: number, f: (i: number) => string) => Array.from({ length: n }, (_, i) => f(i)).join('\n');
+  const day = (i: number) => `${String((i % 28) + 1).padStart(2, '0')}/11/2026`;
+  const choose = async (name: string, text: string) => {
+    if (!(await page.getByLabel('Carrier invoices file').isVisible())) await step(page, 1).click();
+    await page.getByLabel('Carrier invoices file').setInputFiles(csv(name, text));
+    await expect(page.getByTestId('prospect-invoices-read')).toContainText(`${name}:`);
+  };
+  const check = async () => {
+    if (!(await run(page).isVisible())) await step(page, 3).click();
+    await run(page).click();
+  };
+  const heavy = `Voucher No,Supplier,Bill Date,Weight Kg,Rate per Kg,Amount\n${rows(8, (i) => `V${i},Heronsgate Haulage,${day(i)},${500 + i * 50},8,${(500 + i * 50) * 8}`)}`;
+  await choose('heavy.csv', heavy);
+  await page.getByRole('button', { name: 'I don’t have my rates to hand' }).click();
+  await step(page, 1).click();
+  await expect(page.getByTestId('entry-number')).toContainText('“Voucher No” looks like your own entry number');
+  await check();
+  await expect(page.getByTestId('prospect-headline')).toContainText('a bill sent twice can’t show by it');
+  await expect(report(page).getByRole('table', { name: 'What was checked' }).getByRole('row')).toHaveText(['Weight times rateall 8 bills']);
+  const partial = `Supplier,Bill No,Bill Date,Freight,Fuel,Total\n${rows(60, (i) => `Heronsgate Haulage,P${i},${day(i)},${1000 + i * 7},100,${1100 + i * 7 + (i % 5 ? 0 : 60 + i)}`)}`;
+  await choose('partial.csv', partial);
+  await check();
+  await expect(report(page).getByRole('table', { name: 'Also worth a look' })).toContainText(/The bills: P0, P5, .* more\./);
+  const register = `Supplier,Bill No,Bill Date,Freight,Total\n${rows(8, (i) => `Heronsgate Haulage,H${i},${day(i)},${18000 + 1000 * (i >> 1)},${18000 + 1000 * (i >> 1)}`)}`;
+  await choose('register.csv', register);
+  await step(page, 1).click();
+  await page.locator('#step-1').getByText('Columns', { exact: true }).click();
+  await page.getByLabel('Column for Invoice number', { exact: true }).selectOption('Total');
+  await check();
+  await expect(page.getByTestId('check-held')).toContainText(/“Total” looks like amounts, not bill numbers\.\s*Which column has the number of each bill\?/);
+  await expect(page.getByTestId('check-held').getByRole('list')).toHaveCount(0);
+  expect(seen.errors).toEqual([]);
+});
+
 test('the made-up company from a phone’s own button', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await open(page);
