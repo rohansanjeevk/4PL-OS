@@ -14,8 +14,6 @@ import { flatten, project } from './projector';
 import { makeProjector } from './snapshot';
 import { eventVersions, identityKey, stableMap, typesKey } from './projectionmemo';
 import { deriveExceptions } from './rules';
-import { paperEvents, papersFor } from './practicepapers';
-import { answersDue } from './practicereplies';
 import { projectAsked } from './customsasked';
 import { creationEvent, dueEvents, makePlan, newBatchSeed, silentWindow } from './sim';
 import { evtId, hash, H, D } from './ids';
@@ -35,6 +33,7 @@ import { guardLivePrices } from './liveprice';
 import { guardCredits } from './credit';
 import { setFx, type Ccy } from './orders';
 import { BOX_TYPES, oceanLeg } from './boxchoice';
+import { practiceHistory } from './precedent';
 import { practiceHandling } from './knowhowpractice';
 import { practiceRecoveries, projectRecoveries } from './recovery';
 import type { PracticeResult } from './findings';
@@ -1349,6 +1348,7 @@ export function KernelProvider({ children, backend: prepared }: { children: Reac
   const simGenerate = useCallback(
     async (n: number, onProgress?: (done: number) => void, historyDays = 0) => {
       if (wsRef.current === 'live') throw new Error('The simulator only runs in the sandbox workspace.');
+      const { papersFor } = await import('./practicepapers'); // on demand (#2123): only the simulator writes practice papers
       const shipper = practiceShipperPlanning({ canSimulate: wsRef.current === 'sandbox', kind: practiceKindRef.current }); // the practice shipper (#494)
       const t = clock.now();
       const batchSeed = newBatchSeed(shipments.size, n, historyDays);
@@ -1378,6 +1378,7 @@ export function KernelProvider({ children, backend: prepared }: { children: Reac
   const simScale = useCallback(
     async (n: number, historyDays: number, onProgress?: (done: number) => void) => {
       if (wsRef.current === 'live') throw new Error('The simulator only runs in the sandbox workspace.');
+      const { papersFor } = await import('./practicepapers'); // on demand (#2123), as above
       const shipper = practiceShipperPlanning({ canSimulate: wsRef.current === 'sandbox', kind: practiceKindRef.current }); // the practice shipper (#494)
       const t = clock.now();
       const batchSeed = newBatchSeed(shipments.size, n, historyDays);
@@ -1446,6 +1447,7 @@ export function KernelProvider({ children, backend: prepared }: { children: Reac
     [put],
   );
   const simTick = useCallback(async () => {
+    const { paperEvents } = await import('./practicepapers'); // on demand (#2123), as above
     const t = clock.now();
     let written = 0;
     const jobs: Promise<void>[] = [];
@@ -2532,7 +2534,6 @@ export function KernelProvider({ children, backend: prepared }: { children: Reac
   );
   const addPracticeHistory = useCallback(async () => {
     if (wsRef.current === 'live') throw new Error('Practice history is for the sandbox only.');
-    const { practiceHistory } = await import('./precedent'); // on demand (#2123): only this sandbox seeding needs it at the start
     const evs = practiceHistory([...archived.values(), ...shipments.values()], new Set(exceptions.map((x) => x.id)), clock.now());
     if (evs.length) await putBatch(evs, 'sim', `${evs.length / 2} practice resolutions`);
     return evs.length / 2;
@@ -2559,7 +2560,6 @@ export function KernelProvider({ children, backend: prepared }: { children: Reac
   const addPracticeHandling = useCallback(async () => {
     if (wsRef.current === 'live') throw new Error('Practice handling is for the sandbox only.');
     const t = clock.now();
-    const { practiceHistory } = await import('./precedent'); // on demand (#2123), as above
     const hist = practiceHistory([...archived.values(), ...shipments.values()], new Set(exceptions.map((x) => x.id)), t);
     const evs = [...hist, ...practiceHandling([...events, ...hist], t)];
     if (evs.length) await putBatch(evs, 'sim', `${evs.length} practice handling events`);
@@ -2700,15 +2700,24 @@ export function KernelProvider({ children, backend: prepared }: { children: Reac
   const answering = useRef(new Set<string>());
   useEffect(() => {
     if (workspace !== 'sandbox' || !confirmed || !canWrite || !askedP.size || viewAt !== null) return; // nothing is written in the past view (#1379)
-    const have = new Set(stagingDocs.map((d) => d.id));
-    const due = answersDue({ asked: askedP, ships: shipments, docs: docsP.docs, now: clock.now(), has: (id) => have.has(id) || answering.current.has(id) });
-    for (const it of due.items) {
-      answering.current.add(it.id);
-      put(`staging/${it.id}`, JSON.parse(JSON.stringify(it))).catch(() => answering.current.delete(it.id));
-    }
-    if (due.next == null) return;
-    const t = setTimeout(() => setAnswerRound((n) => n + 1), Math.max(500, due.next - clock.now() + 200));
-    return () => clearTimeout(t);
+    let live = true;
+    let t: ReturnType<typeof setTimeout> | undefined;
+    void (async () => {
+      const { answersDue } = await import('./practicereplies'); // on demand (#2123): only the sandbox answers paper requests
+      if (!live) return;
+      const have = new Set(stagingDocs.map((d) => d.id));
+      const due = answersDue({ asked: askedP, ships: shipments, docs: docsP.docs, now: clock.now(), has: (id) => have.has(id) || answering.current.has(id) });
+      for (const it of due.items) {
+        answering.current.add(it.id);
+        put(`staging/${it.id}`, JSON.parse(JSON.stringify(it))).catch(() => answering.current.delete(it.id));
+      }
+      if (due.next == null) return;
+      t = setTimeout(() => setAnswerRound((n) => n + 1), Math.max(500, due.next - clock.now() + 200));
+    })();
+    return () => {
+      live = false;
+      clearTimeout(t);
+    };
   }, [workspace, confirmed, canWrite, askedP, stagingDocs, shipments, docsP, put, answerRound, viewAt]);
 
   // made-up rate cards and diesel prices come with the sandbox's practice data (#430): seeded once it holds
