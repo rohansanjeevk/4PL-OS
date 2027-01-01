@@ -30,22 +30,24 @@ export function PracticeEdi() {
   if (!k.canSimulate) return null;
   const options = [...k.shipments.values()].filter(s => !!s.plan.sim && s.events.every(e => e.ws !== 'live'));
   const tenders = practiceEdiTenders(k.loads.values(), k.now, k.canSimulate);
-  const preview990 = (response: 'accepted' | 'rejected') => {
+  const preview990 = async (response: 'accepted' | 'rejected') => {
     setTenderMessage('');
     try {
+      const edi = await sources.practiceEdi.load();
       const choice = tenders.find(t => t.key === selectedTender);
       if (!choice) throw new Error('Choose a current practice tender.');
-      const file = sources.practiceEdi.sample990(k.workspace, choice.load.ref, PARTY[choice.tender.partyId].code, response);
-      const result = sources.practiceEdi.read(k.workspace, file.name, file.text, k.shipments, tm.viewNow(), [...k.loads.values()]);
+      const file = edi.practiceEdi990Sample(k.workspace, choice.load.ref, PARTY[choice.tender.partyId].code, response);
+      const result = edi.readPracticeEdi(k.workspace, file.name, file.text, k.shipments, tm.viewNow(), [...k.loads.values()]);
       if (result.status !== 'ok' || result.tenderCandidate?.tenderId !== choice.tender.id) throw new Error(result.reason ?? 'The sample does not uniquely match this tender.');
       setTenderMessage(`Simulated X12 990: ${PARTY[choice.tender.partyId].name} ${response === 'accepted' ? 'accepts' : 'declines'} ${choice.load.ref}. Review only: no response was recorded and no load was booked.`);
     } catch (e) { setTenderMessage(`Sample refused: ${(e as Error).message}`); }
   };
-  const previewWarehouse = (kind: 'x12-945' | 'x12-856' | 'x12-940') => {
+  const previewWarehouse = async (kind: 'x12-945' | 'x12-856' | 'x12-940') => {
     setWarehouseMessage('');
     try {
-      const file = sources.practiceEdi.sample(k.workspace, kind);
-      const result = sources.practiceEdi.read(k.workspace, file.name, file.text, k.shipments, tm.viewNow(), [...k.loads.values()]);
+      const edi = await sources.practiceEdi.load();
+      const file = edi.practiceEdiSample(k.workspace, kind);
+      const result = edi.readPracticeEdi(k.workspace, file.name, file.text, k.shipments, tm.viewNow(), [...k.loads.values()]);
       const candidate = result.dispatchCandidate ?? result.shipNoticeCandidate ?? result.shippingOrderCandidate;
       const items = candidate?.items.map(item => `${'quantityShipped' in item ? item.quantityShipped : item.quantityOrdered} ${item.unit} of ${item.productId}`).join(', ');
       if (result.status !== 'ok' || !candidate?.simulated || result.events.length || result.staging
@@ -63,11 +65,12 @@ export function PracticeEdi() {
       }
     } catch (e) { setWarehouseMessage(`Sample refused: ${(e as Error).message}`); }
   };
-  const previewStatus = (kind: 'x12-214' | 'iftsta') => {
+  const previewStatus = async (kind: 'x12-214' | 'iftsta') => {
     setStatusMessage('');
     try {
-      const file = sources.practiceEdi.sample(k.workspace, kind);
-      const result = sources.practiceEdi.read(k.workspace, file.name, file.text, k.shipments, tm.viewNow(), [...k.loads.values()]);
+      const edi = await sources.practiceEdi.load();
+      const file = edi.practiceEdiSample(k.workspace, kind);
+      const result = edi.readPracticeEdi(k.workspace, file.name, file.text, k.shipments, tm.viewNow(), [...k.loads.values()]);
       const expectedFormat = kind === 'x12-214' ? 'X12 214' : 'IFTSTA';
       const candidate = result.staging?.candidates[0];
       const milestone = result.events[0];
@@ -85,11 +88,12 @@ export function PracticeEdi() {
       setStatusMessage(`Simulated ${expectedFormat} status${reference ? `: reference ${reference},` : ':'} status ${code} at ${location}. Review only: nothing was recorded, and no milestone or staging item was recorded.`);
     } catch (e) { setStatusMessage(`Sample refused: ${(e as Error).message}`); }
   };
-  const preview204 = () => {
+  const preview204 = async () => {
     setLoadTenderMessage('');
     try {
-      const file = sources.practiceEdi.sample(k.workspace, 'x12-204');
-      const result = sources.practiceEdi.read(k.workspace, file.name, file.text, k.shipments, tm.viewNow(), [...k.loads.values()]);
+      const edi = await sources.practiceEdi.load();
+      const file = edi.practiceEdiSample(k.workspace, 'x12-204');
+      const result = edi.readPracticeEdi(k.workspace, file.name, file.text, k.shipments, tm.viewNow(), [...k.loads.values()]);
       const c = result.loadTenderCandidate;
       const sum = (role: 'load' | 'unload', field: 'weight' | 'pieces') => c?.stops.filter(s => s.role === role).reduce((total, s) => total + s[field], 0);
       if (result.status !== 'ok' || result.format !== 'X12 204' || !c?.simulated || result.events.length || result.staging
@@ -103,11 +107,12 @@ export function PracticeEdi() {
       setLoadTenderMessage(`Simulated X12 204 load tender: load ${c.loadId}, purchase order ${c.purchaseOrder}, carrier ${c.carrierCode}, payment ${c.paymentMethod}. Stops: ${stops}. Total ${c.totalWeight} L, ${c.totalPieces} pieces. Review only: nothing was recorded, and no booking, award or staging item was recorded.`);
     } catch (e) { setLoadTenderMessage(`Sample refused: ${(e as Error).message}`); }
   };
-  const previewDesadv = () => {
+  const previewDesadv = async () => {
     setDespatchMessage('');
     try {
-      const file = sources.practiceEdi.sample(k.workspace, 'desadv');
-      const result = sources.practiceEdi.read(k.workspace, file.name, file.text, k.shipments, tm.viewNow(), [...k.loads.values()]);
+      const edi = await sources.practiceEdi.load();
+      const file = edi.practiceEdiSample(k.workspace, 'desadv');
+      const result = edi.readPracticeEdi(k.workspace, file.name, file.text, k.shipments, tm.viewNow(), [...k.loads.values()]);
       const c = result.despatchAdviceCandidate;
       const isoDate = (value: string) => /^\d{4}-\d{2}-\d{2}$/.test(value) && !Number.isNaN(Date.parse(`${value}T00:00:00Z`)) && new Date(`${value}T00:00:00Z`).toISOString().slice(0, 10) === value;
       if (result.status !== 'ok' || result.format !== 'DESADV' || !c?.simulated || result.events.length || result.staging
@@ -126,11 +131,12 @@ export function PracticeEdi() {
       setDespatchMessage(`Simulated EDIFACT DESADV despatch advice: document ${c.documentId}, purchase order ${c.purchaseOrder}, despatched ${c.despatchedDate} from ${c.shipFrom} to ${c.shipTo}. Items: ${items}. Total ${c.totalUnits} PCE. Review only: nothing was recorded, and no receipt, stock movement, staging item or booking was recorded.`);
     } catch (e) { setDespatchMessage(`Sample refused: ${(e as Error).message}`); }
   };
-  const previewIftmin = () => {
+  const previewIftmin = async () => {
     setInstructionMessage('');
     try {
-      const file = sources.practiceEdi.sample(k.workspace, 'iftmin');
-      const result = sources.practiceEdi.read(k.workspace, file.name, file.text, k.shipments, tm.viewNow(), [...k.loads.values()]);
+      const edi = await sources.practiceEdi.load();
+      const file = edi.practiceEdiSample(k.workspace, 'iftmin');
+      const result = edi.readPracticeEdi(k.workspace, file.name, file.text, k.shipments, tm.viewNow(), [...k.loads.values()]);
       const c = result.transportInstructionCandidate;
       const isoDate = (value: string) => /^\d{4}-\d{2}-\d{2}$/.test(value) && !Number.isNaN(Date.parse(`${value}T00:00:00Z`)) && new Date(`${value}T00:00:00Z`).toISOString().slice(0, 10) === value;
       if (result.status !== 'ok' || result.format !== 'IFTMIN' || !c?.simulated || result.events.length || result.staging
@@ -155,15 +161,16 @@ export function PracticeEdi() {
       setInstructionMessage(`Simulated EDIFACT IFTMIN transport instruction: instruction ${c.instructionId}, purchase order ${c.purchaseOrder}, journey ${c.journeyId}, by ${c.mode}. Shipment ${c.shipmentDate} from ${c.consignor} (${c.loadPlace.code} ${c.loadPlace.name}) to ${c.consignee} (${c.dischargePlace.code} ${c.dischargePlace.name}), delivery ${c.deliveryDate}. Equipment ${c.equipment.id} (${c.equipment.type}). Goods: ${items}. Total ${c.totalPackages} CT, ${c.totalGrossWeightKg} kg. Review only: nothing was recorded, and no booking, award or staging item was recorded.`);
     } catch (e) { setInstructionMessage(`Sample refused: ${(e as Error).message}`); }
   };
-  const previewInvoice = (kind: 'x12-210' | 'invoic') => {
+  const previewInvoice = async (kind: 'x12-210' | 'invoic') => {
     setInvoiceMessage('');
     try {
       const ship = options.find(s => s.id === shipment);
       if (!ship) throw new Error('Choose a practice shipment.');
       const ref = ship.plan.ref.trim();
       if (!/^[A-Za-z0-9-]{1,80}$/.test(ref)) throw new Error('This sample needs an alphanumeric shipment reference.');
-      const file = sources.practiceEdi.sample(k.workspace, kind);
-      const result = sources.practiceEdi.read(k.workspace, file.name, file.text.replaceAll('SAMPLE-REF', ref), k.shipments, tm.viewNow(), [...k.loads.values()]);
+      const edi = await sources.practiceEdi.load();
+      const file = edi.practiceEdiSample(k.workspace, kind);
+      const result = edi.readPracticeEdi(k.workspace, file.name, file.text.replaceAll('SAMPLE-REF', ref), k.shipments, tm.viewNow(), [...k.loads.values()]);
       const expectedFormat = kind === 'x12-210' ? 'X12 210' : 'INVOIC';
       const event = result.events[0];
       const invoice = event?.type === 'INVOICE_RECEIVED' ? event.invoice : undefined;
@@ -184,11 +191,12 @@ export function PracticeEdi() {
       setInvoiceMessage(`Simulated ${expectedFormat} freight invoice ${invoice.number} for ${ref}: ${lines}. Total ${invoice.ccy} ${invoice.total}. Review only: nothing was recorded, and no invoice was added to Freight audit.`);
     } catch (e) { setInvoiceMessage(`Sample refused: ${(e as Error).message}`); }
   };
-  const preview997 = () => {
+  const preview997 = async () => {
     setAckMessage('');
     try {
-      const file = sources.practiceEdi.sample(k.workspace, 'x12-997');
-      const result = sources.practiceEdi.read(k.workspace, file.name, file.text, k.shipments, tm.viewNow(), [...k.loads.values()]);
+      const edi = await sources.practiceEdi.load();
+      const file = edi.practiceEdiSample(k.workspace, 'x12-997');
+      const result = edi.readPracticeEdi(k.workspace, file.name, file.text, k.shipments, tm.viewNow(), [...k.loads.values()]);
       const c = result.functionalAckCandidate;
       if (result.status !== 'ok' || result.format !== 'X12 997' || !c?.simulated || result.events.length || result.staging
         || result.tenderCandidate || result.dispatchCandidate || result.shipNoticeCandidate || result.shippingOrderCandidate || result.loadTenderCandidate || result.despatchAdviceCandidate || result.transportInstructionCandidate || result.oceanStatusCandidate
@@ -206,11 +214,12 @@ export function PracticeEdi() {
       setAckMessage(`Simulated X12 997 functional acknowledgement: group ${c.functionalGroup}, group control ${c.groupControlNumber}, ${c.acknowledgement.replaceAll('-', ' ')}. Transaction sets included ${c.transactionSetsIncluded}, received ${c.transactionSetsReceived}, accepted ${c.transactionSetsAccepted}. Review only: nothing was recorded, and no acknowledgement was accepted or rejected.`);
     } catch (e) { setAckMessage(`Sample refused: ${(e as Error).message}`); }
   };
-  const preview315 = () => {
+  const preview315 = async () => {
     setOceanMessage('');
     try {
-      const file = sources.practiceEdi.sample(k.workspace, 'x12-315');
-      const result = sources.practiceEdi.read(k.workspace, file.name, file.text, k.shipments, tm.viewNow(), [...k.loads.values()]);
+      const edi = await sources.practiceEdi.load();
+      const file = edi.practiceEdiSample(k.workspace, 'x12-315');
+      const result = edi.readPracticeEdi(k.workspace, file.name, file.text, k.shipments, tm.viewNow(), [...k.loads.values()]);
       const c = result.oceanStatusCandidate;
       const isoDate = (value: string) => /^\d{4}-\d{2}-\d{2}$/.test(value) && new Date(`${value}T00:00:00Z`).toISOString().slice(0, 10) === value;
       if (result.status !== 'ok' || result.format !== 'X12 315' || !c?.simulated || result.events.length || result.staging
@@ -226,11 +235,12 @@ export function PracticeEdi() {
       setOceanMessage(`Simulated X12 315 ocean status: ${c.status.replaceAll('-', ' ')} at ${c.loadPort.code} ${c.loadPort.name} on ${c.loadedDate} ${c.loadedTime}. Equipment ${c.equipment.id} (${c.equipment.type}, ${c.equipment.condition}), bill of lading ${c.billOfLading}, booking ${c.booking}, vessel ${c.vessel.name} (${c.vessel.code}, voyage ${c.vessel.voyage}). Review only: nothing was recorded, and no milestone or staging item was recorded.`);
     } catch (e) { setOceanMessage(`Sample refused: ${(e as Error).message}`); }
   };
-  const previewAperak = () => {
+  const previewAperak = async () => {
     setAperakMessage('');
     try {
-      const file = sources.practiceEdi.sample(k.workspace, 'aperak');
-      const result = sources.practiceEdi.read(k.workspace, file.name, file.text, k.shipments, tm.viewNow(), [...k.loads.values()]);
+      const edi = await sources.practiceEdi.load();
+      const file = edi.practiceEdiSample(k.workspace, 'aperak');
+      const result = edi.readPracticeEdi(k.workspace, file.name, file.text, k.shipments, tm.viewNow(), [...k.loads.values()]);
       const c = result.applicationErrorCandidate;
       if (result.status !== 'ok' || result.format !== 'APERAK' || !c?.simulated || result.events.length || result.staging
         || result.tenderCandidate || result.dispatchCandidate || result.shipNoticeCandidate || result.shippingOrderCandidate || result.loadTenderCandidate || result.despatchAdviceCandidate || result.transportInstructionCandidate || result.functionalAckCandidate || result.oceanStatusCandidate
@@ -242,11 +252,12 @@ export function PracticeEdi() {
       setAperakMessage(`Simulated EDIFACT APERAK application error: document ${c.documentId} dated ${c.documentDate}, original order ${c.originalReference.id}, sender ${c.sender}. Error ${c.error.code} on line ${c.error.line}: ${c.error.description}. Review only: nothing was recorded, and no error or acknowledgement was recorded.`);
     } catch (e) { setAperakMessage(`Sample refused: ${(e as Error).message}`); }
   };
-  const previewIfcsum = () => {
+  const previewIfcsum = async () => {
     setIfcsumMessage('');
     try {
-      const file = sources.practiceEdi.sample(k.workspace, 'ifcsum');
-      const result = sources.practiceEdi.read(k.workspace, file.name, file.text, k.shipments, tm.viewNow(), [...k.loads.values()]);
+      const edi = await sources.practiceEdi.load();
+      const file = edi.practiceEdiSample(k.workspace, 'ifcsum');
+      const result = edi.readPracticeEdi(k.workspace, file.name, file.text, k.shipments, tm.viewNow(), [...k.loads.values()]);
       const c = result.consolidationSummaryCandidate;
       if (result.status !== 'ok' || result.format !== 'IFCSUM' || !c?.simulated || result.events.length || result.staging
         || result.tenderCandidate || result.dispatchCandidate || result.shipNoticeCandidate || result.shippingOrderCandidate || result.loadTenderCandidate || result.despatchAdviceCandidate || result.transportInstructionCandidate || result.functionalAckCandidate || result.oceanStatusCandidate || result.applicationErrorCandidate
@@ -264,11 +275,12 @@ export function PracticeEdi() {
       setIfcsumMessage(`Simulated EDIFACT IFCSUM consolidation summary: document ${c.documentId} dated ${c.documentDate}, journey ${c.journeyId} by ${c.mode}, equipment ${c.equipment.id} (${c.equipment.type}). Consignments: ${items}. Total ${c.totalPackages} CT, ${c.totalGrossWeightKg} kg. Review only: nothing was recorded, and no consolidation or staging item was recorded.`);
     } catch (e) { setIfcsumMessage(`Sample refused: ${(e as Error).message}`); }
   };
-  const preview211 = () => {
+  const preview211 = async () => {
     setBolMessage('');
     try {
-      const file = sources.practiceEdi.sample(k.workspace, 'x12-211');
-      const result = sources.practiceEdi.read(k.workspace, file.name, file.text, k.shipments, tm.viewNow(), [...k.loads.values()]);
+      const edi = await sources.practiceEdi.load();
+      const file = edi.practiceEdiSample(k.workspace, 'x12-211');
+      const result = edi.readPracticeEdi(k.workspace, file.name, file.text, k.shipments, tm.viewNow(), [...k.loads.values()]);
       const c = result.billOfLadingCandidate;
       if (result.status !== 'ok' || result.format !== 'X12 211' || !c?.simulated || result.events.length || result.staging
         || result.tenderCandidate || result.dispatchCandidate || result.shipNoticeCandidate || result.shippingOrderCandidate || result.loadTenderCandidate || result.despatchAdviceCandidate || result.transportInstructionCandidate || result.functionalAckCandidate || result.oceanStatusCandidate || result.applicationErrorCandidate || result.consolidationSummaryCandidate

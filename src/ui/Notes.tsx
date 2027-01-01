@@ -5,6 +5,7 @@ import { editDraft, useDraft } from './drafts';
 import { useKernel } from '@/kernel/kernel';
 import { filterNotes, NOTE_MAX, notesFor, type Note, type NoteQueue, type NoteTarget } from '@/kernel/notes';
 import { Btn, cx } from './bits';
+import { QueueFilter, queueShown, type QueueOption } from './QueueFilter';
 import { abs, rel } from './format';
 
 const field = 'w-full rounded-[4px] border border-line bg-raise p-2 text-[16px] leading-[1.45] sm:text-[12.5px]';
@@ -153,7 +154,13 @@ export function NotesPanel({ target, className }: { target: NoteTarget; classNam
   const draft = useDraft<NoteDraft>(k, target, 'note');
   const canAdd = k.can('NOTE_ADDED');
   const [queue, setQueue] = useState<NoteQueue>('all');
-  const shown = filterNotes(list, queue, k.me);
+  const queueOptions: readonly QueueOption<NoteQueue>[] = [
+    ['attention', 'Needs attention', 'Queue: notes mentioning me, not seen yet', filterNotes(list, 'attention', k.me).length],
+    ['mentions', 'Mentions someone', 'Queue: notes mentioning a colleague', filterNotes(list, 'mentions', k.me).length],
+    ['edited', 'Edited', 'Queue: notes with an earlier version', filterNotes(list, 'edited', k.me).length],
+    ['all', 'All notes', 'Queue: every team note', filterNotes(list, 'all', k.me).length],
+  ];
+  const shown = queueShown(list, filterNotes(list, queue, k.me), queueOptions.map((o) => o[3]));
   return (
     <div className={cx('space-y-1.5', className)} data-notes={`${target.kind}:${target.id}`}>
       <div className="flex flex-wrap items-baseline justify-between gap-2">
@@ -167,23 +174,7 @@ export function NotesPanel({ target, className }: { target: NoteTarget; classNam
         )}
       </div>
       {list.length > 0 && (
-        <div className="flex flex-wrap items-center gap-1">
-          {(
-            [
-              ['attention', 'Needs attention', 'Queue: notes mentioning me, not seen yet'],
-              ['mentions', 'Mentions someone', 'Queue: notes mentioning a colleague'],
-              ['edited', 'Edited', 'Queue: notes with an earlier version'],
-              ['all', 'All notes', 'Queue: every team note'],
-            ] as const
-          ).map(([v, label, aria]) => (
-            <button key={v} aria-label={aria} aria-pressed={queue === v} onClick={() => setQueue(v)} className={cx('min-h-[36px] rounded-[4px] px-2.5 text-[12px] sm:min-h-[26px]', queue === v ? 'bg-ink text-bg' : 'hover:bg-hover')}>
-              {label}
-            </button>
-          ))}
-          <span className="ml-auto text-[12px] text-muted">
-            {shown.length} of {list.length} shown
-          </span>
-        </div>
+        <QueueFilter options={queueOptions} value={queue} onChange={setQueue} total={list.length} shown={shown.length} groupLabel="Notes queue" className="" />
       )}
       {list.length > 0 && shown.length === 0 && <p className="text-[12.5px] text-muted">No notes in this queue.</p>}
       {shown.length > 0 && (

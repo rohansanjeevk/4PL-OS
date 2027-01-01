@@ -12,6 +12,7 @@ import { runTask } from '@/kernel/workers';
 import { DEFAULT_TRIP_SETTINGS, type Trip, type TripPlan } from '@/kernel/trips';
 import type { OrderState } from '@/kernel/orders';
 import { Btn, cx, Intro, PageHead } from './bits';
+import { QueueFilter, queueShown, type QueueOption } from './QueueFilter';
 import { TripTimeline } from './TripTimeline';
 import { abs } from './format';
 import { DEFAULT_ROAD_TIMING, filterWindows, noEntryErrors, partsText, roadTimeSettings, sampleNoEntry, SIZE_LABEL, timingErrors, timingNote, type NoEntry, type RoadTiming, type TruckSize, type WindowQueue } from '@/kernel/roadtime';
@@ -352,7 +353,16 @@ function RoadTimePanel() {
   const tErr = timingErrors(cur);
   const [msg, setMsg] = useState('');
   const [queue, setQueue] = useState<WindowQueue>('all');
-  const shown = filterWindows(road.windows, queue);
+  const queueOptions: QueueOption<WindowQueue>[] = (
+    [
+      ['heavy', 'Heavy trucks', 'Queue: windows covering heavy trucks'],
+      ['medium', 'Medium trucks', 'Queue: windows covering medium trucks'],
+      ['light', 'Light trucks', 'Queue: windows covering light trucks'],
+      ['sample', 'Sample', 'Queue: sample windows for practice'],
+      ['all', 'All windows', 'Queue: every window on file'],
+    ] as const
+  ).map(([v, label, aria]) => [v, label, aria, filterWindows(road.windows, v).length]);
+  const shown = queueShown(road.windows, filterWindows(road.windows, queue), queueOptions.map((o) => o[3]));
   const canT = k.canWrite && k.can('ROAD_TIMING_SET');
   const canW = k.canWrite && k.can('NO_ENTRY_SET');
   const saveTiming = async (x: RoadTiming) => {
@@ -419,24 +429,7 @@ function RoadTimePanel() {
           <h3 className="font-semibold">City no-entry hours</h3>
           <p className="text-muted">The hours when trucks of some sizes may not enter a city, as the team has found them in the city's notices: entered here with where they come from and the day they were checked. They are not presented as current law; check them before relying on a time. A truck reaching a city inside one waits at the edge until it ends. Size is judged from the truck's payload.</p>
           {road.windows.length > 0 && (
-            <div className="mt-1.5 flex flex-wrap items-center gap-1">
-              {(
-                [
-                  ['heavy', 'Heavy trucks', 'Queue: windows covering heavy trucks'],
-                  ['medium', 'Medium trucks', 'Queue: windows covering medium trucks'],
-                  ['light', 'Light trucks', 'Queue: windows covering light trucks'],
-                  ['sample', 'Sample', 'Queue: sample windows for practice'],
-                  ['all', 'All windows', 'Queue: every window on file'],
-                ] as const
-              ).map(([v, label, aria]) => (
-                <button key={v} aria-label={aria} aria-pressed={queue === v} onClick={() => setQueue(v)} className={cx('min-h-[36px] rounded-[4px] px-2.5 text-[12px] sm:min-h-[26px]', queue === v ? 'bg-ink text-bg' : 'hover:bg-hover')}>
-                  {label}
-                </button>
-              ))}
-              <span className="ml-auto text-[12px] text-muted">
-                {shown.length} of {road.windows.length} shown
-              </span>
-            </div>
+            <QueueFilter options={queueOptions} value={queue} onChange={setQueue} total={road.windows.length} shown={shown.length} groupLabel="Filter no-entry windows by queue" className="mt-1.5" />
           )}
           {road.windows.length > 0 && shown.length === 0 && <p className="mt-1.5 text-muted">No windows in this queue.</p>}
           {road.windows.length > 0 ? (

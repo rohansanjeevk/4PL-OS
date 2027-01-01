@@ -10,6 +10,7 @@ import { openStageWith } from './openStage';
 import { useFeedHealth } from './useFeedHealth';
 import { useUi } from './Shell';
 import { Btn, Sev, SlaClock, Stat, Status, cx } from './bits';
+import { QueueFilter, queueShown, type QueueOption } from './QueueFilter';
 import { rel, signedH } from './format';
 import { TeamWorkload } from './Workload';
 import { noteOn, openNoteTarget } from './noteopen';
@@ -115,7 +116,15 @@ export function MyWork() {
   };
 
   const teamShown = allTeam ? w.team : w.team.slice(0, 8);
-  const mineQueued = filterMyWork(w.mine, queue, k.now);
+  const queueOptions: readonly QueueOption<MyWorkQueue>[] = [
+    ['attention', 'Needs attention', 'Queue: my exceptions needing a look', filterMyWork(w.mine, 'attention', k.now).length],
+    ['past', 'Past the clock', 'Queue: my exceptions past their clock', filterMyWork(w.mine, 'past', k.now).length],
+    ['duesoon', 'Due within 2 hours', 'Queue: my exceptions due within two hours', filterMyWork(w.mine, 'duesoon', k.now).length],
+    ['unacked', 'Not yet acknowledged', 'Queue: my exceptions waiting for a first reply', filterMyWork(w.mine, 'unacked', k.now).length],
+    ['later', 'Due later', 'Queue: my exceptions due after two hours', filterMyWork(w.mine, 'later', k.now).length],
+    ['all', 'All open with me', 'Queue: all exceptions assigned to me', filterMyWork(w.mine, 'all', k.now).length],
+  ];
+  const mineQueued = queueShown(w.mine, filterMyWork(w.mine, queue, k.now), queueOptions.map((o) => o[3]));
   const mineShown = firstRows(mineQueued, 50, allMine);
   if (knowView)
     return (
@@ -269,25 +278,7 @@ export function MyWork() {
             <span className="text-[12px] text-muted">most urgent first</span>
           </div>
           {w.mine.length > 0 && (
-            <div className="flex flex-wrap items-center gap-1.5 px-5 pb-2">
-              {(
-                [
-                  ['attention', 'Needs attention', 'Queue: my exceptions needing a look'],
-                  ['past', 'Past the clock', 'Queue: my exceptions past their clock'],
-                  ['duesoon', 'Due within 2 hours', 'Queue: my exceptions due within two hours'],
-                  ['unacked', 'Not yet acknowledged', 'Queue: my exceptions waiting for a first reply'],
-                  ['later', 'Due later', 'Queue: my exceptions due after two hours'],
-                  ['all', 'All open with me', 'Queue: all exceptions assigned to me'],
-                ] as [MyWorkQueue, string, string][]
-              ).map(([q, label, aria]) => (
-                <button key={q} aria-label={aria} aria-pressed={queue === q} onClick={() => setQueue(q)} className={cx('min-h-[44px] rounded-[4px] border px-2.5 py-1 text-[12px] sm:min-h-0', queue === q ? 'border-ink bg-ink text-bg' : 'border-line bg-raise text-muted hover:bg-hover')}>
-                  {label}
-                </button>
-              ))}
-              <span className="text-[12px] text-muted">
-                {mineQueued.length} of {w.mine.length} shown
-              </span>
-            </div>
+            <QueueFilter options={queueOptions} value={queue} onChange={setQueue} total={w.mine.length} shown={mineQueued.length} groupLabel="My exceptions queue" className="px-5 pb-2" />
           )}
           {w.mine.length ? (
             mineQueued.length ? (

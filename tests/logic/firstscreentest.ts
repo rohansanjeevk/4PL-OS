@@ -42,4 +42,13 @@ for (const f of ['metrics', 'aitasks', 'contract', 'docread', 'trips', 'process'
   ok(`${f} arrives with the screens that need it`, reaches(f) === '', reaches(f));
 }
 
+// The font stylesheet is outside the first-screen budget, so it must not be asked for before the first
+// screen is drawn (#2123): it waits for an idle moment after draw, on a mid-range phone too.
+const entry = readFileSync(join(root, 'src/main.tsx'), 'utf8');
+ok('the fonts are asked for only after the first screen is drawn', entry.indexOf('fonts.googleapis.com') > entry.indexOf('const draw') && entry.includes('requestIdleCallback'), 'main.tsx asks for fonts before draw or without waiting for idle');
+
+// The practice EDI readers and samples (#2123) were the largest part of the first screen it never shows:
+// sources.practiceEdi loads them on demand, so no static import may reach them from the entry.
+ok('the practice EDI readers arrive on demand', reaches('src/kernel/edi/practice.ts') === '', reaches('src/kernel/edi/practice.ts'));
+
 done();

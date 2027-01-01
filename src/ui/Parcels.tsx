@@ -47,6 +47,7 @@ import {
   type ParcelState,
 } from "@/kernel/parcel";
 import { Btn, cx, Empty } from "./bits";
+import { QueueFilter, queueShown, type QueueOption } from "./QueueFilter";
 import { abs } from "./format";
 import { Qr, printEl } from "./Pieces";
 import { useProductMaster } from "./usePacks";
@@ -1278,7 +1279,17 @@ function Invoices() {
 function InvoiceAuditCard({ inv, book }: { inv: ParcelInvoice; book: ParcelBook }) {
   const [queue, setQueue] = useState<ParcelAuditQueue>("all");
   const lines = auditInvoice(inv, book);
-  const shown = filterParcelAuditLines(lines, queue);
+  const queueOptions: QueueOption<ParcelAuditQueue>[] = (
+    [
+      ["attention", "Needs attention", "Queue: parcel invoice lines needing a look"],
+      ["above", "Billed above the sheet", "Queue: parcel invoice lines billed above the sheet"],
+      ["unmatched", "No parcel of ours", "Queue: parcel invoice lines with no parcel of ours"],
+      ["no-sheet", "Sheet not on record", "Queue: parcel invoice lines whose sheet version is not on record"],
+      ["ok", "As the sheet", "Queue: parcel invoice lines as the sheet gives"],
+      ["all", "All lines", "Queue: every parcel invoice line"],
+    ] as const
+  ).map(([v, label, aria]) => [v, label, aria, filterParcelAuditLines(lines, v).length]);
+  const shown = queueShown(lines, filterParcelAuditLines(lines, queue), queueOptions.map((o) => o[3]));
   const over = lines.reduce(
     (a, l) =>
       a +
@@ -1306,35 +1317,7 @@ function InvoiceAuditCard({ inv, book }: { inv: ParcelInvoice; book: ParcelBook 
           : ""}
         .
       </div>
-      <div className="mt-2 flex flex-wrap items-center gap-1">
-        {(
-          [
-            ["attention", "Needs attention", "Queue: parcel invoice lines needing a look"],
-            ["above", "Billed above the sheet", "Queue: parcel invoice lines billed above the sheet"],
-            ["unmatched", "No parcel of ours", "Queue: parcel invoice lines with no parcel of ours"],
-            ["no-sheet", "Sheet not on record", "Queue: parcel invoice lines whose sheet version is not on record"],
-            ["ok", "As the sheet", "Queue: parcel invoice lines as the sheet gives"],
-            ["all", "All lines", "Queue: every parcel invoice line"],
-          ] as const
-        ).map(([v, label, aria]) => (
-          <button
-            key={v}
-            type="button"
-            aria-label={aria}
-            aria-pressed={queue === v}
-            onClick={() => setQueue(v)}
-            className={cx(
-              "min-h-[36px] rounded-[4px] px-2.5 text-[12px] sm:min-h-[26px]",
-              queue === v ? "bg-ink text-bg" : "hover:bg-hover",
-            )}
-          >
-            {label}
-          </button>
-        ))}
-        <span className="ml-auto text-[12px] text-muted" data-testid="parcel-audit-queue-count">
-          {shown.length} of {lines.length} shown
-        </span>
-      </div>
+      <QueueFilter options={queueOptions} value={queue} onChange={setQueue} total={lines.length} shown={shown.length} groupLabel="Filter parcel invoice lines by queue" countTestId="parcel-audit-queue-count" />
       {!shown.length && (
         <p className="mt-2 text-muted">No lines in this queue.</p>
       )}

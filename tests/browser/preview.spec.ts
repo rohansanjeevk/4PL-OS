@@ -34,13 +34,14 @@ test('a marked copy says it is a preview on every screen', async ({ page }) => {
   await site.close();
 });
 
-test('a build of main is called a standalone build, not a review preview', async ({ page }) => {
+test('the live site, a build of main, carries no strip for builders (#2164)', async ({ page }) => {
   const site = await marked('main', 'abcdef0123456');
   const app = await prepare(page, site.url + 'index.html');
   await app.open('tower');
-  const note = page.getByRole('note', { name: 'Preview deployment' });
-  await expect(note).toContainText('Standalone build of main at abcdef0');
-  await expect(note).not.toContainText('for review only');
+  await expect(page.getByRole('navigation').first()).toBeVisible();
+  await expect(page.getByRole('note', { name: 'Preview deployment' })).toHaveCount(0);
+  await expect(page.getByText('Standalone build of main')).toHaveCount(0);
+  expect(await page.evaluate(() => (window as { __DEPLOY?: { commit?: string } }).__DEPLOY?.commit)).toBe('abcdef0');
   expect(app.errors).toEqual([]);
   await site.close();
 });

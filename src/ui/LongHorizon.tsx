@@ -20,6 +20,7 @@ import {
 } from '@/kernel/longplan';
 import { Def } from './Explore';
 import { Btn, cx, Intro, PageHead } from './bits';
+import { QueueFilter, queueShown, type QueueOption } from './QueueFilter';
 import { saveFile } from './savefile';
 
 const field = 'h-7 rounded-[4px] border border-line bg-raise px-2 text-[12.5px]';
@@ -64,7 +65,17 @@ export function LongHorizon() {
   }, [demandState]);
   const docks = useMemo(() => [...projectDocks(k.events, k.shipments, k.now, k.archived).setup.values()], [k.events, k.shipments, k.now, k.archived]);
   const plan = useMemo(() => longPlan({ now: k.now, months, ships, state: st, demand, clients, docks, scenario, designInvestments: design?.candidates }), [k.now, months, ships, st, demand, clients, docks, scenario, design]);
-  const shownQuarters = filterPlanQuarters(plan.quarters, queue);
+  const queueOptions: QueueOption<PlanQuarterQueue>[] = (
+    [
+      ['attention', 'Needs attention', 'Queue: plan quarters needing a look'],
+      ['short', 'Short somewhere', 'Queue: plan quarters short somewhere'],
+      ['atrisk', 'At risk somewhere', 'Queue: plan quarters at risk somewhere'],
+      ['notjudged', 'Not judged somewhere', 'Queue: plan quarters not judged somewhere'],
+      ['enough', 'Enough everywhere', 'Queue: plan quarters with enough capacity everywhere'],
+      ['all', 'All quarters', 'Queue: every plan quarter'],
+    ] as const
+  ).map(([v, label, aria]) => [v, label, aria, filterPlanQuarters(plan.quarters, v).length]);
+  const shownQuarters = queueShown(plan.quarters, filterPlanQuarters(plan.quarters, queue), queueOptions.map((o) => o[3]));
   const { signed, waiting } = currentVersion(st);
   const nameOf = (id: string) => clients.find((c) => c.clientId === id)?.name ?? id;
   const pipeline = clients.filter((c) => (LONG_STAGES as readonly string[]).includes(c.stage));
@@ -134,25 +145,7 @@ export function LongHorizon() {
 
       <div>
         <h2 className="text-section font-semibold">Plan by quarter <span className="font-normal text-muted">(estimated shipments a month, average month; <Def name={OTHER_DEFINITIONS.longCapacityGap.name} text={OTHER_DEFINITIONS.longCapacityGap.definition} />)</span></h2>
-        <div className="mt-2 flex flex-wrap items-center gap-1">
-          {(
-            [
-              ['attention', 'Needs attention', 'Queue: plan quarters needing a look'],
-              ['short', 'Short somewhere', 'Queue: plan quarters short somewhere'],
-              ['atrisk', 'At risk somewhere', 'Queue: plan quarters at risk somewhere'],
-              ['notjudged', 'Not judged somewhere', 'Queue: plan quarters not judged somewhere'],
-              ['enough', 'Enough everywhere', 'Queue: plan quarters with enough capacity everywhere'],
-              ['all', 'All quarters', 'Queue: every plan quarter'],
-            ] as const
-          ).map(([val, label, aria]) => (
-            <button key={val} aria-label={aria} aria-pressed={queue === val} onClick={() => setQueue(val)} className={cx('min-h-[36px] rounded-[4px] px-2.5 text-[12px] sm:min-h-[26px]', queue === val ? 'bg-ink text-bg' : 'hover:bg-hover')}>
-              {label}
-            </button>
-          ))}
-          <span className="ml-auto text-[12px] text-muted" data-testid="long-quarter-queue-count">
-            {shownQuarters.length} of {plan.quarters.length} shown
-          </span>
-        </div>
+        <QueueFilter options={queueOptions} value={queue} onChange={setQueue} total={plan.quarters.length} shown={shownQuarters.length} groupLabel="Filter plan quarters by queue" countTestId="long-quarter-queue-count" />
         {!shownQuarters.length && <p className="mt-2 text-muted">No quarters in this queue.</p>}
         <div className="overflow-x-auto">
           <table className="tnum w-full text-left" aria-label="Plan by quarter">

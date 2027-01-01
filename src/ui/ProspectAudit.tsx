@@ -25,11 +25,29 @@ const WORDS: CheckWords = {
   failed: 'The audit could not finish. Check the file problems shown and try again. If it still cannot finish, ask your administrator for help.',
 };
 
-export function ProspectAudit() {
+// a team that ships its own goods checks its own bills (#1624)
+const OWN: CheckWords = {
+  ...WORDS,
+  head: (
+    <PageHead
+      title="Check your freight invoices"
+      sub="Choose your carriers’ invoices and the rates you agreed. The report lists what was billed above them, billed twice or not agreed at all. Your files stay in this browser: nothing is saved to your workspace or sent anywhere."
+    />
+  ),
+  area: 'Your company and files',
+  who: { label: 'Your company', hint: 'For the report, if you like', name: 'Your company’s name', none: 'your company' },
+  sample: 'Try the sample company',
+  clear: 'Clear the files',
+  made: 'Sample company: every carrier, invoice and rate in it is made up for practice.',
+  shipments: 'One row per shipment and carrier, from your own system. With it, the check also covers billing before delivery, missing proof of delivery and demurrage against the port dates.',
+  rateSheet: 'Agreed rates',
+};
+
+export function ProspectAudit({ runSample }: { runSample?: number }) {
   const k = useKernel();
   return (
     <div className="scroll-y h-full">
-      <InvoiceCheck now={k.now} samples={k.canSimulate ? 'all' : 'none'} words={WORDS} />
+      <InvoiceCheck now={k.now} samples={k.canSimulate ? 'all' : 'none'} words={k.teamKind === 'shipper' ? OWN : WORDS} runSample={runSample} />
     </div>
   );
 }

@@ -15,6 +15,7 @@ import { projectOrders } from '@/kernel/orders';
 import { allLanes } from '@/kernel/lanes';
 import type { Cell } from '@/kernel/metrics';
 import { cx, useDialog } from './bits';
+import { QueueFilter, queueShown, type QueueOption } from './QueueFilter';
 
 const FUTURES = 200;
 const sign = (v: number, d: number) => `${v > 0 ? '+' : v < 0 ? '−' : ''}${Math.abs(v).toFixed(d)}`;
@@ -72,7 +73,13 @@ export function BranchCompare({ branch: b, onClose }: { branch: BranchInfo; onCl
   };
   const why = (d: Decision) => stillFits(d, target, today);
   const [queue, setQueue] = useState<DecisionQueue>('all');
-  const shown = filterDecisions(decisions, queue, (d) => why(d) == null);
+  const queueOptions: readonly QueueOption<DecisionQueue>[] = [
+    ['fits', 'Can come back', 'Queue: decisions that still fit today', filterDecisions(decisions, 'fits', (d) => why(d) == null).length],
+    ['blocked', 'Cannot come back', 'Queue: decisions that no longer fit', filterDecisions(decisions, 'blocked', (d) => why(d) == null).length],
+    ['simulated', 'Simulated', 'Queue: simulated decisions, staying put', filterDecisions(decisions, 'simulated', (d) => why(d) == null).length],
+    ['all', 'All decisions', 'Queue: every decision in the branch', filterDecisions(decisions, 'all', (d) => why(d) == null).length],
+  ];
+  const shown = queueShown(decisions, filterDecisions(decisions, queue, (d) => why(d) == null), queueOptions.map((o) => o[3]));
 
   const bring = async () => {
     setBusy(true);
@@ -186,23 +193,7 @@ export function BranchCompare({ branch: b, onClose }: { branch: BranchInfo; onCl
           <h3 className="font-semibold">What was decided in the branch</h3>
           {!decisions.length && <p className="mt-1 text-muted">Nothing has been decided in this branch yet.</p>}
           {decisions.length > 0 && (
-            <div className="mt-1.5 flex flex-wrap items-center gap-1">
-              {(
-                [
-                  ['fits', 'Can come back', 'Queue: decisions that still fit today'],
-                  ['blocked', 'Cannot come back', 'Queue: decisions that no longer fit'],
-                  ['simulated', 'Simulated', 'Queue: simulated decisions, staying put'],
-                  ['all', 'All decisions', 'Queue: every decision in the branch'],
-                ] as const
-              ).map(([v, label, aria]) => (
-                <button key={v} aria-label={aria} aria-pressed={queue === v} onClick={() => setQueue(v)} className={cx('min-h-[36px] rounded-[4px] px-2.5 text-[12px] sm:min-h-[26px]', queue === v ? 'bg-ink text-bg' : 'hover:bg-hover')}>
-                  {label}
-                </button>
-              ))}
-              <span className="ml-auto text-[12px] text-muted">
-                {shown.length} of {decisions.length} shown
-              </span>
-            </div>
+            <QueueFilter options={queueOptions} value={queue} onChange={setQueue} total={decisions.length} shown={shown.length} groupLabel="Decisions queue" className="mt-1.5" />
           )}
           {decisions.length > 0 && shown.length === 0 && <p className="mt-1.5 text-muted">No decisions in this queue.</p>}
           <ul className="mt-1.5 space-y-1.5">

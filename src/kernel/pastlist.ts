@@ -326,6 +326,7 @@ export function readList(rows: string[][], m: SheetMapping, answers: ListAnswers
   const full = (h: string) => cellsOf(h).filter(Boolean).length * 2 > records.length;
   const isStatus = (h: string) => !ofThing(h) && ((/\b(?:status|state)\b/.test(wordsOf(h)) && !new RegExp(`\\b(?:${THINGS}|payment|invoice|billing|bill|gst|claim)\\b`).test(wordsOf(h))) || (full(h) && saysStatus(cellsOf(h))));
   const statuses = [...new Set([...texts.filter((h) => !flags.some((f) => f.h === h) && isStatus(h)), ...(m.status && !flags.some((f) => f.h === m.status) ? [m.status] : [])])];
+  const firm = new Set(statuses.filter(isStatus));
   /** What the row says became of the shipment. A status wins over a remark, and a remark decides only where nothing says it arrived. */
   const fate = (r: Record<string, string>, arrived: boolean): Pick<Row, 'taken' | 'mentions'> => {
     const at = (h: string) => (r[h] ?? '').trim();
@@ -345,7 +346,7 @@ export function readList(rows: string[][], m: SheetMapping, answers: ListAnswers
       } else if (said) {
         back ??= said;
         words ||= c;
-        if (isStatus(h)) weak = false;
+        if (firm.has(h)) weak = false;
       }
     }
     const paper = texts.some((h) => /^pods?$/.test(ofThing(h) ?? '') && !/\bpending\b/.test(wordsOf(h)) && POD_IN.test(at(h)));

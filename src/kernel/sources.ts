@@ -30,9 +30,9 @@ import { readPracticeRoadTracking, roadTrackingSamples } from './tracking/practi
 import { fourKitesPracticeSample, readFourKitesPractice } from './fourkitespractice';
 import { sapTmPracticeSample, readSapTmPractice } from './saptmpractice';
 import { ondcStatusPracticeSample, readOndcStatusPractice } from './ondcstatuspractice';
+import { readUlipPractice, ulipPracticeSample } from './ulippractice';
 import { overhaulPracticeSample, readOverhaulPractice } from './overhaulpractice';
 import { railPracticeSamples, readRailPractice } from './railpractice';
-import { practiceEdi990Sample, practiceEdiSample, readPracticeEdi } from './edi/practice';
 import { readDynamicsOrders, dynamicsPracticeSample } from './dynamicspractice';
 import { readZohoOrders, readZohoPurchaseOrders, zohoPracticeSample } from './zohopractice';
 import { latestPyJobRun, type PyJobRunView } from './pyjobs';
@@ -133,11 +133,14 @@ export const sources: {
   practiceTive: { sample: typeof tivePracticeSample; read: typeof readTivePractice };
   practiceOtm: { sample: typeof otmPracticeSample; read: typeof readOtmPractice };
   practiceProject44: { sample: typeof project44PracticeSample; read: typeof readProject44Practice };
-  practiceEdi: { sample: typeof practiceEdiSample; sample990: typeof practiceEdi990Sample; read: typeof readPracticeEdi };
+  /** Loaded on demand (#2123): the practice EDI readers and samples are the largest part of the first screen that it never shows. */
+  practiceEdi: { load: () => Promise<typeof import('./edi/practice')> };
   /** Sandbox-only Tally XML practice interchange: no transport or credentials. */
   tally: { read: typeof readTallyXml; write: typeof writeTallyXml };
   /** Synthetic SAP OData examples, offline and sandbox only. */
   practiceOndcStatus: { sample: typeof ondcStatusPracticeSample; read: typeof readOndcStatusPractice };
+  /** Invented ULIP-style consignment status, offline and sandbox only; not a ULIP specification. */
+  practiceUlip: { sample: typeof ulipPracticeSample; read: typeof readUlipPractice };
   practiceOverhaul: { sample: typeof overhaulPracticeSample; read: typeof readOverhaulPractice };
   practiceSapTm: { sample: typeof sapTmPracticeSample; read: typeof readSapTmPractice };
   practiceSap: { live: false; sample: typeof sapPracticeSamples; orders: typeof readSapOrders; deliveries: typeof readSapDeliveries; purchases: typeof readSapPurchaseOrders };
@@ -194,9 +197,10 @@ export const sources: {
   practiceTive: { sample: tivePracticeSample, read: readTivePractice },
   practiceOtm: { sample: otmPracticeSample, read: readOtmPractice },
   practiceProject44: { sample: project44PracticeSample, read: readProject44Practice },
-  practiceEdi: { sample: practiceEdiSample, sample990: practiceEdi990Sample, read: readPracticeEdi },
+  practiceEdi: { load: () => import('./edi/practice') },
   tally: { read: readTallyXml, write: writeTallyXml },
   practiceOndcStatus: { sample: ondcStatusPracticeSample, read: readOndcStatusPractice },
+  practiceUlip: { sample: ulipPracticeSample, read: readUlipPractice },
   practiceOverhaul: { sample: overhaulPracticeSample, read: readOverhaulPractice },
   practiceSapTm: { sample: sapTmPracticeSample, read: readSapTmPractice },
   practiceSap: { live: false, sample: sapPracticeSamples, orders: readSapOrders, deliveries: readSapDeliveries, purchases: readSapPurchaseOrders },

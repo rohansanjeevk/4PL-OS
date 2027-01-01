@@ -9,6 +9,7 @@ import { useKernel } from '@/kernel/kernel';
 import { Picture } from './DriverPod';
 import { saveFile } from './Integrity';
 import { Btn, cx } from './bits';
+import { QueueFilter, queueShown, type QueueOption } from './QueueFilter';
 
 function LineEvidence({ l, ccy, print }: { l: PackLine; ccy: DisputePack['ccy']; print?: boolean }) {
   const k = useKernel();
@@ -66,31 +67,21 @@ function LineEvidence({ l, ccy, print }: { l: PackLine; ccy: DisputePack['ccy'];
 /** The evidence, on screen. */
 export function PackEvidence({ pack }: { pack: DisputePack }) {
   const [queue, setQueue] = useState<PackLineQueue>('all');
-  const shown = filterPackLines(pack.lines, queue);
+  const queueOptions: readonly QueueOption<PackLineQueue>[] = [
+    ['attention', 'Not held', 'Queue: dispute lines with evidence not held', filterPackLines(pack.lines, 'attention').length],
+    ['complete', 'Complete', 'Queue: dispute lines with nothing missing', filterPackLines(pack.lines, 'complete').length],
+    ['pod', 'Proof of delivery', 'Queue: dispute lines with proof of delivery held', filterPackLines(pack.lines, 'pod').length],
+    ['passage', 'Contract passage', 'Queue: dispute lines with a contract passage held', filterPackLines(pack.lines, 'passage').length],
+    ['all', 'All lines', 'Queue: every dispute line in the pack', filterPackLines(pack.lines, 'all').length],
+  ];
+  const shown = queueShown(pack.lines, filterPackLines(pack.lines, queue), queueOptions.map((o) => o[3]));
   return (
     <details className="rounded-[4px] border border-line bg-panel px-3 py-2 text-[12.5px]" data-testid="dispute-pack" open>
       <summary className="cursor-pointer font-medium">
         Evidence for {pack.lines.length} line{pack.lines.length === 1 ? '' : 's'}: {pack.attached.length} item{pack.attached.length === 1 ? '' : 's'} to attach, {pack.missing.length} not held
       </summary>
       {pack.simulated && <p className="mt-2 text-amber">{SIM_NOTE}</p>}
-      <div className="mt-2 flex flex-wrap items-center gap-1">
-        {(
-          [
-            ['attention', 'Not held', 'Queue: dispute lines with evidence not held'],
-            ['complete', 'Complete', 'Queue: dispute lines with nothing missing'],
-            ['pod', 'Proof of delivery', 'Queue: dispute lines with proof of delivery held'],
-            ['passage', 'Contract passage', 'Queue: dispute lines with a contract passage held'],
-            ['all', 'All lines', 'Queue: every dispute line in the pack'],
-          ] as const
-        ).map(([v, label, aria]) => (
-          <button key={v} aria-label={aria} aria-pressed={queue === v} onClick={() => setQueue(v)} className={cx('min-h-[36px] rounded-[4px] px-2.5 text-[12px] sm:min-h-[26px]', queue === v ? 'bg-ink text-bg' : 'hover:bg-hover')}>
-            {label}
-          </button>
-        ))}
-        <span className="ml-auto text-[12px] text-muted">
-          {shown.length} of {pack.lines.length} shown
-        </span>
-      </div>
+      <QueueFilter options={queueOptions} value={queue} onChange={setQueue} total={pack.lines.length} shown={shown.length} groupLabel="Dispute lines queue" className="mt-2" />
       {shown.length === 0 && <p className="mt-2 text-muted">No line in this queue.</p>}
       <ul className="mt-2 space-y-2">
         {shown.map((l) => (
