@@ -4,7 +4,7 @@
 import { useMemo } from 'react';
 import { useKernel } from '@/kernel/kernel';
 import { actsAlone, projectLimits } from '@/kernel/ops';
-import { actingAlone } from '@/kernel/agents/figures';
+import { actingAlone } from '@/kernel/agents/actingalone';
 import { DUTIES } from '@/kernel/agents/registry';
 import { sharedLimit, sharedOn } from '@/kernel/sharedlimit';
 import { openTab } from './paths';
