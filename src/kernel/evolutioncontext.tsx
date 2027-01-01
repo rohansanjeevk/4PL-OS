@@ -2,16 +2,19 @@
 // badge — without downloading the controller itself, which loads after the first paint at idle (or at
 // once when a screen that uses it opens). The heavy half is src/kernel/evolution.tsx; it registers its
 // API here, and screens read it through useEvolution, waiting (Suspense) until it arrives.
-import React, { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
+import React, { createContext, Suspense, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import type { EvolutionApi } from './evolution';
 
 interface Light {
   autonomous: boolean;
   api: EvolutionApi | null;
-  register: (api: EvolutionApi) => void;
 }
 
 const Ctx = createContext<Light | null>(null);
+// Registration lives in its own context whose value never changes: the controller hands over a fresh
+// API object on every render, so if it also read the light context, registering would re-render it,
+// which would register again — a loop that starves the page (#2123, Backend try.spec).
+const RegisterCtx = createContext<((api: EvolutionApi) => void) | null>(null);
 
 const AUTO_KEY = 'fourpl-evolve-auto';
 const autoSaved = () => {
@@ -62,7 +65,13 @@ export function EvolutionHost() {
       live = false;
     };
   }, []);
-  return Host ? <Host /> : null;
+  // Its own boundary, so the controller suspending while it starts cannot take the shell (or this
+  // host, which is what mounts it) down with it.
+  return Host ? (
+    <Suspense fallback={null}>
+      <Host />
+    </Suspense>
+  ) : null;
 }
 
 export function EvolutionLightProvider({ children }: { children: React.ReactNode }) {
@@ -77,7 +86,12 @@ export function EvolutionLightProvider({ children }: { children: React.ReactNode
     setAutonomous((v) => (v === next.autonomous ? v : next.autonomous));
     resolveReady?.();
   }, []);
-  return <Ctx.Provider value={{ autonomous, api, register }}>{children}</Ctx.Provider>;
+  const light = useMemo(() => ({ autonomous, api }), [autonomous, api]);
+  return (
+    <RegisterCtx.Provider value={register}>
+      <Ctx.Provider value={light}>{children}</Ctx.Provider>
+    </RegisterCtx.Provider>
+  );
 }
 
 const useLight = () => {
@@ -98,6 +112,7 @@ export const useEvolution = (): EvolutionApi => {
 
 /** The controller registers itself here on every render, so screens always read its latest state. */
 export const useRegisterEvolution = (api: EvolutionApi) => {
-  const { register } = useLight();
+  const register = useContext(RegisterCtx);
+  if (!register) throw new Error('evolution missing');
   useEffect(() => register(api));
 };
