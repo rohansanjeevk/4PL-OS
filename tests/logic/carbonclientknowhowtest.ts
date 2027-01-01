@@ -20,12 +20,10 @@ import {
   MAX_STEPS,
   MAX_STEP_CHARS,
   MIN_COMPARE,
-  PRACTICE_STYLE,
   hoursOf,
   isPerson,
   people,
   personName,
-  practiceMark,
   publishedFor,
   share,
   stepText,
@@ -33,6 +31,7 @@ import {
   type HandledCase,
   type Reviews,
 } from '../../src/kernel/knowhow';
+import { PRACTICE_STYLE, practiceMark } from '../../src/kernel/knowhowpractice';
 
 const D = 864e5;
 

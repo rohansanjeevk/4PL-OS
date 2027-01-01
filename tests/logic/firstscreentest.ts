@@ -57,4 +57,9 @@ for (const f of [
   ok(`${f} arrives on demand`, reaches(f) === '', reaches(f));
 }
 
+// The know-how case mining and playbook drafts (#2123) are only shown on the Know-how screens: the kernel
+// seeds sandbox practice handling from kernel/knowhowpractice.ts, so knowhow.ts itself must not be reached
+// by a static import from the entry.
+ok('the know-how mining arrives with its screens', reaches('src/kernel/knowhow.ts') === '', reaches('src/kernel/knowhow.ts'));
+
 done();
