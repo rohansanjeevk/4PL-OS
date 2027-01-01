@@ -136,7 +136,7 @@ const both = run(`Supplier|Bill No|Bill Date|Type|Freight|GST 5%|Total\n${rows(8
 const sheets = reportSheets(both.r, 'x');
 const line = sheets[0].rows.find((x) => /^Worth asking about/.test(String(x.item)));
 const sheet = sheets.find((x) => x.title === 'Worth asking about')!;
-ok('the summary has the lines and the amount of its sheet', both.r.queries.length === 2 && line?.n === sheet.rows.length && line?.inr === sheet.rows.reduce((a, x) => a + Number(x.amount), 0) && Number(line?.inr) > 0, JSON.stringify([line, sheet.rows]));
+ok('the summary counts the lines of its sheet, with no amount: a whole bill and a small difference don’t add up to anything', both.r.queries.length === 2 && line?.n === sheet.rows.length && line != null && !('inr' in line), JSON.stringify([line, sheet.rows]));
 const often = run(`Supplier|Bill No|Bill Date|Amount\n${rows(20, (i) => `${S}|${i < 12 ? `H${i % 3}` : `K${i}`}|${day(i)}|${i < 12 ? 1000 + (i % 3) : 2000 + i}`)}`);
 const asked = often.r.queries.find((q) => q.kind === 'odd');
 ok('a number that is on many of the bills is named once', asked?.bills?.join() === 'H0,H1,H2' && /The bills: H0, H1, H2\.$/.test(asked.why), JSON.stringify(often.r.queries));

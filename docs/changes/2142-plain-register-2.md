@@ -7,7 +7,7 @@
 - **Asked about, never claimed:** rupees that are not the row's own foreign amount at its rate, a total out of step with the others where the tax is inside it, and tax charged on a bill marked as under reverse charge.
 - A foreign amount column chosen by hand is read in its own currency, and never shown as rupees.
 - Two columns of tax under one heading are both read. The same doubt about the tax on more than three bills and a quarter of them is one question about the column.
-- **A question about many bills lists their numbers,** ten on the page and all in the workbook, without amounts.
+- **The workbook's summary counts every question on its sheet,** with no amount. **A question about many bills lists their numbers,** ten on the page and all in the workbook, without amounts.
 - **A column chosen that is something else is said to be.** Amounts, words or the same few values chosen as the bill number, and a tax or a single charge chosen as the amount, are asked about, and nothing is claimed from that reading. A date column that holds amounts, or dates before 2000 or more than about a year ahead, is refused with the reason.
 - Tax deducted at source, payments, receipts and opening or closing balances take no bill back, unless they say so or are for exactly its amount.
 - A charge with no agreed price is still held to its own quantity or weight times its rate.

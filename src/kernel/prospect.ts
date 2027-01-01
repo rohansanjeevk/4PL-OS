@@ -1996,7 +1996,7 @@ export function reportSheets(r: ProspectReport, who: string, from?: Record<numbe
       ? []
       : [
           { item: '   of which rests on the rate sheet listing every allowed charge', n: r.findings.filter((f) => f.basis === 'ratesheet').length, inr: r.recoverableRateSheetInr },
-          { item: 'Worth asking about, not added above', n: r.queries.length, inr: r.queries.reduce((a, q) => a + q.amountInr, 0) },
+          { item: 'Worth asking about, not added above', n: r.queries.length },
         ]),
     ...r.assumptions.map((a) => ({ item: a })),
   ];
