@@ -822,6 +822,15 @@ export function asnDifferences(a: WmsAsn): { sku: string; expected: number; rece
   const skus = [...new Set([...a.lines, ...a.received.lines].map((l) => l.sku))].sort();
   return skus.map((sku) => ({ sku, expected: sum(a.lines, sku, 'pallets'), received: sum(a.received!.lines, sku, 'pallets') })).filter((d) => d.expected !== d.received);
 }
+export type NoticeQueue = 'attention' | 'expected' | 'received' | 'stored' | 'all';
+/** The portal notices list by queue (#2032): needs attention is a notice whose received pallets differ
+ *  from what it said was coming, by the same differences each row states; the three status queues
+ *  partition the list, so filter and rows never disagree. */
+export function filterNotices<T extends { status: WmsAsn['status']; differences: readonly unknown[] }>(list: readonly T[], queue: NoticeQueue): T[] {
+  if (queue === 'all') return [...list];
+  if (queue === 'attention') return list.filter((n) => n.differences.length > 0);
+  return list.filter((n) => n.status === queue);
+}
 /** Pallets received and not yet put away, per notice and item. */
 export function atDock(st: WmsState, customerId?: string): { asnId: string; customerId: string; sku: string; pallets: number }[] {
   const out: { asnId: string; customerId: string; sku: string; pallets: number }[] = [];
