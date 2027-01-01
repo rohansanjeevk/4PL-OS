@@ -1737,7 +1737,7 @@ export function auditProspect(pack: ProspectPack, now: number): ProspectReport {
     arithmetic: 'Are the quantity, the rate and the amount read from the right columns?',
   };
   /** the bills' numbers, as they come in the file */
-  const numbersOf = (ids: string[]) => [...new Set(ids)].map((id) => groupOf.get(id)!).sort((a, b) => a.lines[0].row - b.lines[0].row).map((g) => g.number);
+  const numbersOf = (ids: string[]) => [...new Set([...new Set(ids)].map((id) => groupOf.get(id)!).sort((a, b) => a.lines[0].row - b.lines[0].row).map((g) => g.number))];
   const common: NonNullable<ProspectReport['common']> = [];
   const isTotal = (f: Finding) => f.id.endsWith(':total');
   for (const [kind, totals] of [...(Object.keys(FINDING_LABEL) as FindingKind[]).map((k) => [k, false] as const), ['arithmetic', true] as const]) {
@@ -1996,7 +1996,7 @@ export function reportSheets(r: ProspectReport, who: string, from?: Record<numbe
       ? []
       : [
           { item: '   of which rests on the rate sheet listing every allowed charge', n: r.findings.filter((f) => f.basis === 'ratesheet').length, inr: r.recoverableRateSheetInr },
-          { item: 'Worth asking about, not added above', n: r.queries.filter((q) => q.kind === 'near-duplicate').length, inr: r.queriesInr },
+          { item: 'Worth asking about, not added above', n: r.queries.length, inr: r.queries.reduce((a, q) => a + q.amountInr, 0) },
         ]),
     ...r.assumptions.map((a) => ({ item: a })),
   ];

@@ -130,4 +130,14 @@ const broker = (wrong: number) => run(`Broker|Bill No|Bill Date|Agency Charges|C
 })}`.replace('Broker|', 'Supplier|'));
 ok('a broker’s list that is right is not held, claimed or asked about', !broker(0).r.held && !broker(0).found && !broker(0).asked && broker(0).r.tested?.totals === 10, say(broker(0)));
 ok('and a wrong total in it is found', broker(900).found === 'CB4 arithmetic 900 INR', say(broker(900)));
+
+// ---- the workbook's summary counts what its sheet lists, and a number is named once ----
+const both = run(`Supplier|Bill No|Bill Date|Type|Freight|GST 5%|Total\n${rows(8, (i) => { const net = 9000 * (i + 1), tax = net * (i === 4 ? 0.18 : 0.05); return `${S}|H${i}|${day(i)}|${i === 2 ? 'Credit Note' : 'Invoice'}|${net}|${tax}|${net + tax}`; })}`);
+const sheets = reportSheets(both.r, 'x');
+const line = sheets[0].rows.find((x) => /^Worth asking about/.test(String(x.item)));
+const sheet = sheets.find((x) => x.title === 'Worth asking about')!;
+ok('the summary has the lines and the amount of its sheet', both.r.queries.length === 2 && line?.n === sheet.rows.length && line?.inr === sheet.rows.reduce((a, x) => a + Number(x.amount), 0) && Number(line?.inr) > 0, JSON.stringify([line, sheet.rows]));
+const often = run(`Supplier|Bill No|Bill Date|Amount\n${rows(20, (i) => `${S}|${i < 12 ? `H${i % 3}` : `K${i}`}|${day(i)}|${i < 12 ? 1000 + (i % 3) : 2000 + i}`)}`);
+const asked = often.r.queries.find((q) => q.kind === 'odd');
+ok('a number that is on many of the bills is named once', asked?.bills?.join() === 'H0,H1,H2' && /The bills: H0, H1, H2\.$/.test(asked.why), JSON.stringify(often.r.queries));
 done();
