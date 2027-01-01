@@ -20,5 +20,8 @@ ok('wrong carrier refused', !read(data, [{ ...link, partyId: 'TCI' }]).events.le
 ok('ambiguous mapping refused', !read(data, [link, link]).events.length);
 ok('live shipment refused', !read(data, [link], new Map([['S1', { ...ship, plan: { ...ship.plan, sim: undefined } }]])).events.length);
 b = clone(); b.message.order.fulfillments.push(b.message.order.fulfillments[0]); ok('duplicate fulfillment refused', !read(b).events.length && !!read(b).refused.length);
+for (const t of [NaN, Infinity, -Infinity]) { const r = practiceOndcStatus.readOndcStatusPractice('sandbox', sample.text, [link], ships, t); ok(`invalid reference time ${String(t)} is refused`, !r.events.length && r.refused.some(x => x.field === 'clock')); }
+b = clone(); b.context.timestamp = '2026-12-16T07:00:01Z'; ok('future context timestamp refused', !read(b).events.length && !!read(b).refused.length);
+b = clone(); b.message.order.fulfillments[0].start.time.timestamp = '2026-12-16T07:00:01Z'; ok('future event timestamp refused', !read(b).events.length && !!read(b).refused.length);
 let denied = 0; try { practiceOndcStatus.ondcStatusPracticeSample('live'); } catch { denied++; } try { practiceOndcStatus.readOndcStatusPractice('live', sample.text, [link], ships, now); } catch { denied++; } ok('live workspace refused', denied === 2);
 done();
