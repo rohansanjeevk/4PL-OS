@@ -1,0 +1,3 @@
+## The sample driver photos stay off the first screen (#2123)
+
+`kernel/kernel.tsx` statically imported `isSamplePhoto`, `samplePhotoBlob` and `samplePhotoEvents` from `kernel/samplephotos.ts`, although sample photos are only attached to a practice shipment in the sandbox or read back for a damage suggestion. Both actions now load the module on demand, so it and the `podlink.ts` and `privacy.ts` modules only it pulled in arrive with the screens and actions that need them. No figure, event or timing rule changes: attaching still refuses outside the sandbox, and the workspace is rechecked after the load.

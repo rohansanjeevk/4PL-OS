@@ -139,3 +139,8 @@ ok('the practice papers arrive on demand', ['src/kernel/practicepapers.ts', 'src
 // mlratepractice.ts and knowhowpractice.ts on demand inside its seeding actions and effect,
 // so no static import may reach any of them from the entry.
 ok('the practice seeding arrives on demand', ['src/kernel/samplecards.ts', 'src/kernel/mlratepractice.ts', 'src/kernel/knowhowpractice.ts'].every((f) => reaches(f) === ''), ['src/kernel/samplecards.ts', 'src/kernel/mlratepractice.ts', 'src/kernel/knowhowpractice.ts'].map(reaches).join('; '));
+
+// Sample driver photos (#2123) are only attached in the sandbox or read for a damage suggestion:
+// the kernel loads samplephotos.ts on demand, so it and the podlink and privacy modules only it
+// pulled in must not be reached by a static import from the entry.
+ok('the sample driver photos arrive on demand', ['src/kernel/samplephotos.ts', 'src/kernel/podlink.ts', 'src/kernel/privacy.ts'].every((f) => reaches(f) === ''), ['src/kernel/samplephotos.ts', 'src/kernel/podlink.ts', 'src/kernel/privacy.ts'].map(reaches).join('; '));

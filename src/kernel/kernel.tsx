@@ -40,7 +40,6 @@ import { makeSeal } from './chain';
 import { docHits, projectDocs, type Doc, type Mismatch, type ReplacedDoc } from './docs';
 import { hsReviewProblem, type HsReviewReason } from './docEvidence';
 import { cartonHits, projectCounts } from './cartons';
-import { isSamplePhoto, samplePhotoBlob, samplePhotoEvents } from './samplephotos';
 import { DAMAGE_PROMPT_VERSION, damageError, damageHits, projectDamage, ruleSuggestion, suggestionText, type DamageSuggestion } from './damage';
 import { projectNotices, type NoticeRecord } from './client';
 import { applySla, type SlaChange, shipSla } from './sla';
@@ -1688,6 +1687,7 @@ export function KernelProvider({ children, backend: prepared }: { children: Reac
     const err = damageError(s, captureId, undefined);
     if (err) throw new Error(err);
     const cap = s.events.find((e) => e.type === 'POD_CAPTURED' && e.captureId === captureId) as Extract<KernelEvent, { type: 'POD_CAPTURED' }>;
+    const { isSamplePhoto, samplePhotoBlob } = await import('./samplephotos'); // on demand (#2123): only a damage suggestion or the sandbox needs sample photos
     const sample = isSamplePhoto(cap.photo.path);
     if (!sample && !backend?.pod) return ruleSuggestion("the photo is in the team's private storage, which this view cannot open");
     let g: DamageSuggestion;
@@ -1714,6 +1714,7 @@ export function KernelProvider({ children, backend: prepared }: { children: Reac
     if (wsRef.current !== 'sandbox') throw new Error('Sample photos are for practice shipments in the sandbox only.');
     const s = shipments.get(shipmentId);
     if (!s) throw new Error('No such shipment.');
+    const { samplePhotoEvents } = await import('./samplephotos'); // on demand (#2123), as above
     const evs = samplePhotoEvents({ canSimulate: wsRef.current === 'sandbox', ship: s, now: clock.now() });
     if (!evs.length) throw new Error('Sample photos are for practice shipments only.');
     await putBatch(evs, 'sim', 'sample driver photos');
