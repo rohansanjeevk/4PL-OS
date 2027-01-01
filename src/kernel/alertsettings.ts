@@ -107,3 +107,9 @@ export const ALERT_STATUS: Record<MyAlert['status'], string> = {
   sent: 'Sent',
   failed: 'Not sent',
 };
+
+/** The my-latest-alerts queues (#2014): by the same status each alert row states. */
+export type MyAlertQueue = 'failed' | 'held' | 'waiting' | 'sent' | 'all';
+export function filterMyAlerts<T extends Pick<MyAlert, 'status'>>(rows: readonly T[], queue: MyAlertQueue): T[] {
+  return queue === 'all' ? [...rows] : rows.filter((a) => a.status === queue);
+}
