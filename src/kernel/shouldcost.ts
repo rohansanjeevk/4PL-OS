@@ -139,6 +139,18 @@ export interface TollState extends TollEntry {
   at: number;
   via: string;
 }
+export type TollQueue = 'stale' | 'fresh' | 'noPlazas' | 'all';
+
+/** The toll list queue filter (#2024, part of #564): stale is every toll checked before the latest 1 April
+ *  fee revision (`aprilBefore`, the same meaning the estimate flags as may be out of date), fresh is every
+ *  toll checked since that revision, noPlazas is every toll with no plaza count recorded, all is every toll.
+ *  Stale and fresh partition the list, so filter and rows never disagree. */
+export function filterTolls<T extends Pick<TollEntry, 'checkedAt' | 'plazas'>>(list: readonly T[], queue: TollQueue, now: number): T[] {
+  if (queue === 'all') return [...list];
+  if (queue === 'noPlazas') return list.filter((t) => t.plazas == null);
+  const revision = aprilBefore(now);
+  return list.filter((t) => (queue === 'stale') === (t.checkedAt < revision));
+}
 export type ShouldCostEvent = { type: 'SHOULD_COST_SET'; inputs: ShouldCostInputs } | { type: 'TOLLS_SET'; tolls: TollEntry[]; via: string };
 export const tollKey = (from: string, to: string, truck: string) => `${from}|${to}|${truck}`;
 export function tollErrors(t: TollEntry): string[] {
