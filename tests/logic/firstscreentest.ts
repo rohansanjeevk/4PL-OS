@@ -78,4 +78,8 @@ for (const f of ['src/kernel/agents/figures.ts', 'src/kernel/triage.ts', 'src/ke
   ok(`${f} arrives with its screens`, reaches(f) === '', reaches(f));
 }
 
+// The feed list (#2123) is only shown on the Connect screens: sources.feeds is the off seam in
+// kernel/feedserver.ts, so datafeeds.ts itself must not be reached by a static import from the entry.
+ok('the feed list arrives with its screens', reaches('src/kernel/datafeeds.ts') === '', reaches('src/kernel/datafeeds.ts'));
+
 done();
