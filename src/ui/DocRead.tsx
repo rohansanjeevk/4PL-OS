@@ -11,7 +11,7 @@ import { privateRead, projectReaderChoice, READER_LABEL, readWithReader } from '
 import { checkReadingWithClaude, extractImages, extractText, readPdf, ruleExtraction } from '@/kernel/aitasks';
 import { OcrUnavailable, scanFile, sampleImage, type ScanResult } from '@/kernel/docscan';
 import { givesInstructions, storedReading } from '@/kernel/intakedesk';
-import { candidatesOf, invoiceOf, pdfFromLines, READ_KIND_LABEL, READ_LABEL, readDocument, referencesOf, sampleDocs, summaryOf, SURE, type ReadKey, type ReadKind, type Reading, type SampleDoc } from '@/kernel/docread';
+import { candidatesOf, filterReadFields, invoiceOf, pdfFromLines, READ_KIND_LABEL, READ_LABEL, readDocument, referencesOf, sampleDocs, summaryOf, SURE, type ReadFieldQueue, type ReadKey, type ReadKind, type Reading, type SampleDoc } from '@/kernel/docread';
 import { MILESTONE_LABEL } from '@/kernel/ref';
 import { abs } from './format';
 
@@ -111,6 +111,8 @@ function Fields({ doc, setDoc, ai, onStaged }: { doc: Open; setDoc: (d: Open | n
   const inv = invoiceOf(r);
   const choice = projectReaderChoice(k.events);
   const [asked, setAsked] = useState(false);
+  const [queue, setQueue] = useState<ReadFieldQueue>('all');
+  const shown = filterReadFields(r.fields, queue);
   const readClaude = async () => {
     if (!asked) return setAsked(true);
     setBusy('Claude Haiku is reading…');
@@ -185,6 +187,26 @@ function Fields({ doc, setDoc, ai, onStaged }: { doc: Open; setDoc: (d: Open | n
         <p className="px-4 pt-2 text-[12.5px] text-muted">Nothing was read from this file. Choose the kind, then type each value from the document.</p>
       )}
       <p className="px-4 pt-1 text-[12px] text-faint">How sure is the reader’s estimate: how each value was found, its checks (check digits, dates, totals) and the OCR’s own confidence. It is not a measured accuracy. Below {pct(SURE)} a value is marked unsure.</p>
+      {r.fields.length > 0 && (
+        <div className="flex flex-wrap items-center gap-1.5 px-4 pt-2">
+          {(
+            [
+              ['attention', 'Needs attention', 'Queue: fields needing a look'],
+              ['unsure', 'Unsure', 'Queue: fields the reader is unsure of'],
+              ['disagree', 'Claude disagrees', 'Queue: fields Claude reads differently'],
+              ['sure', 'Sure', 'Queue: fields that look sure'],
+              ['all', 'All fields', 'Queue: every field read'],
+            ] as [ReadFieldQueue, string, string][]
+          ).map(([q, label, aria]) => (
+            <button key={q} aria-label={aria} aria-pressed={queue === q} onClick={() => setQueue(q)} className={cx('min-h-[44px] rounded-[4px] border px-2.5 py-1 text-[12px] sm:min-h-0', queue === q ? 'border-ink bg-ink text-bg' : 'border-line bg-raise text-muted hover:bg-hover')}>
+              {label}
+            </button>
+          ))}
+          <span className="text-[12px] text-muted">
+            {shown.length} of {r.fields.length} shown
+          </span>
+        </div>
+      )}
       <div className="scroll-x px-2 pt-2">
         <table className="w-full min-w-[760px] border-collapse text-[12.5px]">
           <thead>
@@ -197,7 +219,7 @@ function Fields({ doc, setDoc, ai, onStaged }: { doc: Open; setDoc: (d: Open | n
             </tr>
           </thead>
           <tbody>
-            {r.fields.map((f) => (
+            {shown.map((f) => (
               <tr key={f.key} className="border-b border-line2 align-top">
                 <td className="whitespace-nowrap px-2 py-1.5">{READ_LABEL[f.key]}</td>
                 <td className="px-2 py-1">
@@ -233,6 +255,7 @@ function Fields({ doc, setDoc, ai, onStaged }: { doc: Open; setDoc: (d: Open | n
           </tbody>
         </table>
         {!r.fields.length && doc.scan.text.trim() && <p className="px-2 py-4 text-muted">No fields were found. Check the kind, or try a clearer copy.</p>}
+        {r.fields.length > 0 && !shown.length && <p className="px-2 py-4 text-muted">No fields in this queue.</p>}
         {r.missing.length > 0 && k.canWrite && (
           <div className="px-2 py-2">
             <p className="text-[12px] text-muted">Not found by the rules. Type a value only if you can read it on the document:</p>
