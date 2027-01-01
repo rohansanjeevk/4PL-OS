@@ -1,3 +1,0 @@
-## Practice stock age: filter the item list by queue (#1956)
-
-The practice stock-age list now filters to needs attention (91+ days or date unknown), 91+ days, date unknown, or all items, with an N of M shown count and an empty-queue message; the filter row wraps on a phone with taller buttons there and the table scrolls sideways. The rule is defined once in `kernel/wmsage.ts` (`filterAgeRows`), using the same 91+ band and unknown count each item row states, so filter and rows never disagree. No metrics or README change; no new events; stock-age bands, sandbox gating and putaway rules are unchanged.

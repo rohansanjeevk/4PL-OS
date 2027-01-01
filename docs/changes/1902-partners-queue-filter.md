@@ -1,3 +1,0 @@
-## Partners: filter the carrier list by queue (#1902)
-
-The Partners carrier list now filters to blocked from new bookings, a document expiring, checklist incomplete, or all, with an N of M shown count and an empty-queue message; the filter buttons are taller on a phone. The rule is defined once in `kernel/onboarding.ts` (`filterPartners`), using the same blocked (a lift that still holds is not blocked) and expiring meanings the summary already counts through it, so filter and summary never disagree. No metrics or README change; no new events; document, block, lift and checklist rules are unchanged, and nothing is recorded from the filter.

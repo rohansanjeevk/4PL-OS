@@ -1,3 +1,0 @@
-## Data sources: filter the inputs list by queue (#2034)
-
-The inputs list in Sim & data → Data sources now filters to inputs needing attention (no live feed yet: simulated today or entered by hand), simulated, manual, connected, AI, or all inputs, with an N of M shown count and an empty-queue message; the filter row wraps on a phone with taller buttons there, and the filter buttons carry distinct Queue: accessible names that do not substring-match other controls on the screen. The rule is defined once in `kernel/sourcemap.ts` (`filterSources`), using the same kind each row states, so filter and rows never disagree; the four kind queues partition the list. No metrics or README change; no new events; the source map text and seams are unchanged.

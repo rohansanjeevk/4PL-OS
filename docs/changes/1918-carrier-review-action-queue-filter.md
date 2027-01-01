@@ -1,3 +1,0 @@
-## Carrier review: filter the agreed-actions list by queue (#1918)
-
-The Carrier review agreed-actions list on screen now filters to open, overdue, carried forward, done, or all actions, with an N of M shown count and an empty-queue message; the filter row wraps on a phone with taller buttons there. The rule is defined once in `kernel/carrierreview.ts` (`filterActions`), using the ticked, carried and due-date facts each row already states, so filter and rows never disagree. The printed and downloaded pack keeps every action. No metrics or README change; no new events; action recording and ticking rules are unchanged, and nothing is recorded from the filter.

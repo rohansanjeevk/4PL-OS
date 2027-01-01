@@ -1,5 +1,0 @@
-## A choice of document reader: Private, or With Claude (#1368)
-
-One reader seam (`kernel/readers.ts`): Private is the rules and OCR in the browser, the default and the fallback. An admin can choose With Claude for the team (`DOC_READER_SET`, in Sim & data → Security and privacy); Private still runs first, the page asks before a file first leaves the browser, and Claude Haiku then returns corrections and missing rows through `kernel/ai.ts` only, so the daily budget, call log and AI-off guard apply. Each row says which reader produced it, an amount Claude gives that is not in the words read is refused, and a person still confirms every row. With Private chosen, or Claude unavailable or the budget spent, nothing leaves the browser and the Private reading stands.
-
-Left for the code session: the standalone proxy maps the quick tier to its simple model, so `AI_MODEL_SIMPLE` must name a Haiku model in `server/` for Haiku to serve it there, and the database rule for `DOC_READER_SET` (admin only on the page meanwhile).

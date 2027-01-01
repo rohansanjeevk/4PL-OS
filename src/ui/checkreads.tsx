@@ -34,7 +34,8 @@ export function ReadAsLine({ r }: { r: ReadAs }) {
       <p>
         Read as: {n(r.bills)} bill{r.bills === 1 ? '' : 's'}, {each}.
       </p>
-      {one && <p className="mt-1">This file has one amount per bill, so only bills sent twice can be found. Add the charges to have prices checked.</p>}
+      {r.entryNumber && <p className="mt-1" data-testid="entry-number">“{r.billNumber}” looks like your own entry number, a new one each time, so a bill sent twice can’t show by it. If the file has the carrier’s own bill number, choose that column.</p>}
+      {one && !r.entryNumber && <p className="mt-1">This file has one amount per bill, so bills sent twice can be found, and sums where the file shows them. Add the charges to have prices checked.</p>}
       <ul className="mt-0.5 list-disc pl-5 text-small text-muted">
         {part('Charges', r.charges)}
         {part('Tax', r.tax)}

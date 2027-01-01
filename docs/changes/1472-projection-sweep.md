@@ -1,3 +1,0 @@
-## Three more projections no longer sort the whole log (#1472)
-
-A sweep of every kernel project* function outside src/kernel/company/ at 10,000 simulated shipments (105,332 events) found three still sorting the entire event log before reading only their own event types: the document reader choice (~169 ms), CBAM (~142 ms) and client life (~120 ms); the next slowest projection was ~10 ms. They now filter to the types they read first (~2–4 ms each), which keeps the order among those events — including same-millisecond ties — and so gives identical figures, pinned by a seeded hash test with planted ties.

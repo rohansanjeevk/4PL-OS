@@ -1,3 +1,0 @@
-## A taught routine offered from your own pattern (#1600)
-
-When a person's own closed exceptions show a pattern — at least eight cases of one kind over at least three days in the last 180 days, nearly all handled the same way by that person — the Teach a routine screen offers that handling as a routine. It is only a suggestion inside the existing six safe actions: nothing is written or run until the person checks the steps, tests it on past cases and starts it in shadow mode, and anything to a carrier still waits for a person. Saying no, opting out of being an example, or already teaching it ends the offer. Sandbox and Live both read the person's own log, labelled simulated in the sandbox; what an agent has earned does not read the pattern.

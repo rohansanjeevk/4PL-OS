@@ -19,9 +19,10 @@ import { resolveLocation } from './intake';
 import { guessMapping, missingFields, sheetDate, sheetNum, toRecords, type Col, type Field, type RowError, type SheetMapping, type SheetSpec } from './sheets';
 import { rateText, wilson } from './metrics';
 import { canon, doubtsIn, type DoubtRow } from './prospectdoubt';
-import { CELL_KEY, joinHeadings, type Table, GAP_KEYS, ROW_KEYS, looksLikeCharge, NOT_SPLIT, perIn, splitRoute, accountsList, unfoldInvoices, unfoldRates, type ReadAs } from './prospectwide';
+import { CELL_KEY, joinHeadings, nameTaxColumns, notNumbers, onlyPart, moneyColumns, type Table, GAP_KEYS, ROW_KEYS, looksLikeCharge, NOT_SPLIT, perIn, splitRoute, accountsList, unfoldInvoices, unfoldRates, type ReadAs } from './prospectwide';
 import { notBills, notBillsText, type NotBills } from './prospectkinds';
 import { hash } from './ids';
+import * as clock from './clock';
 
 const D = 24 * 3600_000;
 
@@ -41,13 +42,13 @@ export const PROSPECT_FIELDS: Record<ProspectFile, { label: string; help: string
       { key: 'origin', label: 'Origin', aliases: ['origin', 'from', 'pol', 'origin city', 'loading', 'pickup'], hint: 'without a route, prices are not checked' },
       { key: 'destination', label: 'Destination', aliases: ['destination', 'to', 'pod', 'destination city', 'delivery', 'unloading'] },
       { key: 'charge', label: 'Charge', hint: 'freight, loading and so on; without it only the bill as a whole is checked', aliases: ['charge', 'charge description', 'description', 'charge type', 'charge head', 'particulars', 'item', 'narration', 'charge name', 'item description', 'item & description'] },
-      { key: 'amount', label: 'Amount', required: true, aliases: ['amount', 'line amount', 'charge amount', 'net amount', 'value', 'taxable value', 'line total', 'freight amount', 'amt', 'basic', 'basic amount', 'basic value', 'base amount', 'assessable value'] },
+      { key: 'amount', label: 'Amount', required: true, aliases: ['amount', 'line amount', 'charge amount', 'net amount', 'value', 'taxable value', 'taxable amount', 'taxable amt', 'taxable', 'line total', 'freight amount', 'amt', 'basic', 'basic amount', 'basic value', 'base amount', 'assessable value'] },
       { key: 'currency', label: 'Currency', aliases: ['currency', 'ccy', 'cur', 'currency code', 'local currency'], hint: 'INR, USD or EUR; INR when left out' },
       { key: 'mode', label: 'Mode', aliases: ['mode', 'transport mode'], hint: 'ocean, air or road; taken from the rate card or the equipment when left out' },
       { key: 'equipment', label: 'Equipment', aliases: ['equipment', 'container type', 'container size', 'equipment type', 'vehicle', 'truck', 'truck type', 'vehicle type', 'truck size', 'vehicle size'], hint: '20GP, 40HC or a truck type' },
       { key: 'qty', label: 'Quantity', aliases: ['quantity', 'qty', 'containers', 'no of containers', 'units', 'trucks', 'no of trucks', 'trips', 'no of trips', 'number of trips', 'no of vehicles', 'nos', 'pallet days'], hint: 'containers, trucks or pallet-days the line charges for; 1 when left out' },
       { key: 'weight', label: 'Weight kg', aliases: ['weight kg', 'weight', 'chargeable weight', 'gross weight', 'kg', 'chargeable weight kg', 'weight mt', 'weight in mt', 'weight tonne', 'weight tonnes', 'weight in tonnes', 'mt', 'tonnes', 'chargeable wt', 'charged weight', 'charged wt'], hint: 'needed for charges by the kg; a weight in metric tonnes is read as kg' },
-      { key: 'unitRate', label: 'Unit rate', aliases: ['unit rate', 'rate', 'unit price', 'rate per unit', 'price'], hint: 'checked against the quantity and the amount' },
+      { key: 'unitRate', label: 'Unit rate', aliases: ['unit rate', 'rate', 'unit price', 'rate per unit', 'price', 'rate per kg', 'rate kg', 'rate per mt', 'rate mt', 'rate pmt', 'rate per tonne', 'rate per ton'], hint: 'checked against the quantity and the amount' },
       { key: 'total', label: 'Invoice total', aliases: ['invoice total', 'invoice amount', 'bill total', 'bill amount', 'bill value', 'gross total', 'total', 'grand total', 'invoice value', 'total amount'], hint: 'checked against the sum of the invoice’s lines' },
       { key: 'serviceDate', label: 'Service date', aliases: ['service date', 'shipment date', 'pickup date', 'departure', 'sailing date', 'dispatch date', 'lr date'], hint: 'the date the rate applies to; the invoice date when left out' },
     ],
@@ -104,10 +105,11 @@ interface ProspectTable {
   records: { row: number; r: Record<string, string> }[];
   ambiguous: boolean;
   inner?: Table;
+  abroad?: Table['foreign'];
 }
 export function prospectTable(given: string[][], file: ProspectFile, currencyColumn?: string): ProspectTable {
   const fields = PROSPECT_FIELDS[file].fields;
-  const rows = joinHeadings(given, fields);
+  const rows = file === 'invoices' ? nameTaxColumns(joinHeadings(given, fields)) : joinHeadings(given, fields);
   const required = fields.filter(f => f.required).length;
   const scored = rows.slice(0, 10).map((r, i) => ({ i, missing: missingFields(guessMapping(r, fields), fields).length }));
   const complete = scored.filter(c => c.missing === 0);
@@ -116,17 +118,19 @@ export function prospectTable(given: string[][], file: ProspectFile, currencyCol
   const register = candidates.length ? undefined : rows.slice(0, 10).findIndex((r) => r.filter((c) => c.trim() && !/\d{3}/.test(c)).length >= 4 && missingFields(guessMapping(r, fields), fields).length < required - 1);
   const plain = toRecords(rows, candidates.length === 1 ? candidates[0].i : register != null && register >= 0 ? register : undefined);
   let table: Table = plain;
+  let foreign: Table['foreign'];
   if (candidates.length <= 1 && file !== 'shipments') {
     const f = (key: string) => fields.find((x) => x.key === key)!;
     // rows read from a PDF and confirmed by a person already stand under the check's own headings
     if (file === 'invoices' && table.headers.join() !== fields.map((x) => x.label).join()) table = accountsList(table, fields, currencyColumn);
+    foreign = table.foreign;
     table = splitRoute(table, f('origin'), f('destination'));
     table = file === 'invoices' ? unfoldInvoices(table, fields) : unfoldRates(table, fields);
   }
   if (table === plain || candidates.length > 1) return { ...plain, ambiguous: candidates.length > 1 };
   // a person may still choose any column of the file's own
   const raw = new Map(plain.records.map((x) => [x.row, x.r]));
-  return { ...plain, ambiguous: false, inner: { ...table, records: table.records.map((x) => ({ ...x, r: { ...raw.get(x.row), ...x.r } })) } };
+  return { ...plain, ambiguous: false, ...(foreign ? { abroad: foreign } : {}), inner: { ...table, records: table.records.map((x) => ({ ...x, r: { ...raw.get(x.row), ...x.r } })) } };
 }
 /** The columns the check found by itself, each under the file's own heading: what the page shows beside each field before anyone changes it. */
 export function prospectColumns(rows: string[][], file: ProspectFile): { headers: string[]; map: SheetMapping } {
@@ -137,7 +141,7 @@ export function prospectColumns(rows: string[][], file: ProspectFile): { headers
   return { headers: t.headers.filter(Boolean), map: Object.fromEntries(Object.entries(auto).map(([k, h]) => [k, h && mine(h)])) };
 }
 /** The rows and columns to read by: what the check found, with whatever a person chose instead. */
-function chosen(rows: string[][], file: ProspectFile, m: SheetMapping): { headers: string[]; records: ProspectTable['records']; map: SheetMapping; ambiguous: boolean; readAs?: ReadAs; changed: Set<string> } {
+function chosen(rows: string[][], file: ProspectFile, m: SheetMapping): { headers: string[]; records: ProspectTable['records']; map: SheetMapping; ambiguous: boolean; readAs?: ReadAs; changed: Set<string>; foreign?: boolean } {
   let t = prospectTable(rows, file);
   const fields = PROSPECT_FIELDS[file].fields;
   const plain = guessMapping(t.headers, fields);
@@ -154,7 +158,9 @@ function chosen(rows: string[][], file: ProspectFile, m: SheetMapping): { header
     const f = (key: string) => fields.find((x) => x.key === key)!;
     const split = splitRoute({ headers: t.headers, records: t.records }, f('origin'), f('destination'));
     const lane = guessMapping(split.headers, fields);
-    return { ...t, records: split.records, map: { ...m, ...Object.fromEntries(fields.map((x) => [x.key, changed.has(x.key) ? (m[x.key] ?? '') : split.from && (x.key === 'origin' || x.key === 'destination') ? lane[x.key] : shown[x.key]])) }, changed };
+    // the column in another currency is in that currency, and the total in rupees is not its total
+    const abroad = t.abroad && m.amount === t.abroad.amount ? { ...(changed.has('currency') ? {} : { currency: t.abroad.currency }), ...(changed.has('total') ? {} : { total: '' }) } : {};
+    return { ...t, records: split.records, map: { ...m, ...Object.fromEntries(fields.map((x) => [x.key, changed.has(x.key) ? (m[x.key] ?? '') : split.from && (x.key === 'origin' || x.key === 'destination') ? lane[x.key] : shown[x.key]])), ...abroad }, changed, foreign: !!t.abroad && m.amount === t.abroad.amount };
   }
   const auto = guessMapping(t.inner.headers, fields);
   return { headers: t.headers, records: t.inner.records, readAs: t.inner.readAs, ambiguous: false, changed, map: { ...m, ...Object.fromEntries(fields.map((f) => [f.key, changed.has(f.key) ? (m[f.key] ?? '') : auto[f.key]])) } };
@@ -184,10 +190,22 @@ export interface ProspectLine {
   serviceDate?: number;
   /** how far the bill's stated total is from the columns read, and the column that is exactly that much, where one is */
   gap?: { amount: number; column?: string };
-  /** the tax rate the row names, where the tax it charges is another */
+  /** the tax rate the row names, in a column or in the heading over the tax */
   taxSaid?: number;
-  /** a credit note that the file has as a plus; it is a credit here */
-  plusCredit?: true;
+  /** the rate stands in the column's heading, and not on the row */
+  taxSaidAbove?: true;
+  /** a credit note that the file has as a plus: it says so, and is a credit here; or its text or its number only points to one, and it stays a plus */
+  plusCredit?: 'said' | 'mentioned' | 'number';
+  /** the amount in another currency and its rate, where they don't give the rupees on the same row */
+  fx?: { foreign: number; ccy: string; rate: number; rupees: number };
+  /** marked as under reverse charge, where the tax is for the customer to pay */
+  reverseCharge?: true;
+  /** the heading of the company's own entry number, where the file has no number of the carrier's */
+  entryNumber?: string;
+  /** passed on without tax: the file's tax is a usual rate of its other charges */
+  atCost?: true;
+  /** a column chosen that can't be what it was chosen for: the whole reading is in doubt, and nothing is claimed from it */
+  misread?: { field: string; cause: string; fix: string };
   /** what in the file argues against taking this for a bill sent twice, in words */
   doubt?: string[];
   /** rows of the file that may take this bill back, by their amount or its number, whatever columns were chosen */
@@ -382,7 +400,7 @@ function duplicateHeaderError(rows: string[][], headers: string[]): RowError | u
 /** A vehicle's registration number, which says nothing about its size. */
 const PLATE = /^[A-Z]{2}[\s-]?\d{1,2}[\s-]?[A-Z]{0,3}[\s-]?\d{4}$/i;
 /** Why the chosen columns cannot be right, in words: a column of trucks chosen as the charge must never become a claim (#1628). */
-function wrongColumn(records: { row: number; r: Record<string, string> }[], m: SheetMapping, fields: Field[]): Refused | undefined {
+function wrongColumn(records: { row: number; r: Record<string, string> }[], m: SheetMapping, fields: Field[], foreign = false): Refused | undefined {
   const label = (key: string) => fields.find((f) => f.key === key)!.label;
   const used = new Map<string, string>();
   for (const f of fields) {
@@ -408,20 +426,50 @@ function wrongColumn(records: { row: number; r: Record<string, string> }[], m: S
   }
   const several = [...bills.values()].filter((b) => b.charges.size > 1);
   const same = several.filter((b) => b.amounts.size === 1).length;
-  if (several.length && same * 2 > several.length && (/total|invoice|bill|gross/i.test(m.amount) || same >= 3)) return { column: m.amount, field: 'amount', why: `“${m.amount}” is the same on every charge of a bill, so it is the bill’s total and not each charge’s amount. Choose the column with the amount of each charge.` };
+  if (several.length && same * 2 > several.length && (/total|invoice|bill|gross/i.test(m.amount) || same >= 3)) return { column: m.amount, field: 'amount', why: `“${m.amount}” is the same on every charge of a bill, so it is ${foreign ? 'the bill’s amount in another currency' : 'the bill’s total'} and not each charge’s amount. Choose the column with the amount of each charge.` };
   return undefined;
 }
+
+/** A column a person chose that by its heading or its cells is something else: for the bill number, and for the amount. */
+function misreadOf(headers: string[], records: { r: Record<string, string> }[], m: SheetMapping, changed: Set<string>): ProspectLine['misread'] {
+  const why = changed.has('invoice') && m.invoice ? notNumbers(m.invoice, records.map(({ r }) => ({ value: r[m.invoice] ?? '', carrier: r[m.carrier] ?? '', date: r[m.date] ?? '' }))) : undefined;
+  if (why) return { field: 'invoice', cause: `${why}.`, fix: 'Which column has the number of each bill?' };
+  const ref = changed.has('ref') && m.ref ? notNumbers(m.ref, records.map(({ r }) => ({ value: r[m.ref] ?? '', carrier: '', date: '' })), 'shipment references') : undefined;
+  if (ref) return { field: 'ref', cause: `${ref}.`, fix: 'Which column has the shipment reference? If the file has none, choose “Not in the file”.' };
+  const part = changed.has('amount') && m.amount ? onlyPart(m.amount) : undefined;
+  const others = headers.filter((h) => h && h !== m.amount && !onlyPart(h) && records.some(({ r }) => amountNum(r[h] ?? '') > 0));
+  return part && moneyColumns([[''], ...records.map(({ r }) => others.map((h) => r[h] ?? ''))], records.map((_, i) => i + 2), others).length ? { field: 'amount', cause: `“${m.amount}” is ${part === 'the tax' ? 'the tax on a bill' : 'one of the charges on a bill'} by its heading, not what the bill comes to.`, fix: 'Which column has the amount of the bill?' } : undefined;
+}
+const fxOf = (raw: string) => { const [foreign, ccy, rate, rupees] = raw.split('|'); return { foreign: Number(foreign), ccy, rate: Number(rate), rupees: Number(rupees) }; };
+/** A row that says the tax is under reverse charge: in a column of its own, or in its text. */
+const underReverseCharge = (r: Record<string, string>) => Object.entries(r).some(([h, c]) => (/reverse charge|\brcm\b/i.test(h) ? /^(?:y|yes|true|rcm|reverse charge|applicable)$/i.test(c.trim()) : /\b(?:reverse charge|rcm)\b/i.test(c) && !/\b(?:no|not|nil|without|non)\b/i.test(c)));
+
+/** How a credit note's number starts. */
+const CREDIT_START = /^\s*(?:cn|c\/n|crn|cr|cdn|credit)/i;
 
 /** Said of a file with hardly any of the columns every bill has. */
 export const NOT_INVOICES = 'This doesn’t look like a list of invoices. It needs a column each for the carrier, the bill number, the date and the amount.';
 /** `bills`: the person has said this is a list of bills. What a file looks like is advice, and they have the last word. */
 export function readProspectInvoices(rows: string[][], picked: SheetMapping, { bills = false }: { bills?: boolean } = {}): ProspectRead<ProspectLine> {
-  const { headers, records, ambiguous, readAs, map: m, changed } = chosen(rows, 'invoices', picked);
+  const { headers, records, ambiguous, readAs, map: m, changed, foreign = false } = chosen(rows, 'invoices', picked);
   if (ambiguous) return { items: [], errors: [{ row: 1, msg: 'More than one possible header row; leave one header row in the file.' }], rows: records.length };
   const duplicate = duplicateHeaderError(rows, headers);
   if (duplicate) return { items: [], errors: [duplicate], rows: records.length };
-  const wrong = changed.size || !missingFields(m, PROSPECT_FIELDS.invoices.fields).length ? wrongColumn(records, m, PROSPECT_FIELDS.invoices.fields) : undefined;
+  const wrong = changed.size || !missingFields(m, PROSPECT_FIELDS.invoices.fields).length ? wrongColumn(records, m, PROSPECT_FIELDS.invoices.fields, foreign) : undefined;
   if (wrong) return { items: [], errors: [{ row: 1, msg: wrong.why }], rows: records.length, refused: wrong };
+  // a bill's date is not before 2000 nor more than about a year ahead: a column full of such dates holds something else
+  const noBillDate = (d: number) => d < Date.UTC(2000, 0, 1) || d > clock.now() + 400 * D;
+  if (m.date && records.length) {
+    const cells = records.map(({ r }) => (r[m.date] ?? '').trim()).filter(Boolean), dates = cells.map(dateOf).filter((d): d is number => d != null);
+    const far = dates.filter(noBillDate);
+    const j = headers.indexOf(m.date), isMoney = j >= 0 && !/date|\bdt\b|\bday\b/i.test(m.date) && cells.every((c) => Number.isFinite(amountNum(c))) && moneyColumns(cells.map((c) => [c]), cells.map((_, i) => i + 1), [m.date]).length > 0;
+    if (dates.length && (isMoney || far.length * 2 > dates.length)) {
+      const years = far.map((d) => new Date(d).getUTCFullYear()).sort((a, b) => a - b);
+      const why = isMoney ? `“${m.date}” holds amounts, not dates. Choose the column with the date of each bill.` : `“${m.date}” gives dates in ${years[0] === years[years.length - 1] ? years[0] : `${years[0]} to ${years[years.length - 1]}`}, so it is not the date of the bills. Choose the column with the date of each bill.`;
+      return { items: [], errors: [{ row: 1, msg: why }], rows: records.length, refused: { column: m.date, field: 'date', why } };
+    }
+  }
+  const misread = misreadOf(headers, records, m, changed);
   const miss = missingFields(m, PROSPECT_FIELDS.invoices.fields);
   const other = bills || (changed.size && !miss.length) ? undefined : notBills(rows, miss.length);
   if (other) return { items: [], errors: [{ row: 1, msg: notBillsText(other) }], rows: records.length, notBills: other };
@@ -447,6 +495,7 @@ export function readProspectInvoices(rows: string[][], picked: SheetMapping, { b
     if (!Number.isFinite(amount)) err.push(numberIssue(g('amount'), `amount "${g('amount')}" is not a number`));
     const date = dateOf(g('date'));
     if (date == null) err.push(`unreadable date "${g('date')}"`);
+    else if (noBillDate(date)) err.push(`the date "${g('date')}" is too far off to be a bill’s`);
     const { ccy, error: ccyError } = resolveCcy(g('amount'), g('currency'));
     if (!ccy) err.push(ccyError ?? `currency "${g('currency')}" is not INR, USD or EUR`);
     for (const k of ['invoice', 'carrier', 'charge'] as const) if (!g(k) && (k !== 'charge' || m.charge)) err.push(`no ${PROSPECT_FIELDS.invoices.fields.find((f) => f.key === k)!.label.toLowerCase()}`);
@@ -468,7 +517,7 @@ export function readProspectInvoices(rows: string[][], picked: SheetMapping, { b
       continue;
     }
     const charge = g('charge') || NOT_SPLIT;
-    items.push({ row, invoice: g('invoice'), carrier: g('carrier'), date, ref: g('ref'), origin: g('origin'), destination: g('destination'), charge, code: chargeFromText(charge), amount, ccy, mode: modeOf(g('mode')), equipment: PLATE.test(g('equipment')) ? undefined : g('equipment') || undefined, qty, weightKg, unitRate, total, serviceDate, ...(Number(r[GAP_KEYS.gap]) ? { gap: { amount: Number(r[GAP_KEYS.gap]), ...(r[GAP_KEYS.column] ? { column: r[GAP_KEYS.column] } : {}) } } : {}), ...(Number(r[ROW_KEYS.said]) ? { taxSaid: Number(r[ROW_KEYS.said]) } : {}), ...(r[ROW_KEYS.plus] ? { plusCredit: true as const } : {}), ...doubtsOf(r) });
+    items.push({ row, invoice: g('invoice'), carrier: g('carrier'), date, ref: g('ref'), origin: g('origin'), destination: g('destination'), charge, code: chargeFromText(charge), amount, ccy, mode: modeOf(g('mode')), equipment: PLATE.test(g('equipment')) ? undefined : g('equipment') || undefined, qty, weightKg, unitRate, total, serviceDate, ...(Number(r[GAP_KEYS.gap]) ? { gap: { amount: Number(r[GAP_KEYS.gap]), ...(r[GAP_KEYS.column] ? { column: r[GAP_KEYS.column] } : {}) } } : {}), ...(parseFloat(r[ROW_KEYS.said]) ? { taxSaid: parseFloat(r[ROW_KEYS.said]), ...(/heading/.test(r[ROW_KEYS.said]) ? { taxSaidAbove: true as const } : {}) } : {}), ...(r[ROW_KEYS.plus] ? { plusCredit: r[ROW_KEYS.plus] as 'said' } : {}), ...(r[ROW_KEYS.fx] ? { fx: fxOf(r[ROW_KEYS.fx]) } : {}), ...(underReverseCharge(r) ? { reverseCharge: true as const } : {}), ...(readAs?.entryNumber && !changed.has('invoice') ? { entryNumber: readAs.billNumber } : {}), ...doubtsOf(r), ...(r[ROW_KEYS.atCost] ? { atCost: true as const } : {}), ...(misread ? { misread } : {}) });
   }
   // from the file's own rows and headings, so that the same rows count against a claim whichever columns were chosen
   const own = prospectTable(rows, 'invoices');
@@ -662,7 +711,7 @@ export interface Finding {
 }
 export interface Query {
   id: string;
-  kind: 'near-duplicate' | 'hold' | 'sent-twice' | 'rate' | 'nobasis' | 'gst' | 'total' | 'odd' | 'two-ways' | 'credit';
+  kind: 'near-duplicate' | 'hold' | 'sent-twice' | 'rate' | 'nobasis' | 'gst' | 'total' | 'odd' | 'two-ways' | 'credit' | 'own-sum';
   carrier: string;
   invoice: string;
   date: number;
@@ -673,6 +722,8 @@ export interface Query {
   amount: number;
   amountInr: number;
   why: string;
+  /** for a question about many bills at once: the numbers of all of them */
+  bills?: string[];
 }
 export interface Unchecked {
   row: number;
@@ -712,7 +763,7 @@ export interface ProspectReport {
   /** why the result cannot be right yet, and what to try. While it is set, no finding and no amount to claim is in the report at all */
   held?: { cause: string; fix?: string };
   /** how many bills each thing was really tested on */
-  tested?: { bills: number; prices: number; tax: number; totals: number; sums: number };
+  tested?: { bills: number; prices: number; tax: number; totals: number; /** quantity times rate */ sums: number; /** weight times rate */ weights: number; /** false when the only number is the company's own, new for each entry */ repeats: boolean };
   /** kinds of finding above an agreed price that are on a large part of the bills: claimed, with this to say beside the amount */
   common?: { kind: FindingKind; bills: number; of: number; /** how far above, where most are the same */ pct?: number; text: string }[];
   /** set when nothing was found and no price could be checked: why that is no clean bill of health, in one sentence */
@@ -1199,7 +1250,7 @@ export function auditProspect(pack: ProspectPack, now: number): ProspectReport {
   let checkedLines = 0;
   let underLines = 0;
   let pricedLines = 0; // held to an agreed price, whatever came of it
-  const on = { prices: new Set<string>(), tax: new Set<string>(), totals: new Set<string>(), sums: new Set<string>() };
+  const on = { prices: new Set<string>(), tax: new Set<string>(), totals: new Set<string>(), sums: new Set<string>(), weights: new Set<string>() };
   /** freight against its agreed rate, by carrier: how many times the rate each line was billed at */
   const times = new Map<string, number[]>();
   let freightLines = 0;
@@ -1222,6 +1273,27 @@ export function auditProspect(pack: ProspectPack, now: number): ProspectReport {
   const sums = pack.lines.filter((l) => l.code !== 'TAX' && l.qty && l.unitRate && l.amount > 0);
   const gives = (l: ProspectLine) => Math.abs(l.qty! * l.unitRate! - l.amount) <= Math.max(1, l.amount * 0.005);
   const sumsHold = sums.length === 1 || sums.filter(gives).length * 2 >= sums.length;
+  // weight times rate, per kg or per tonne, where that gives the amount on nearly every row
+  const heavy = pack.lines.filter((l) => l.code !== 'TAX' && l.weightKg && l.unitRate && l.amount > 0 && !(sumsHold && l.qty));
+  const byWeight = [{ per: 1, unit: 'kg' }, { per: 1000, unit: 'tonnes' }].find(({ per }) => { const k = heavy.filter((l) => Math.abs((l.weightKg! / per) * l.unitRate! - l.amount) <= Math.max(1, l.amount * 0.005)).length; return k > 3 && k * 5 >= heavy.length * 4; });
+  const middle = byWeight ? heavy.map((l) => (l.weightKg! / byWeight.per) * l.unitRate!).sort((a, b) => a - b)[heavy.length >> 1] : 0;
+  const overWeight = (l: ProspectLine, amount: number, add: (kind: FindingKind, recoverable: number, evidence: string, expected?: number) => void, ask: (kind: Query['kind'], amount: number, why: string) => void) => {
+    if (!byWeight || !heavy.includes(l)) return false;
+    on.weights.add(billKey(l));
+    const weight = l.weightKg! / byWeight.per, worked = weight * l.unitRate!, over = amount - worked;
+    if (over <= Math.max(1, worked * 0.005) || (!taxed && GST_RATES.some((p) => Math.abs((over / worked) * 100 - p) < 0.06))) return false;
+    // one amount on several light loads is the carrier's minimum
+    if (worked < middle && heavy.some((x) => x !== l && Math.abs(x.amount - amount) < 0.01 && x.weightKg !== l.weightKg && carrierKey(x.carrier) === carrierKey(l.carrier))) return false;
+    const why = `${+weight.toFixed(3)} ${byWeight.unit} × ${rateMoney(l.unitRate!, l.ccy)} is ${exactMoney(worked, l.ccy)}; the line says ${exactMoney(amount, l.ccy)}`;
+    if (worked < middle || over > worked) {
+      ask('own-sum', over, `${why}. Is there a minimum charge, or is the weight charged another one?`);
+      return false;
+    }
+    checkedLines++;
+    checkedInr += toInr(amount, l.ccy);
+    add('arithmetic', over, why, worked);
+    return true;
+  };
   const overSum = (l: ProspectLine, amount: number, add: (kind: FindingKind, recoverable: number, evidence: string, expected?: number) => void) => {
     if (!sumsHold || !l.qty || !l.unitRate) return false;
     on.sums.add(billKey(l));
@@ -1233,6 +1305,9 @@ export function auditProspect(pack: ProspectPack, now: number): ProspectReport {
     add('arithmetic', over, `${l.qty.toLocaleString('en-IN')} × ${rateMoney(l.unitRate, l.ccy)} is ${exactMoney(worked, l.ccy)}; the line says ${exactMoney(amount, l.ccy)}`, worked);
     return true;
   };
+  // how many bills under reverse charge carry tax, and how many don't
+  const asideTax = { with: 0, without: 0 };
+  for (const g of groupOf.values()) if (g.lines.some((l) => l.reverseCharge)) asideTax[g.lines.some((l) => l.code === 'TAX' && l.amount > 0) ? 'with' : 'without']++;
   for (const inv of matched.invoices) {
     const g = groupOf.get(inv.id)!;
     const seen = new Map<string, number>(); // identical lines on one invoice
@@ -1252,8 +1327,10 @@ export function auditProspect(pack: ProspectPack, now: number): ProspectReport {
       findings.push({ id: `${inv.id}:bill:duplicate`, kind: 'duplicate', basis: 'contract', carrier: g.carrier.trim(), invoice: g.number, date: inv.date, ref: [...new Set(g.lines.map(refOf).filter(Boolean))].slice(0, 3).join(', '), row: rows[0], rows, charge: 'The whole bill', ccy: inv.ccy, billed: inv.total, recoverable: inv.total, recoverableInr: Math.round(inr(inv.total, inv.ccy)), evidence });
       continue;
     }
+    // duty and other sums passed on carry no tax: it is held to the charges that do
+    const atCost = g.lines.some((l) => l.atCost) && !!gstWay(g.lines.filter((l) => !l.atCost), inv.date);
     for (const found of inv.matches) {
-      let m = found;
+      let m: LineMatch = atCost && found.code === 'TAX' && found.status !== 'duplicate' ? { ...found, status: 'ok', expected: found.amount, variance: 0 } : found;
       const pl = lineOf.get(`${inv.id}|${m.n}`)!;
       const common = { carrier: g.carrier.trim(), invoice: g.number, ref: refOf(pl), row: pl.row, charge: pl.charge, ccy: inv.ccy };
       const plain = (text: string) => {
@@ -1322,14 +1399,16 @@ export function auditProspect(pack: ProspectPack, now: number): ProspectReport {
       }
       if (firstN == null) seen.set(sameKey, m.n);
       if (pl.charge === NOT_SPLIT && !inv.duplicateOf) {
-        if (!overSum(pl, m.amount, add) && m.amount > 0) skip(BILL_ONLY);
+        if (!overSum(pl, m.amount, add) && !overWeight(pl, m.amount, add, ask) && m.amount > 0) skip(BILL_ONLY);
         continue;
       }
       if (noRoute && m.code !== 'TAX' && !inv.duplicateOf && m.amount > 0) {
         // no price to hold it to, but its own sum can still be wrong
-        if (!overSum(pl, m.amount, add)) skip(NO_ROUTE);
+        if (!overSum(pl, m.amount, add) && !overWeight(pl, m.amount, add, ask)) skip(NO_ROUTE);
         continue;
       }
+      // a charge with no agreed price is still held to its own sum
+      if (m.code !== 'TAX' && m.amount > 0 && m.expected == null && m.status !== 'duplicate' && (overSum(pl, m.amount, add) || overWeight(pl, m.amount, add, ask))) continue;
       if (refsIn(pl.ref) > 1 && pl.qty == null && m.code !== 'TAX' && m.status !== 'duplicate') {
         skip(`One amount covers ${refsIn(pl.ref)} references, so it can’t be held to one rate`);
         continue;
@@ -1370,13 +1449,13 @@ export function auditProspect(pack: ProspectPack, now: number): ProspectReport {
           continue;
         }
       }
-      if (m.code !== 'TAX' && m.expected != null && m.status !== 'no-evidence' && m.status !== 'duplicate') {
+      if (m.code !== 'TAX' && m.expected != null && m.amount > 0 && m.status !== 'no-evidence' && m.status !== 'duplicate') {
         pricedLines++;
         on.prices.add(inv.id);
       }
       if (m.code === 'TAX' && inv.ccy === 'INR' && inv.total > 0 && m.status !== 'duplicate' && !/^No freight/.test(m.why)) on.tax.add(inv.id);
       if (m.code === 'BASE' && m.expected && m.amount > 0) times.set(g.carrier.trim(), [...(times.get(g.carrier.trim()) ?? []), m.amount / m.expected]);
-      if (m.status === 'unexpected' && m.code !== 'TAX' && !hasNoBasis(pl.carrier)) {
+      if (m.status === 'unexpected' && m.code !== 'TAX' && (pl.atCost || !hasNoBasis(pl.carrier))) {
         skip(`${NOT_MENTIONED} “${pl.charge.trim()}”`);
         continue;
       }
@@ -1479,14 +1558,21 @@ export function auditProspect(pack: ProspectPack, now: number): ProspectReport {
         findings.push({ id: `${inv.id}:total`, kind: 'arithmetic', basis: 'contract', carrier: g.carrier.trim(), invoice: g.number, date: inv.date, ref: '', row: g.lines[0].row, charge: 'Invoice total', ccy: inv.ccy, billed: stated, expected: r2(sum), recoverable: r2(diff), recoverableInr: Math.round(inr(diff, inv.ccy)), evidence: `The invoice total is ${money(stated, inv.ccy)}; its lines add up to ${money(sum, inv.ccy)}` });
       }
     }
-    const said = g.lines.find((l) => l.taxSaid);
+    const ofRow = (l: Placed) => { const rows = g.lines.filter((x) => x.row === l.row); return { net: rows.reduce((a, x) => a + (x.code === 'TAX' ? 0 : x.amount), 0), tax: rows.reduce((a, x) => a + (x.code === 'TAX' ? x.amount : 0), 0) }; };
+    // less than the heading's rate may be a charge with no tax on it; more is never that
+    const said = g.lines.find((l) => { if (!l.taxSaid) return false; const { net, tax } = ofRow(l); if (net > 0) on.tax.add(inv.id); const off = (tax / net) * 100 - l.taxSaid; return net > 0 && Math.abs(tax - (net * l.taxSaid) / 100) > 1.5 && (l.taxSaidAbove ? off : Math.abs(off)) > 0.3; });
     if (said && !inv.duplicateOf && !inv.repeatOf && ![...findings, ...queries].some((x) => x.id.startsWith(`${inv.id}:`) && x.kind === 'gst')) {
-      const rows = g.lines.filter((l) => l.row === said.row);
-      const net = rows.reduce((a, l) => a + (l.code === 'TAX' ? 0 : l.amount), 0), tax = rows.reduce((a, l) => a + (l.code === 'TAX' ? l.amount : 0), 0);
+      const { net, tax } = ofRow(said);
       const off = Math.abs(tax - (net * said.taxSaid!) / 100);
-      queries.push({ id: `${inv.id}:said:gst`, kind: 'gst', carrier: g.carrier.trim(), invoice: g.number, date: inv.date, ref: refOf(said), row: said.row, ccy: inv.ccy, amount: r2(off), amountInr: Math.round(inr(off, inv.ccy)), why: `The row names a tax rate of ${said.taxSaid}% and charges ${exactMoney(tax, inv.ccy)}, which is ${+((tax / net) * 100).toFixed(2)}% of ${exactMoney(net, inv.ccy)}. Either may be the right one` });
+      queries.push({ id: `${inv.id}:said:gst`, kind: 'gst', carrier: g.carrier.trim(), invoice: g.number, date: inv.date, ref: refOf(said), row: said.row, ccy: inv.ccy, amount: r2(off), amountInr: Math.round(inr(off, inv.ccy)), why: `The ${said.taxSaidAbove ? 'heading' : 'row'} names a tax rate of ${said.taxSaid}% and charges ${exactMoney(tax, inv.ccy)}, which is ${+((tax / net) * 100).toFixed(2)}% of ${exactMoney(net, inv.ccy)}. Either may be the right one` });
     }
-    if (g.lines.some((l) => l.plusCredit)) queries.push({ id: `${inv.id}:credit`, kind: 'credit', carrier: g.carrier.trim(), invoice: g.number, date: inv.date, ref: '', row: g.lines[0].row, ccy: inv.ccy, amount: 0, amountInr: 0, why: `This is marked as a credit note of ${exactMoney(Math.abs(inv.total), inv.ccy)} but entered as a plus, so it may be added to what is owed and not taken off. It is taken off here` });
+    // tax on a bill under reverse charge: asked about only where it is in what the bill asks for, not where the books keep it aside
+    const billedTax = g.lines.reduce((a, l) => a + (l.code === 'TAX' ? l.amount : 0), 0);
+    if (g.lines.some((l) => l.reverseCharge) && billedTax > 1.5 && inv.ccy === 'INR' && !inv.duplicateOf && !inv.repeatOf && (stated != null ? Math.abs(stated - inv.total) <= 1.5 : asideTax.without > asideTax.with * 3) && !queries.some((q) => q.id.startsWith(`${inv.id}:`) && q.kind === 'gst')) queries.push({ id: `${inv.id}:reverse:gst`, kind: 'gst', carrier: g.carrier.trim(), invoice: g.number, date: inv.date, ref: '', row: g.lines[0].row, ccy: inv.ccy, amount: r2(billedTax), amountInr: Math.round(billedTax), why: `This is marked as under reverse charge, where you pay the tax to the government yourself, and the bill charges ${exactMoney(billedTax, 'INR')} of GST as well. Paying both would pay the tax twice` });
+    for (const l of new Map(g.lines.filter((x) => x.fx).map((x) => [x.row, x])).values()) {
+      const { foreign, ccy, rate, rupees } = l.fx!, due = foreign * rate;
+      queries.push({ id: `${inv.id}:${l.row}:own-sum`, kind: 'own-sum', carrier: g.carrier.trim(), invoice: g.number, date: inv.date, ref: refOf(l), row: l.row, ccy: 'INR', amount: r2(Math.max(0, rupees - due)), amountInr: Math.round(Math.max(0, rupees - due)), why: `${ccy} ${foreign.toLocaleString('en-IN')} at ${rate.toLocaleString('en-IN')} is ${exactMoney(due, 'INR')}; the row says ${exactMoney(rupees, 'INR')}` });
+    }
     // holds: only where the prospect's own shipment export gives delivery and proof of delivery
     for (const h of inv.holds) {
       const ref = h.split(':')[0];
@@ -1494,6 +1580,28 @@ export function auditProspect(pack: ProspectPack, now: number): ProspectReport {
       const row = g.lines.find(l => refKey(l.ref) === refKey(ref))?.row;
       queries.push({ id: `${inv.id}:hold:${hash(h)}`, kind: 'hold', carrier: g.carrier.trim(), invoice: g.number, date: inv.date, ref, row, ccy: inv.ccy, amount: 0, amountInr: 0, why: holdText(h) });
     }
+  }
+
+  // ---- credit notes entered as a plus, one for each row, whether or not it took its bill with it ----
+  for (const l of new Map(allLines.filter((x) => x.plusCredit).reverse().map((x) => [x.row, x])).values()) {
+    const rows = allLines.filter((x) => x.row === l.row), sum = exactMoney(Math.abs(rows.reduce((a, x) => a + x.amount, 0)), l.ccy);
+    const start = CREDIT_START.exec(l.invoice)?.[0] ?? '';
+    const why = l.plusCredit === 'said' ? `This is marked as a credit note of ${sum} but entered as a plus, so it may be added to what is owed and not taken off. It is taken off here`
+      : `${l.plusCredit === 'number' ? `The number starts with “${start}”, as a credit note’s does` : 'The row speaks of a credit note'}, and ${sum} is entered as a plus. If it is one, it comes off what is owed. It is counted as a bill here`;
+    queries.push({ id: `row${l.row}:credit`, kind: 'credit', carrier: l.carrier.trim(), invoice: l.invoice.trim(), date: l.date, ref: '', row: l.row, ccy: l.ccy, amount: 0, amountInr: 0, why });
+  }
+
+  // ---- totals that hold a tax the file never shows: one that is out of step with nearly all the others ----
+  if (taxInTotals) {
+    const share = (g: Group) => (over(g) / g.lines.reduce((a, l) => a + l.amount, 0)) * 100;
+    const usual = GST_RATES.map((p) => ({ p, k: priced.filter((g) => Math.abs(share(g) - p) < 0.1).length })).sort((a, b) => b.k - a.k)[0];
+    if (usual.k > 3 && usual.k * 5 >= priced.length * 4)
+      for (const [id, g] of groupOf) {
+        const extra = over(g) - ((shown(g) ?? 0) - over(g)) * (usual.p / 100);
+        if (!priced.includes(g) || hidesTax(g) || extra <= 1.5) continue;
+        const sum = (shown(g) ?? 0) - over(g);
+        queries.push({ id: `${id}:total`, kind: 'total', carrier: g.carrier.trim(), invoice: g.number, date: g.date, ref: '', row: g.lines[0].row, ccy: g.ccy, amount: r2(extra), amountInr: Math.round(inr(extra, g.ccy)), why: `The total is ${exactMoney(shown(g)!, g.ccy)} on ${exactMoney(sum, g.ccy)}, ${+share(g).toFixed(2)}% more. On the other bills it is ${usual.p}% more, which would be ${exactMoney(sum * (1 + usual.p / 100), g.ccy)}` });
+      }
   }
 
   // ---- near duplicates: another invoice number from the same carrier for the same references and the same total ----
@@ -1518,7 +1626,7 @@ export function auditProspect(pack: ProspectPack, now: number): ProspectReport {
 
   // ---- one number written two ways: AB/07/0031 and AB-07-31 ----
   const byNumber = new Map<string, typeof live>();
-  for (const i of live) if (i.total > 0) byNumber.set(`${i.partyId}|${i.ccy}|${canon(i.number)}`, [...(byNumber.get(`${i.partyId}|${i.ccy}|${canon(i.number)}`) ?? []), i]);
+  for (const i of live) if (i.total > 0) byNumber.set(`${i.partyId}|${i.ccy}|${canon(i.number).replace(/ /g, '')}`, [...(byNumber.get(`${i.partyId}|${i.ccy}|${canon(i.number).replace(/ /g, '')}`) ?? []), i]);
   for (const list of byNumber.values()) {
     const sorted = list.slice().sort((a, b) => a.date - b.date || groupOf.get(a.id)!.lines[0].row - groupOf.get(b.id)!.lines[0].row);
     sorted.forEach((i, k) => {
@@ -1536,6 +1644,9 @@ export function auditProspect(pack: ProspectPack, now: number): ProspectReport {
   const hold = (cause: string, fix: string) => {
     held ??= { cause, fix };
   };
+  const misread = pack.lines.find((l) => l.misread)?.misread;
+  if (misread) hold(misread.cause, misread.fix);
+  const noNumber = misread?.field === 'invoice' || misread?.field === 'ref';
   const nLines = (n: number) => `${n.toLocaleString('en-IN')} freight line${n === 1 ? '' : 's'}`;
   const withTotal = [...groupOf.values()].filter((g) => g.lines.some((l) => l.total != null));
   const off = withTotal.filter((g) => g.lines.some((l) => l.gap) && !taxInTotals && !hidesTax(g));
@@ -1565,8 +1676,10 @@ export function auditProspect(pack: ProspectPack, now: number): ProspectReport {
   }
   if (held) {
     // only a bill sent twice stands without the rates: it is listed to check, with no total
-    for (const f of findings.splice(0)) if (f.kind === 'duplicate') queries.push({ id: f.id, kind: 'sent-twice', carrier: f.carrier, invoice: f.invoice, date: f.date, ref: f.ref, row: f.row, ccy: f.ccy, amount: f.billed, amountInr: f.recoverableInr, why: f.evidence });
+    for (const f of findings.splice(0)) if (f.kind === 'duplicate' && !noNumber) queries.push({ id: f.id, kind: 'sent-twice', carrier: f.carrier, invoice: f.invoice, date: f.date, ref: f.ref, row: f.row, ccy: f.ccy, amount: f.billed, amountInr: f.recoverableInr, why: f.evidence });
     for (let i = queries.length - 1; i >= 0; i--) if (queries[i].kind !== 'sent-twice' && queries[i].kind !== 'near-duplicate') queries.splice(i, 1);
+    // by a number that is none, no two bills are alike either
+    if (noNumber) queries.splice(0);
     flaggedLines.clear();
   }
 
@@ -1623,6 +1736,8 @@ export function auditProspect(pack: ProspectPack, now: number): ProspectReport {
     gst: 'Is the tax read from the right column?',
     arithmetic: 'Are the quantity, the rate and the amount read from the right columns?',
   };
+  /** the bills' numbers, as they come in the file */
+  const numbersOf = (ids: string[]) => [...new Set([...new Set(ids)].map((id) => groupOf.get(id)!).sort((a, b) => a.lines[0].row - b.lines[0].row).map((g) => g.number))];
   const common: NonNullable<ProspectReport['common']> = [];
   const isTotal = (f: Finding) => f.id.endsWith(':total');
   for (const [kind, totals] of [...(Object.keys(FINDING_LABEL) as FindingKind[]).map((k) => [k, false] as const), ['arithmetic', true] as const]) {
@@ -1640,14 +1755,26 @@ export function auditProspect(pack: ProspectPack, now: number): ProspectReport {
       common.push({ kind, bills: n, of: all, ...(same ? { pct: +mid.toFixed(1) } : {}), text: `On ${n.toLocaleString('en-IN')} of ${all.toLocaleString('en-IN')} bills. Check that these rates were in force on those dates.${same ? ` The difference is about ${+mid.toFixed(1)}% on most of them, which points to an old rate or a fuel clause.` : ''}` });
       continue;
     }
+    const bills = numbersOf([...of, ...looks].map((f) => billId(f.id)));
     for (const f of of) findings.splice(findings.indexOf(f), 1);
     for (const q of looks) queries.splice(queries.indexOf(q), 1);
-    queries.push({ id: `odd:${kind}${totals ? ':total' : ''}`, kind: 'odd', carrier: '', invoice: '', date: Math.max(...pack.lines.map((l) => l.date)), ref: '', ccy: 'INR', amount: 0, amountInr: 0, why: `${totals ? 'A total that is more than the lines' : FINDING_LABEL[kind]} came up on ${n} of ${all} bills, too many to be taken as it stands, so no amount is given for it. ${totals ? 'Do these bills have charges that the file doesn’t show, or is the total another column?' : (odd[kind] ?? 'Are the columns read rightly?')}` });
+    queries.push({ id: `odd:${kind}${totals ? ':total' : ''}`, kind: 'odd', carrier: '', invoice: '', date: Math.max(...pack.lines.map((l) => l.date)), ref: '', ccy: 'INR', amount: 0, amountInr: 0, why: `${totals ? 'A total that is more than the lines' : FINDING_LABEL[kind]} came up on ${n} of ${all} bills, too many to be taken as it stands, so no amount is given for it. ${totals ? 'Do these bills have charges that the file doesn’t show, or is the total another column?' : (odd[kind] ?? 'Are the columns read rightly?')} ${listOf(bills)}`, bills });
+  }
+  // the same doubt about the tax on a large part of the bills is a doubt about the column
+  const taxAsked = queries.filter((q) => q.kind === 'gst');
+  const taxBills = new Set(taxAsked.map((q) => billId(q.id)));
+  if (taxBills.size > ODD_BILLS && taxBills.size > matched.invoices.length * ODD_SHARE) {
+    for (const q of taxAsked) queries.splice(queries.indexOf(q), 1);
+    const bills = numbersOf([...taxBills]);
+    queries.push({ id: 'odd:gst:asked', kind: 'odd', carrier: '', invoice: '', date: Math.max(...pack.lines.map((l) => l.date)), ref: '', ccy: 'INR', amount: 0, amountInr: 0, why: `The tax looks unusual on ${bills.length} of ${matched.invoices.length} bills, too many to be a mistake on each. Is the tax read from the right column, and is there a second tax column? ${listOf(bills)}`, bills });
   }
   flaggedLines.clear();
   for (const f of findings) for (const inv of matched.invoices) if (f.id.startsWith(`${inv.id}:`)) for (const m of inv.matches) if (f.id.endsWith(':bill:duplicate') || f.id.startsWith(`${inv.id}:${m.n}:`)) flaggedLines.add(`${inv.id}|${m.n}`);
 
-  const tested = { bills: matched.invoices.filter((i) => i.total > 0).length, prices: on.prices.size, tax: on.tax.size, totals: on.totals.size, sums: on.sums.size };
+  // our own entry number is new each time: it can show no repeat, unless one is there all the same
+  const entry = pack.lines.every((l) => l.entryNumber) && !matched.invoices.some((i) => i.duplicateOf) ? pack.lines[0]?.entryNumber : undefined;
+  const noRepeats = entry ? `“${entry}” looks like your own entry number, a new one each time, so a bill sent twice can’t show by it. Add the carrier’s own bill number to look for repeats.` : '';
+  const tested = { bills: matched.invoices.filter((i) => i.total > 0).length, prices: on.prices.size, tax: on.tax.size, totals: on.totals.size, sums: on.sums.size, weights: on.weights.size, repeats: !entry && !noNumber };
 
   // ---- the report ----
   const billedInr = pack.lines.reduce((a, l) => a + inr(l.amount, l.ccy), 0);
@@ -1701,7 +1828,7 @@ export function auditProspect(pack: ProspectPack, now: number): ProspectReport {
     ...(held ? { held } : {}),
     ...(common.length ? { common } : {}),
     tested,
-    ...(!held && !findings.length && !pricedLines ? { cannotSay: cannotSay(tested) } : {}),
+    ...(!held && !findings.length && !pricedLines ? { cannotSay: cannotSay(tested, noRepeats) } : {}),
     byCarrier: [...carriers.values()].map((c) => ({ ...c, billedInr: Math.round(c.billedInr) })).sort((a, b) => b.billedInr - a.billedInr),
     ...(routes.length ? { routes } : {}),
     assumptions: assumptions(pack),
@@ -1710,6 +1837,7 @@ export function auditProspect(pack: ProspectPack, now: number): ProspectReport {
       `${were(checkedLines, 'line')} checked against the contract; ${unchecked.length.toLocaleString('en-IN')} could not be, listed with the reason.${underLines ? ` ${were(underLines, 'line')} billed below the contract; nothing is claimed back for ${underLines === 1 ? 'it' : 'them'}.` : ''}`,
       ...common.map((c) => `${FINDING_LABEL[c.kind]}: ${c.text.replace(/^On/, 'on')}`),
       ...(reversed ? [`${reversed === 1 ? '1 entry was' : `${reversed.toLocaleString('en-IN')} entries were`} reversed in the file: ${reversed === 1 ? 'it is' : 'each is'} left out with its reversal.`] : []),
+      ...(noRepeats ? [noRepeats] : []),
       ...(taxInTotals ? ['The bill totals hold tax that the file doesn’t show, so the bill totals could not be checked.'] : []),
       ...(routes.length ? [`The route of ${count(routes.length, 'line')} was read from the description, because it is a lane in the rates: ${routes.slice(0, 5).map((x) => `invoice ${x.invoice}, ${x.route}`).join('; ')}${routes.length > 5 ? ` and ${routes.length - 5} more` : ''}.`] : []),
     ],
@@ -1728,9 +1856,11 @@ export const FEW_BILLS = 4;
 /** How many prices a rate file gives: one for two sizes is one price. */
 export const pricesIn = (rates: readonly ProspectRate[]) => new Set(rates.map((r, i) => r.cell ?? i)).size;
 /** What finding nothing means when no price was checked: only what was really tested in this file, and on how many bills. */
-function cannotSay(t: NonNullable<ProspectReport['tested']>): string {
+function cannotSay(t: NonNullable<ProspectReport['tested']>, noRepeats: string): string {
   const on = (n: number) => (n === t.bills ? (n === 1 ? 'on it' : 'on all of them') : `on ${n.toLocaleString('en-IN')}`);
-  const also = [t.tax ? `check the tax ${on(t.tax)}` : '', t.totals ? `add up the total ${on(t.totals)}` : '', t.sums ? `check quantity times rate ${on(t.sums)}` : ''].filter(Boolean);
+  const also = [t.tax ? `check the tax ${on(t.tax)}` : '', t.totals ? `add up the total ${on(t.totals)}` : '', t.sums ? `check quantity times rate ${on(t.sums)}` : '', t.weights ? `check weight times rate ${on(t.weights)}` : ''].filter(Boolean);
+  const all = also.length > 1 ? `${also.slice(0, -1).join(', ')} and ${also[also.length - 1]}` : also[0];
+  if (noRepeats) return `${noRepeats} ${all ? `On ${t.bills === 1 ? 'this bill' : `these ${t.bills.toLocaleString('en-IN')} bills`} we could only ${all}` : 'Nothing else could be tested'}. No price was checked, so this doesn’t say the bills are right.`;
   const list = also.length > 1 ? `, ${also.slice(0, -1).join(', ')} and ${also[also.length - 1]}` : also.length ? ` and ${also[0]}` : '';
   return `We could only look for repeats in ${t.bills === 1 ? 'this bill' : `these ${t.bills.toLocaleString('en-IN')} bills`}${list}. No price was checked, so this doesn’t say the bills are right.`;
 }
@@ -1750,6 +1880,8 @@ export const ODD_BILLS = 3;
 export const ODD_SHARE = 0.25;
 /** For totals and sums: a list that leaves some charges out has totals above its lines on those bills, and is no list of mistakes. */
 export const ODD_TOTALS = 0.05;
+/** The bills a question is about, the first ten by number, so a person can open a few and see. */
+const listOf = (bills: string[]) => `The bills: ${bills.slice(0, 10).join(', ')}${bills.length > 10 ? ` and ${bills.length - 10} more` : ''}.`;
 const BILL_ONLY = 'The file gives one amount for the bill, not the charges in it';
 const unpriced = (unit: string) => `The agreement prices this ${unit}, which this check can’t work out`;
 /** The agreement's own words for a size. */
@@ -1840,7 +1972,7 @@ export interface ReportWords {
 }
 export const REPORT_WORDS: ReportWords = { amount: 'Recoverable', theAmount: 'the recoverable amount', title: 'Recovery summary' };
 export const NOT_RIGHT = 'This doesn’t look right yet';
-export const QUERY_LABEL: Record<Query['kind'], string> = { 'near-duplicate': 'Possible duplicate', hold: 'Hold', 'sent-twice': 'Sent twice', rate: 'Which vehicle or container?', nobasis: 'Charge not in the rate file', gst: 'Unusual tax', total: 'Total above the charges', odd: 'Too many to be right', 'two-ways': 'One number written two ways?', credit: 'Credit note entered as a plus' };
+export const QUERY_LABEL: Record<Query['kind'], string> = { 'near-duplicate': 'Possible duplicate', hold: 'Hold', 'sent-twice': 'Sent twice', rate: 'Which vehicle or container?', nobasis: 'Charge not in the rate file', gst: 'Unusual tax', total: 'Total above the charges', odd: 'Too many to be right', 'two-ways': 'One number written two ways?', credit: 'Credit note entered as a plus', 'own-sum': 'Doesn’t match its own row' };
 const DATA_LINE = 'The prospect’s own files, read in this browser and not stored by 4PL OS.';
 /** `from` says where each row was read when the invoices came as PDFs (#1349): their row numbers mean little without it. */
 export function reportSheets(r: ProspectReport, who: string, from?: Record<number, string>, words: ReportWords = REPORT_WORDS): SheetSpec[] {
@@ -1864,7 +1996,7 @@ export function reportSheets(r: ProspectReport, who: string, from?: Record<numbe
       ? []
       : [
           { item: '   of which rests on the rate sheet listing every allowed charge', n: r.findings.filter((f) => f.basis === 'ratesheet').length, inr: r.recoverableRateSheetInr },
-          { item: 'Worth asking about, not added above', n: r.queries.filter((q) => q.kind === 'near-duplicate').length, inr: r.queriesInr },
+          { item: 'Worth asking about, not added above', n: r.queries.length },
         ]),
     ...r.assumptions.map((a) => ({ item: a })),
   ];
@@ -1909,7 +2041,7 @@ export function reportSheets(r: ProspectReport, who: string, from?: Record<numbe
         { key: 'row', label: 'Row in the invoice file', type: 'number' },
         ...place,
       ],
-      rows: r.queries.map((q) => ({ ...at(q), date: invoiceDayForExport(q.date), kind: QUERY_LABEL[q.kind] })),
+      rows: r.queries.map((q) => ({ ...at(q), ...(q.bills && q.bills.length > 10 ? { why: q.why.replace(/The bills: [^]*$/, `The bills: ${q.bills.join(', ')}.`) } : {}), date: invoiceDayForExport(q.date), kind: QUERY_LABEL[q.kind] })),
     },
     {
       ...common,

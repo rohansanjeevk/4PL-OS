@@ -18,6 +18,9 @@ export function loadErrorNote(e: { code: string; retrying?: boolean }): string {
 
 export interface Backend {
   mode: 'shared' | 'local';
+  /** Optional: the store itself refuses a live step taken alone past the limit all agents share, and a setting of it by anyone
+   *  but an admin (the team database, #1464). Without it the live workspace has no shared limit, so nothing there spends alone. */
+  guardsSharedLimit?: boolean;
   /** Optional: the kind of team (#494), from the team's row; absent means a 4PL team. */
   teamKind?: import('./teamkind').TeamKind;
   /** Optional: this browser's store only: told when what is on screen no longer fits in it, and when it does again (#1623). */

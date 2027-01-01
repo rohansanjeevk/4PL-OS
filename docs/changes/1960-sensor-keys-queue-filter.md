@@ -1,3 +1,0 @@
-## Sensor keys: filter the key list by queue (#1960)
-
-The cargo sensor keys list now filters to active, never used, revoked, or all keys, with an N of M shown count and an empty-queue message; the filter row wraps on a phone with taller buttons there and the table scrolls sideways instead of squeezing. The rule is defined once in `kernel/sensorlinks.ts` (`filterSensorKeys`), using the same revoked and last-used facts each key row states, so filter and rows never disagree; a revoked key is never in the never-used queue. No metrics or README change; no new events; key making, showing once and revoking are unchanged.

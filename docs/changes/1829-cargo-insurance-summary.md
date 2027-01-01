@@ -1,3 +1,0 @@
-## Cargo insurance: operator summary of quotes, policies in force and claims sent (#1829)
-
-The cargo-insurance ledger on the claims desk now opens with an operator summary: live quotes still unbound, policies in force with their cover and premium totals, policies ended, and claims sent to the partner with their total. The measure is defined once in kernel/metrics.ts (`cargoInsuranceSummary`, with its catalogue definition). Sandbox simulated partner only; no new events, the OS never underwrites, holds premium or settles a claim, and commission recorded from the partner’s statement is not in the summary. Part of #564 (embedded finance) and #514.

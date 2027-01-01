@@ -1,3 +1,0 @@
-## Early payment: operator summary of offers waiting, accepted and settled (#1821)
-
-The Early payment panel now opens with a summary defined once in `kernel/metrics.ts`: simulated offers waiting (with the expiring-within-24-hours count reused from the #1785 practice expiry view, so the two never disagree), accepted requests awaiting repayment with their simulated advance total, and over finished requests the settled share and median lender fee as a share of the invoice net. Sandbox simulated lender only; no new events, no money moves, and decision and approval rules are unchanged. Part of #564 and #515; the live regulated-lender remainder stays open there.
