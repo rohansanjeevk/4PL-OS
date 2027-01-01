@@ -276,6 +276,8 @@ otherwise.
 
 In sandbox robot replay, order ID values reported by multiple robots can be reviewed together. The recording does not establish a handoff or completed work.
 
+The sandbox duty-financing example also shows the full quoted fee as a simple annualised percentage. This is practice arithmetic, not APR or a loan.
+
 ## Run it
 
 ```bash
