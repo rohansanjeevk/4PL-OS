@@ -23,7 +23,7 @@ import { aiBlock, projectAiSettings } from './aipolicy';
 import { AiError, checkerLook, setAiBlock, suggestDamage as claudeDamage } from './ai';
 import { compactionPlan, fitDoc, removable } from './compaction';
 import { checkEway, ewayDigits, type EwayInput } from './eway';
-import { postingDocs, toEvents, type Candidate, type StagingItem } from './intake';
+import type { Candidate, StagingItem } from './intake';
 import type { MilestoneCode } from './types';
 import { buildEquipment, oneClient, nextToTender, projectOrders, scorecards, simResponse, tenderEvent, type Equipment, type LoadState, type Order, type OrderState, type Ranked, type Scorecard, type TenderState } from './orders';
 import { bookLegs } from './sim';
@@ -1992,6 +1992,7 @@ export function KernelProvider({ children, backend: prepared }: { children: Reac
   const saveStaging = useCallback(async (item: StagingItem) => put(`staging/${item.id}`, JSON.parse(JSON.stringify(item))), [put]);
   const postStaging = useCallback(
     async (item: StagingItem, cands: Candidate[]) => {
+      const { postingDocs, toEvents } = await import('./intake'); // on demand (#2123): only posting a staged item needs intake in the kernel
       const evs = toEvents(item, cands, me);
       // one document per shipment touched, keyed by its own event ids so two people posting at once both keep theirs (#906)
       for (const { path, doc } of postingDocs(item, evs)) await put(path, doc as unknown as Record<string, unknown>);
