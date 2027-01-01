@@ -274,6 +274,18 @@ export interface ItemPlan {
   action: StockAction | null;
   costs: { a: StockCostAssumptions; from: Record<keyof StockCostAssumptions, CostSource> };
 }
+export type ItemPlanQueue = 'attention' | 'move' | 'notcosted' | 'nothing' | 'all';
+/** The queue an item at risk sits in, from the same action and not-costed facts its row states (#2064). */
+export function filterItemPlans<T extends Pick<ItemPlan, 'action' | 'options'>>(plans: readonly T[], queue: ItemPlanQueue): T[] {
+  const notCosted = (x: T) => x.options.some((o) => o.notCosted);
+  switch (queue) {
+    case 'attention': return plans.filter((x) => x.action != null || notCosted(x));
+    case 'move': return plans.filter((x) => x.action != null);
+    case 'notcosted': return plans.filter(notCosted);
+    case 'nothing': return plans.filter((x) => x.action == null);
+    case 'all': return [...plans];
+  }
+}
 export interface WeighContext {
   setup: TransferSetup;
   routes: Map<string, RouteCost>;
