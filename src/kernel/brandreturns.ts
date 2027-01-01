@@ -105,6 +105,22 @@ export interface BrandReturnState extends BrandReturnRequest {
   claimed: boolean;
   by: string;
 }
+/** The queues an operator works on the Brand returns list; 'lost or damaged' is one queue for both exceptions. */
+export type BrandReturnFilter = 'all' | 'waiting pickup' | 'pickup booked' | 'checked in' | 'lost or damaged';
+export const BRAND_RETURN_FILTER_LABEL: Record<BrandReturnFilter, string> = {
+  all: 'All returns',
+  'waiting pickup': 'Waiting for pickup',
+  'pickup booked': 'Pickup booked',
+  'checked in': 'Checked in',
+  'lost or damaged': 'Lost or damaged',
+};
+export function filterBrandReturns(returns: BrandReturnState[], filter: BrandReturnFilter): BrandReturnState[] {
+  if (filter === 'all') return returns;
+  if (filter === 'waiting pickup') return returns.filter((r) => r.status === 'requested');
+  if (filter === 'lost or damaged') return returns.filter((r) => r.status === 'lost' || r.status === 'damaged');
+  return returns.filter((r) => r.status === filter);
+}
+
 export interface BrandReturnsState {
   returns: BrandReturnState[];
   rulesByBrand: Map<string, BrandReturnRules>;

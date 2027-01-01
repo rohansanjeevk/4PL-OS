@@ -116,3 +116,67 @@ export function fromCases(cases: readonly HandledCase[], f: AgentFacts, people: 
   const on = [...new Set(cases.map((c) => c.topic))].filter((t): t is Trigger => TRIGGERS.includes(t as Trigger)).slice(0, MAX.on);
   return { routine: { name: on.length ? `${ruleName(on[0])}: as we did before`.slice(0, MAX.name) : '', words: '', on, steps }, left };
 }
+
+const TRIGGER_WORDS: [Trigger, RegExp][] = [
+  ['POD_MISSING', /\b(?:pod|proof of delivery)\b[^.]{0,40}\b(?:missing|not|no|without|awaited|pending)\b|\bmissing\b[^.]{0,30}\b(?:pod|proof of delivery)\b/i],
+  ['SILENT_LEG', /\b(?:quiet|silent|no news|no update|not heard|gone dark)\b/i],
+  ['ETA_DRIFT', /\b(?:eta|arrival|delivery date)\b[^.]{0,40}\b(?:slip|drift|moved|later|delay)/i],
+  ['MILESTONE_OVERDUE', /\b(?:milestone|step|scan)\b[^.]{0,40}\b(?:overdue|late|missed)\b/i],
+  ['MISSING_MILESTONE', /\b(?:missing|no)\b[^.]{0,30}\b(?:milestone|scan|step)\b/i],
+  ['CUSTOMS_DWELL', /\bcustoms\b[^.]{0,40}\b(?:dwell|stuck|held|waiting|delay)/i],
+  ['DOC_MISMATCH', /\b(?:document|paperwork|invoice|bill)\b[^.]{0,40}\b(?:mismatch|wrong|does not match|disagree)/i],
+  ['DAMAGE', /\b(?:damage|damaged|broken|crushed|wet)\b/i],
+  ['PIECES_SHORT', /\b(?:pieces|cartons|packages|quantity)\b[^.]{0,40}\b(?:short|missing|fewer)\b/i],
+  ['EWAY_EXPIRY', /\be-?way\b[^.]{0,40}\b(?:expir|validity|runs out)/i],
+];
+/**
+ * The rule-read routine (#413): a description read by fixed words into the same lists Claude's reading is
+ * checked against. Conservative: a trigger or action is read only when its words are plainly there, hours
+ * only as written, a colleague only on a single name match, and anything the lists cannot do is named in
+ * `left`. It only fills the form; a person checks, tests and starts it, as with Claude's reading.
+ */
+export function ruleReadRoutine(words: string, people: readonly Named[]): ReadResult {
+  const left: string[] = [];
+  const w = words.replace(/[’]/g, "'");
+  if (/\b(?:send|email|message|call|whatsapp)\b[^.]{0,40}\b(?:client|customer)\b|\bspend\b|\bpay\b|\braise (?:the )?limit\b/i.test(w))
+    left.push('Sending to a client, spending money or changing a limit is not on the list. A routine can only suggest that a person tells the client.');
+  const on = TRIGGER_WORDS.filter(([, re]) => re.test(w)).map(([t]) => t).slice(0, MAX.on);
+  if (!on.length) left.push('No kind of exception was plain in the description. Choose what starts it from the list.');
+  const clauses = w.split(/(?:\.|;|\bthen\b|\bafter that\b)/i).map((c) => c.trim()).filter(Boolean);
+  const steps: Step[] = [];
+  for (const clause of clauses) {
+    if (steps.length >= MAX.steps) break;
+    if (steps.length && LAST_ONLY.has(steps[steps.length - 1].action.kind)) break;
+    let action: Action | null = null;
+    const assign = /\b(?:give|assign|hand|pass)\b[^.]{0,30}?\bto\s+([A-Za-z][A-Za-z' -]{1,40})/i.exec(clause);
+    if (/\b(?:chase|ask the carrier|follow up with the carrier|nudge the carrier)\b/i.test(clause)) action = { kind: 'chase' };
+    else if (/\b(?:tell|inform|update)\b[^.]{0,30}\b(?:client|customer)\b/i.test(clause)) action = { kind: 'tell_client' };
+    else if (assign) {
+      const who = findName(assign[1].trim(), people) ?? findName(assign[1].trim().split(/\s+/)[0], people);
+      if (who) action = { kind: 'assign', who };
+      else left.push(`Give it to “${say(assign[1], 60)}”: no single match on the team.`);
+    } else if (/\b(?:hand|give|pass)\b[^.]{0,30}\b(?:a person|someone|me)\b|\bbrief\b/i.test(clause)) action = { kind: 'brief' };
+    else if (/\bclose\b/i.test(clause)) {
+      const reason = /no action/i.test(clause) ? 'NO_ACTION_NEEDED' : /data (?:was )?wrong|corrected/i.test(clause) ? 'DATA_CORRECTED' : /client (?:was )?told|informed/i.test(clause) ? 'CLIENT_INFORMED' : null;
+      if (reason) action = { kind: 'close', reason };
+      else left.push('Closing needs a reason from the list. Add that step by hand.');
+    } else if (/\bnote\b/i.test(clause)) left.push('A note step needs your words. Add it by hand.');
+    if (!action) continue;
+    const checks: Check[] = [];
+    const asked = /(?:asked|chased|no news|nothing (?:has )?come|quiet)[^.]{0,40}?(\d{1,3})\s*hours?/i.exec(clause) ?? /(\d{1,3})\s*hours?[^.]{0,40}(?:asked|chased|no news|nothing)/i.exec(clause);
+    const open = /(?:open|waiting|after|for)\s+(?:at least\s+)?(\d{1,3})\s*hours?/i.exec(clause);
+    if (asked) checks.push({ kind: 'asked', hours: Number(asked[1]) });
+    else if (open) checks.push({ kind: 'open', hours: Number(open[1]) });
+    const sev = /\b(low|medium|high|critical)\b[^.]{0,20}\bseverity\b|\bseverity\b[^.]{0,20}\b(low|medium|high|critical)\b/i.exec(clause);
+    if (sev) checks.push({ kind: 'severity', atLeast: (sev[1] ?? sev[2]).toLowerCase() as Step['checks'][number] extends { atLeast: infer S } ? S : never });
+    const mode = /\b(ocean|air|road|warehouse)\b/i.exec(clause);
+    if (mode && /\bleg\b|\bby\b/i.test(clause)) checks.push({ kind: 'mode', mode: mode[1].toLowerCase() as 'road' });
+    if (/\bunassigned\b|\bnobody has it\b|\bno owner\b/i.test(clause)) checks.push({ kind: 'unassigned' });
+    if (/\bno (?:pod|proof of delivery)\b/i.test(clause)) checks.push({ kind: 'pod', yes: false });
+    const good = checks.filter((c) => !checkErrors(c).length);
+    steps.push({ checks: good.slice(0, MAX.checks), action });
+  }
+  if (!steps.length) left.push('No step was plain in the description. Build the steps from the list.');
+  const name = on.length ? `${ruleName(on[0])}: rule-read`.slice(0, MAX.name) : '';
+  return { routine: { name, words: words.slice(0, MAX.words), on, steps }, left: [...new Set(left)].slice(0, 12) };
+}

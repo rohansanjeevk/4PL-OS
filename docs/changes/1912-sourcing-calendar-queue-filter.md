@@ -1,0 +1,3 @@
+## Sourcing calendar: filter the lane list by queue (#1912)
+
+The sourcing calendar on Analytics → Freight spend now filters to lanes needing action now (tender overdue or no contract in force), tender soon, tender open, planned, or all lanes, with an N of M shown count and an empty-queue message; the filter row wraps on a phone with taller buttons there, and the table scrolls sideways there. The rule is defined once in `kernel/category.ts` (`filterCalendarRows`), using the same statuses each row already states, so filter and rows never disagree. No metrics or README change; no new events; tender-by dates, lead times and savings rules are unchanged, and nothing is recorded from the filter.

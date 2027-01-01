@@ -114,6 +114,19 @@ export function projectDutyFin(events: readonly KernelEvent[]): Map<string, Duty
   return m;
 }
 
+export type DutyFinQueue = 'all' | 'waiting' | 'requested' | 'no-offer';
+/** One queue at a time (#1848): waiting, requested and no-offer mean what the duty-financing summary counts,
+ *  so the queues partition the list and their counts agree with the summary. */
+export function filterDutyFin(assessments: readonly DutyAssessment[], requests: ReadonlyMap<string, DutyFinState>, queue: DutyFinQueue): DutyAssessment[] {
+  if (queue === 'all') return [...assessments];
+  return assessments.filter((a) => {
+    const refused = 'refused' in dutyOffer(a);
+    if (queue === 'no-offer') return refused;
+    if (refused) return false;
+    return queue === 'requested' ? requests.has(a.id) : !requests.has(a.id);
+  });
+}
+
 /** Why a practice offer cannot be requested, or null. `perActionLimitInr` is the admin limit in force
  *  (kernel/ops.ts projectLimits), which starts at zero: at zero, only a person’s own request counts, and a
  *  request made without a person (`byPerson: false`) is always refused in this slice. */

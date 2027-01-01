@@ -9,8 +9,8 @@ import { productMaster } from '@/kernel/product';
 import { clientOfSku } from '@/kernel/planmoney';
 import { activeDisruptions } from '@/kernel/suppliers';
 import { costsFor, projectTransferSetup } from '@/kernel/transfercost';
-import { IBP_METRICS, IBP_STAGES, consensusScenario, cycleProblem, decisionProblem, optionScenario, previousCycle, projectIbpCycles, scenarioProblem, stageProblem, type IbpCycle, type IbpCycleEvent, type IbpMetric, type IbpScenario, type StageAssignment } from '@/kernel/ibpcycle';
-import { Btn, PageHead } from './bits';
+import { IBP_METRICS, IBP_STAGES, consensusScenario, cycleProblem, decisionProblem, filterCycles, optionScenario, previousCycle, projectIbpCycles, scenarioProblem, stageProblem, type IbpCycle, type IbpCycleEvent, type IbpCycleQueue, type IbpMetric, type IbpScenario, type StageAssignment } from '@/kernel/ibpcycle';
+import { Btn, PageHead, cx } from './bits';
 import { saveFile } from './savefile';
 
 const field = 'rounded border border-line bg-raise px-2 py-1 text-[12px]';
@@ -29,7 +29,10 @@ export function IbpCycleView() {
   const [owners, setOwners] = useState<string[]>(IBP_STAGES.map(() => k.me));
   const [dates, setDates] = useState<string[]>(IBP_STAGES.map(() => day(Date.now() + 7 * 864e5)));
   const [message, setMessage] = useState('');
-  const c = cycles.get(id) ?? [...cycles.values()].sort((a, b) => b.month.localeCompare(a.month))[0];
+  const [queue, setQueue] = useState<IbpCycleQueue>('all');
+  const sorted = [...cycles.values()].sort((a, b) => b.month.localeCompare(a.month));
+  const shown = filterCycles(sorted, queue);
+  const c = cycles.get(id) ?? sorted[0];
   const write = async (e: IbpCycleEvent) => { try { await k.record(e as unknown as Payload, 'ibp-cycle', `${e.cycleId}:${e.type}:${uid()}`); setMessage('Recorded.'); } catch (err) { setMessage(err instanceof Error ? err.message : String(err)); } };
   const create = () => {
     const stages: StageAssignment[] = IBP_STAGES.map((stage, i) => ({ stage, owner: owners[i], dueAt: asTime(dates[i]) }));
@@ -53,7 +56,31 @@ export function IbpCycleView() {
       {IBP_STAGES.map((stage, i) => <div key={stage} className="flex flex-wrap items-center gap-2"><span className="w-32">{stage}</span><input className={field} aria-label={`${stage} owner`} value={owners[i]} onChange={(e) => setOwners(owners.map((v, n) => n === i ? e.target.value : v))} /><input className={field} aria-label={`${stage} due date`} type="date" value={dates[i]} onChange={(e) => setDates(dates.map((v, n) => n === i ? e.target.value : v))} /></div>)}
       <Btn kind="solid" disabled={!k.can('IBP_CYCLE_OPENED')} onClick={create}>Open cycle</Btn>
     </details>
-    <label>Cycle <select className={field} value={c?.id ?? ''} onChange={(e) => setId(e.target.value)}><option value="">Choose a cycle</option>{[...cycles.values()].sort((a, b) => b.month.localeCompare(a.month)).map((v) => <option key={v.id} value={v.id}>{v.month} · {v.scope}{v.simulated ? ' (simulated)' : ''}</option>)}</select></label>
+    {sorted.length > 0 && (
+      <div className="flex flex-wrap items-center gap-1" role="group" aria-label="IBP cycle queue">
+        {(
+          [
+            ['attention', 'Needs attention', 'Queue: cycles not signed yet'],
+            ['awaiting', 'Awaiting sign-off', 'Queue: cycles with an unsigned decision'],
+            ['undecided', 'No decision yet', 'Queue: cycles still to decide'],
+            ['signed', 'Signed', 'Queue: cycles already signed'],
+            ['all', 'All cycles', 'Queue: every monthly cycle'],
+          ] as [IbpCycleQueue, string, string][]
+        ).map(([val, label, aria]) => (
+          <button key={val} aria-label={aria} aria-pressed={queue === val} onClick={() => setQueue(val)} className={cx('min-h-[36px] rounded-[4px] px-2.5 text-[12px] sm:min-h-[26px]', queue === val ? 'bg-ink text-bg' : 'hover:bg-hover')}>
+            {label}
+          </button>
+        ))}
+        <span className="ml-2 text-[12px] text-muted" data-testid="ibp-cycle-queue-count">
+          {shown.length} of {sorted.length} shown
+        </span>
+      </div>
+    )}
+    {sorted.length > 0 && shown.length === 0 ? (
+      <p className="text-[12px] text-muted">No cycles in this queue.</p>
+    ) : (
+      <label>Cycle <select className={field} value={c?.id ?? ''} onChange={(e) => setId(e.target.value)}><option value="">Choose a cycle</option>{shown.map((v) => <option key={v.id} value={v.id}>{v.month} · {v.scope}{v.simulated ? ' (simulated)' : ''}</option>)}</select></label>
+    )}
     {message && <p role="status">{message}</p>}
     {c && <Cycle key={c.id} c={c} all={cycles} write={write} />}
       </div>

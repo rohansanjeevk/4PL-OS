@@ -4,7 +4,7 @@
 import { useMemo, useState } from 'react';
 import { useKernel } from '@/kernel/kernel';
 import { modeOf, isStopped, projectAgents, type BookedProposal } from '@/kernel/agents/book';
-import type { Verdict } from '@/kernel/leadqueue';
+import { filterBriefMembers, type BriefQueue, type Verdict } from '@/kernel/leadqueue';
 import { chaseOf, type OutreachKind } from '@/kernel/outreach';
 import { CLIENT } from '@/kernel/ref';
 import type { ExceptionState } from '@/kernel/types';
@@ -115,10 +115,13 @@ export function LeadCard({ x, p }: { x: ExceptionState; p: BookedProposal | unde
   const ui = useUi();
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
+  const [queue, setQueue] = useState<BriefQueue>('all');
   if (!p) return null;
   const { cause, decide, told } = (p.params ?? {}) as { cause?: string | null; decide?: string; told?: boolean };
   const members = membersOf(p);
   const listed = members.flatMap((m) => ({ x: k.exceptions.find((v) => v.id === m.x), s: k.shipments.get(m.sid) })).flatMap((m) => (m.x && m.s ? [{ x: m.x, s: m.s }] : []));
+  const inQueue = new Set(filterBriefMembers(listed.map((m) => m.x), queue));
+  const shown = listed.filter((m) => inQueue.has(m.x));
   const s = k.shipments.get(x.shipmentId);
   // the list above already names each one, so only the other facts follow it
   const facts = members.length ? p.evidence.filter((e) => e.source !== 'the rule') : p.evidence;
@@ -155,8 +158,28 @@ export function LeadCard({ x, p }: { x: ExceptionState; p: BookedProposal | unde
         </p>
       )}
       {members.length > 0 && (
+        <div className="mb-1.5 mt-2 flex flex-wrap items-center gap-1">
+          {(
+            [
+              ['attention', 'Needs attention', 'Queue: brief exceptions needing a look'],
+              ['open', 'Still open', 'Queue: brief exceptions still open'],
+              ['settled', 'Settled', 'Queue: brief exceptions settled'],
+              ['all', 'All in brief', 'Queue: every exception in the brief'],
+            ] as const
+          ).map(([v, label, aria]) => (
+            <button key={v} aria-label={aria} aria-pressed={queue === v} onClick={() => setQueue(v)} className={cx('min-h-[36px] rounded-[4px] px-2.5 text-[12px] sm:min-h-[26px]', queue === v ? 'bg-ink text-bg' : 'hover:bg-hover')}>
+              {label}
+            </button>
+          ))}
+          <span className="ml-auto text-[12px] text-muted">
+            {shown.length} of {listed.length} shown
+          </span>
+        </div>
+      )}
+      {members.length > 0 && !shown.length && <p className="mb-1.5 text-[12.5px] text-muted">No exceptions in this queue.</p>}
+      {members.length > 0 && (
         <ul className="scroll-y mt-2 max-h-64 divide-y divide-line2 border-y border-line2 text-body" aria-label="Exceptions in this brief">
-          {listed.map((m) => (
+          {shown.map((m) => (
             <li key={m.x.id}>
               <button className={cx('flex w-full flex-wrap items-baseline gap-x-2 px-1 py-1.5 text-left hover:bg-hover', m.x.id === x.id && 'font-medium')} aria-current={m.x.id === x.id || undefined} onClick={() => (ui.setExcSel(m.x.id), ui.go('exceptions'))}>
                 <span className="mono">{m.s.plan.ref}</span>

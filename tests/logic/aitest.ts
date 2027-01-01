@@ -76,7 +76,7 @@ async function main() {
         ev({ datetime: '2026-12-10T10:00', utcOffset: '+01:00' }),
       ],
     },
-    () => extractText('document', 'text'),
+    () => extractText('document', 'Sailed 10 Dec'),
   );
   const c = ex.candidates;
   ok('the first container is the reference', ex.references.container === 'MSCU1234567' && c[0].ref === 'MSCU1234567' && c[0].refType === 'container');
@@ -95,7 +95,11 @@ async function main() {
   ok('a stated UTC offset is applied', c[13].at === Date.parse('2026-12-10T10:00:00+01:00'));
   ok('the time is read in the place’s own time zone when no offset is given (Nhava Sheva, UTC+5:30)', c[0].at === Date.parse('2026-12-10T10:00:00+05:30'), new Date(c[0].at ?? 0).toISOString());
 
-  const many = await ask({ events: Array.from({ length: 80 }, () => ev({})) }, () => extractText('email', 'text'));
+  const unsupported = await ask({ events: [ev({ evidence: 'Arrived 11 Dec' }), ev({ evidence: undefined }), ev({ evidence: 'sailed   10 dec' })] }, () => extractText('email', 'Sailed 10 Dec'));
+  ok('an evidence quote in the text supports inclusion, spacing and case aside', unsupported.candidates[2].include === true && !unsupported.candidates[2].warnings.length);
+  ok('an invented or missing evidence quote is not included by default (#818)', unsupported.candidates[0].include === false && unsupported.candidates[1].include === false && unsupported.candidates.every((x, i) => i === 2 || x.warnings.some((w) => /Evidence quote not found/.test(w))));
+
+  const many = await ask({ events: Array.from({ length: 80 }, () => ev({})) }, () => extractText('email', 'Sailed 10 Dec'));
   ok('at most 50 events are kept from one document', many.candidates.length === 50);
   const junk = await ask('not an object', () => extractText('email', 'text'));
   ok('a reply that is not an object gives an empty reading, not an error', junk.candidates.length === 0 && junk.docKind === 'OTHER' && junk.injectionDetected === false);

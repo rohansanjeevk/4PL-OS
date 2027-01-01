@@ -1,0 +1,3 @@
+## Cargo insurance: filter the policy list by queue (#1852)
+
+The cargo-insurance ledger on the claims desk now has a queue filter (all, in force, ended, claim sent) with a shown count, so an operator can work one queue at a time. The filter rule is defined once in `kernel/insurance.ts` (`filterInsurancePolicies`), using the same in-force/ended meanings as the cargo-insurance summary. No metrics or README change; no new events; quote, bind, claim and commission rules unchanged. Sandbox simulated partner only; the OS never underwrites, holds premium or settles a claim, and a claim sent is not a claim settled.

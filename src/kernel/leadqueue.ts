@@ -21,3 +21,18 @@ export function judgementFirst(rows: readonly ExceptionState[], calls: ReadonlyM
   const of = (x: ExceptionState) => head.get(calls.get(x.id)?.brief ?? '') ?? x;
   return [...rows].sort((a, b) => rank(a) - rank(b) || worst(of(a), of(b)) || (of(a).id < of(b).id ? -1 : of(a).id > of(b).id ? 1 : 0) || worst(a, b));
 }
+
+export type BriefQueue = 'attention' | 'open' | 'settled' | 'all';
+/**
+ * The exceptions in one Tower lead brief in one queue (#2102), by the same state and severity each row
+ * states: needs attention (still open and high or critical), still open, or settled (resolved or
+ * cleared). Still open and settled partition the brief, and a settled exception never needs attention
+ * however severe it was.
+ */
+export function filterBriefMembers<T extends Pick<ExceptionState, 'state' | 'severity'>>(list: readonly T[], queue: BriefQueue): T[] {
+  if (queue === 'all') return [...list];
+  const settled = (x: T) => x.state === 'resolved' || x.state === 'cleared';
+  if (queue === 'settled') return list.filter(settled);
+  if (queue === 'open') return list.filter((x) => !settled(x));
+  return list.filter((x) => !settled(x) && (x.severity === 'high' || x.severity === 'critical'));
+}

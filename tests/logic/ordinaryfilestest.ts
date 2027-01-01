@@ -36,6 +36,7 @@ ok('and the right columns are read', read(withTotal, {}).items.length === 3);
 const as = read(register, {}).readAs;
 ok('the page is told what a register was read as', as?.bills === 3 && as.chargesEach === 4 && as.charges.join() === 'Basic Freight,Loading,Detention,FSC' && as.tax.join() === 'CGST,SGST' && as.leftOut.join() === 'TDS,Net Payable' && as.total === 'Bill Amount', JSON.stringify(as));
 const cards = (o: (typeof ORDINARY)[number]) => { const t = prospectTable(o.rates, 'rates'); return readProspectRates(o.rates, guessMapping(t.headers, PROSPECT_FIELDS.rates.fields)); };
+ok('the list of what was not checked names the charges', auditProspect(guessProspect(ORDINARY[1], false), NOW).uncheckedByReason.map((u) => u.reason).join() === 'Your rate file doesn’t mention “Loading or unloading”');
 ok('the page is told to ask when the rate file lists only freight', !!cards(ORDINARY[1]).askListsAll && !cards(ORDINARY[0]).askListsAll);
 
 // ---- GST on one invoice: what is usual passes, above 18% of everything is claimed, anything else is asked about ----

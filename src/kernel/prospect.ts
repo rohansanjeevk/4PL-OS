@@ -1213,7 +1213,7 @@ export function auditProspect(pack: ProspectPack, now: number): ProspectReport {
       }
       if (m.code === 'BASE' && m.expected && m.amount > 0) times.set(g.carrier.trim(), [...(times.get(g.carrier.trim()) ?? []), m.amount / m.expected]);
       if (m.status === 'unexpected' && m.code !== 'TAX' && !hasNoBasis(pl.carrier)) {
-        skip(`Your rate file doesn’t mention ${m.code === 'OTHER' ? `“${pl.charge}”` : CHARGE_LABEL[m.code].toLowerCase()}`);
+        skip(`${NOT_MENTIONED} “${pl.charge.trim()}”`);
         continue;
       }
       switch (m.status) {
@@ -1428,7 +1428,7 @@ export function auditProspect(pack: ProspectPack, now: number): ProspectReport {
     queries,
     queriesInr: held ? 0 : near.reduce((a, q) => a + q.amountInr, 0),
     unchecked,
-    uncheckedByReason: [...reasons].map(([reason, x]) => ({ reason, ...x })).sort((a, b) => b.inr - a.inr),
+    uncheckedByReason: [...reasons].map(([reason, x]) => ({ reason: reason === NOT_MENTIONED ? `${reason} ${unnamed(unchecked)}` : reason, ...x })).sort((a, b) => b.inr - a.inr),
     lineErrors: { k: flagged, n: checkedLines, range, text: linesText(flagged, checkedLines, pack.lines.length) },
     ...(held ? { held } : {}),
     byCarrier: [...carriers.values()].map((c) => ({ ...c, billedInr: Math.round(c.billedInr) })).sort((a, b) => b.billedInr - a.billedInr),
@@ -1454,6 +1454,12 @@ export const FEW_BILLS = 4;
 /** How many prices a rate file gives: one for two sizes is one price. */
 export const pricesIn = (rates: readonly ProspectRate[]) => new Set(rates.map((r, i) => r.cell ?? i)).size;
 const NO_ROUTE = 'The file has no route, so the price can’t be checked';
+const NOT_MENTIONED = 'Your rate file doesn’t mention';
+/** The charges a rate file leaves out, by the bill's own names, since those are what a person has to look up. */
+function unnamed(unchecked: Unchecked[]) {
+  const names = [...new Map(unchecked.filter((u) => u.reason.startsWith(NOT_MENTIONED)).map((u) => [u.charge.trim().toLowerCase(), `“${u.charge.trim()}”`])).values()];
+  return `${names.slice(0, 4).join(', ')}${names.length > 4 ? ` and ${names.length - 4} more` : ''}`;
+}
 const BILL_ONLY = 'The file gives one amount for the bill, not the charges in it';
 const unpriced = (unit: string) => `The agreement prices this ${unit}, which this check can’t work out`;
 /** The agreement's own words for a size. */
@@ -1503,7 +1509,7 @@ function noEvidenceReason(m: LineMatch, pl: ProspectLine, card: RateCard | undef
 function reasonGroup(reason: string) {
   if (/^No rate card for .* was in force/.test(reason)) return 'No rate card in force on the date';
   if (/^No rate card for/.test(reason)) return 'No rate card for the carrier and lane';
-  if (/^Your rate file doesn’t mention/.test(reason)) return 'Your rate file doesn’t mention the charge';
+  if (reason.startsWith(NOT_MENTIONED)) return NOT_MENTIONED;
   if (/^One amount covers/.test(reason)) return 'One amount covers several references';
   if (/doesn’t say which vehicle/.test(reason)) return 'The bill doesn’t say which vehicle or container';
   if (/no rate for|no base rate/.test(reason)) return 'No contract rate for the equipment';

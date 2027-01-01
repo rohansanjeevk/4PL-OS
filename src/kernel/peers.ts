@@ -137,6 +137,14 @@ export function rank(rows: Row[], kind: PeerKind, measureId: string, draws = DRA
   }
   return out.sort((a, b) => a.group.localeCompare(b.group) || b.pct - a.pct);
 }
+export type RankingQueue = 'bottom' | 'middle' | 'top' | 'all';
+/** The rankings in one queue (#1954): the bottom quarter (percentile under 25), the middle half
+ *  (25 to under 75), the top quarter (75 and over), or all, using the same percentile each
+ *  ranking row states, where 100 is the best of its group. Order is kept. */
+export function filterRankings<T extends Pick<Ranking, 'pct'>>(rankings: T[], queue: RankingQueue): T[] {
+  if (queue === 'all') return rankings;
+  return rankings.filter((r) => (queue === 'bottom' ? r.pct < 25 : queue === 'top' ? r.pct >= 75 : r.pct >= 25 && r.pct < 75));
+}
 /** For one carrier, its standing on each lane it runs: where it leads and where it trails. */
 export function carrierAcrossLanes(rows: Row[], carrier: string, measureId: string): Ranking[] {
   return rank(rows, 'carrierLane', measureId).filter((r) => r.key === carrier).sort((a, b) => b.pct - a.pct);

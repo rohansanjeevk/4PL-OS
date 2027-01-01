@@ -1,0 +1,3 @@
+## Returns: filter the return list by queue (#1892)
+
+The Returns list now filters to open returns, those with a step overdue, finished ones, or all returns, with an N of M shown count and an empty-queue message; the filter row wraps on a phone, its buttons are taller there, and the table scrolls sideways there. The rule is defined once in `kernel/returns.ts` (`filterReturns`), using the same open and overdue meanings the header stats already use (the stats now count through it), so queues and stats never disagree. No metrics or README change; no new events; authorise, collect, inspect and dispose rules are unchanged, and nothing is recorded from the filter.

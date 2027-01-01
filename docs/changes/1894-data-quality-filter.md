@@ -1,0 +1,3 @@
+## Data quality: filter the score list by queue (#1894)
+
+The Data quality score list (by carrier, source or client) now filters to poor (under 80), not poor, not scored yet, or all, with an N of M shown count and an empty-queue message; the filter row wraps on a phone with taller buttons there, and the table scrolls sideways there instead of squeezing. The rule is defined once in `kernel/dataquality.ts` (`filterScores`), using the same POOR threshold the header count and row highlighting already use, so the queues and the stats never disagree; a score of exactly 80 is not poor, and a row with no score yet is never counted as poor. No metrics or README change; no new events; scoring is unchanged, and nothing is recorded from the filter.

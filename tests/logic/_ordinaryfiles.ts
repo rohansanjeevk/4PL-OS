@@ -65,7 +65,7 @@ BT/121|09-11-2026|Banyan Carriers|Ottertail Home Textiles|TN09BC2204|4417|Coimba
 Transporter|Route|Rate
 Banyan Carriers|Coimbatore to Bengaluru|21000
 Banyan Carriers|Coimbatore to Hyderabad|34000`),
-    answer: { lines: 6, found: [], notChecked: [['Your rate file doesn’t mention unloading', 2]] },
+    answer: { lines: 6, found: [], notChecked: [['Your rate file doesn’t mention “Loading or unloading”', 2]] },
   },
   {
     // the same file when the person has said the list is complete: 900 and 1,200 have no basis. 2,100 of 57,100 is 3.7%.

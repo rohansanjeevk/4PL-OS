@@ -5,7 +5,7 @@
 import { useMemo, useRef, useState } from 'react';
 import { useKernel } from '@/kernel/kernel';
 import { CLIENT, LOC, PARTY } from '@/kernel/ref';
-import { EMPTY_TEAM, MADE_LABEL, makeDocument, projectDocMake, type MadeDocument, type MadeKind, type TeamDetails } from '@/kernel/docmake';
+import { EMPTY_TEAM, MADE_LABEL, filterMadeDocs, makeDocument, projectDocMake, type MadeDocument, type MadeKind, type MadeQueue, type TeamDetails } from '@/kernel/docmake';
 import type { ShipmentState } from '@/kernel/types';
 import { Btn, cx } from './bits';
 import { abs } from './format';
@@ -150,6 +150,8 @@ export function MadeDocs({ s, canWrite }: { s: ShipmentState; canWrite: boolean 
   const dm = useMemo(() => projectDocMake(k.events), [k.events]);
   const made = dm.made.get(s.id) ?? [];
   const [kind, setKind] = useState<MadeKind | null>(null);
+  const [queue, setQueue] = useState<MadeQueue>('all');
+  const shownMade = filterMadeDocs([...made].reverse(), queue);
   const [editTeam, setEditTeam] = useState(false);
   const page = useRef<HTMLDivElement>(null);
   const admin = k.can('TEAM_DETAILS_SET');
@@ -215,9 +217,22 @@ export function MadeDocs({ s, canWrite }: { s: ShipmentState; canWrite: boolean 
         </div>
       )}
       {made.length > 0 && (
-        <table className="mt-2 w-full text-[12.5px]" aria-label="Documents made">
+        <>
+          <div className="mt-2 flex flex-wrap items-center gap-1" role="group" aria-label="Documents made queue">
+            {([['blank', 'Fields left blank', 'Show documents with fields left blank'], ['complete', 'Complete', 'Show complete documents'], ['LR', 'Lorry receipts', 'Show lorry-receipt documents'], ['CHALLAN', 'Delivery challans', 'Show delivery-challan documents'], ['SI', 'Shipping instructions', 'Show shipping-instruction documents'], ['PACKING', 'Packing lists', 'Show packing-list documents'], ['all', 'All documents', 'Show all documents']] as [MadeQueue, string, string][]).map(([val, label, aria]) => (
+              <button key={val} aria-label={aria} aria-pressed={queue === val} onClick={() => setQueue(val)} className={cx('min-h-[36px] rounded-[4px] px-2.5 text-[12px] sm:min-h-[26px]', queue === val ? 'bg-ink text-bg' : 'hover:bg-hover')}>
+                {label}
+              </button>
+            ))}
+            <span className="ml-auto text-[12px] text-muted" data-testid="made-queue-count">
+              {shownMade.length} of {made.length} shown
+            </span>
+          </div>
+          {!shownMade.length && <p className="mt-1 text-[12px] text-muted">No documents in this queue.</p>}
+          <div className="overflow-x-auto">
+        <table className="mt-1 w-full min-w-[560px] text-[12.5px]" aria-label="Documents made">
           <tbody>
-            {[...made].reverse().map((d) => (
+            {shownMade.map((d) => (
               <tr key={`${d.kind}${d.version}`} className="border-t border-line2">
                 <td className="py-1 font-mono">{d.number}</td>
                 <td>{MADE_LABEL[d.kind]}</td>
@@ -229,6 +244,8 @@ export function MadeDocs({ s, canWrite }: { s: ShipmentState; canWrite: boolean 
             ))}
           </tbody>
         </table>
+          </div>
+        </>
       )}
     </section>
   );

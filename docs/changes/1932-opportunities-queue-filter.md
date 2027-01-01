@@ -1,0 +1,3 @@
+## Opportunities: filter the savings list by service-risk queue (#1932)
+
+The Opportunities savings list now filters to service not worse, service possibly worse, service unknown, or all, beside the existing kind filter, with an N of M shown count and an empty-queue message; the filter buttons are taller on a phone, as are the kind and rank controls. The rule is defined once in `kernel/opportunity.ts` (`filterOpportunities`), using the riskLevel each opportunity already states, so filter and rows never disagree. No metrics or README change; no new events; savings, ranking and evidence rules are unchanged, and nothing is changed or sent from the filter.

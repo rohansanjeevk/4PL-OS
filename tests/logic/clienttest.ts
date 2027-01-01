@@ -1,7 +1,7 @@
 // Client updates: a client's tracking view holds only its own shipments and no money; a delay past the
 // threshold offers a drafted notice once per level; the weekly summary is built from the event log.
 import { ok, done } from './_ok';
-import { delayNoticeByRules, keepsFacts, noticeAfterH, noticesDue, projectNotices, trackingView, weekly, weeklyByRules } from '../../src/kernel/client';
+import { delayNoticeByRules, keepsFacts, nextStepTimeNote, noticeAfterH, noticesDue, projectNotices, trackingView, weekly, weeklyByRules } from '../../src/kernel/client';
 import { project } from '../../src/kernel/projector';
 import { oneClient } from '../../src/kernel/orders';
 import { makePlan, creationEvent } from '../../src/kernel/sim';
@@ -26,6 +26,12 @@ ok('no money field and no other client\'s name in the view', !/revenue|cost|marg
 
 // make one shipment late
 const s0 = list.find((s) => s.plan.clientId === c)!;
+const originalStep = s0.legs[0].milestones[0];
+const stepShip = (est?: number): ShipmentState => ({ ...s0, actualDelivery: undefined, legs: [{ ...s0.legs[0], milestones: [{ ...originalStep, plannedAt: now - H, act: undefined, est }] }] });
+const plannedStep = trackingView([stepShip()], c)[0].next!;
+const expectedStep = trackingView([stepShip(now + H)], c)[0].next!;
+ok('an unreported past plan is marked planned and not reported yet', plannedStep.at === now - H && nextStepTimeNote(plannedStep, now) === 'Planned; not reported yet');
+ok('a carrier estimate is marked expected, with overdue status based on the estimate', expectedStep.at === now + H && nextStepTimeNote(expectedStep, now) === 'Expected' && nextStepTimeNote(expectedStep, now + 2 * H) === 'Expected; not reported yet');
 const late: ShipmentState = { ...s0, actualDelivery: undefined, predictedEta: s0.plannedEta + 3 * noticeAfterH('ocean') * H, driftH: 3 * noticeAfterH('ocean') };
 const onTimeS: ShipmentState = { ...list.filter((s) => s.plan.clientId === c)[1], actualDelivery: undefined, driftH: 1 };
 let due = noticesDue([late, onTimeS], c, []);

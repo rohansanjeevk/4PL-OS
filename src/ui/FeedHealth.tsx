@@ -4,8 +4,9 @@ import { useState } from 'react';
 import { useKernel } from '@/kernel/kernel';
 import { projectConnections } from '@/kernel/connectors';
 import { projectSources } from '@/kernel/datafeeds';
-import { feedsToCheck, rhythmText, SCREEN_WORD, STATE_WORD, suggestedMapping, type FeedHealth as Health, type FeedState } from '@/kernel/feedhealth';
+import { feedsToCheck, filterFeedHealth, rhythmText, SCREEN_WORD, STATE_WORD, suggestedMapping, type FeedHealth as Health, type FeedHealthQueue, type FeedState } from '@/kernel/feedhealth';
 import { rateText } from '@/kernel/metrics';
+import { practiceFeedRows } from '@/kernel/practicefeedfilter';
 import { useUi } from './Shell';
 import { Btn, cx, Intro, SectionHead } from './bits';
 import { day, rel } from './format';
@@ -19,6 +20,11 @@ export function FeedHealth() {
   const k = useKernel();
   const feeds = useFeedHealth();
   const [msg, setMsg] = useState('');
+  const [practiceOnly, setPracticeOnly] = useState(false);
+  const [queue, setQueue] = useState<FeedHealthQueue>('all');
+  const canFilter = k.workspace === 'sandbox' && k.canSimulate;
+  const visible = practiceFeedRows(feeds, practiceOnly, canFilter);
+  const shown = filterFeedHealth(visible, queue);
   const check = feedsToCheck(feeds).length;
   const unknown = feeds.filter((f) => f.state === 'unknown').length;
   return (
@@ -36,14 +42,43 @@ export function FeedHealth() {
             <span className="text-small text-amber">Practice workspace: these feeds are simulated.</span>
           </div>
         )}
+        {canFilter && feeds.length > 0 && <label className="mt-2 flex items-center gap-2 text-small">
+          <input type="checkbox" checked={practiceOnly} onChange={(e) => setPracticeOnly(e.target.checked)} />
+          Show feeds marked simulated only
+        </label>}
+        {canFilter && practiceOnly && <p className="mt-1 text-small text-muted">Showing {visible.length} of {feeds.length} feeds. The summary above includes all feeds. The source label does not establish that every recorded run is simulated.</p>}
         {msg && <p role="status" className="mt-2 text-body">{msg}</p>}
+        {!!feeds.length && (
+          <div className="mt-2 flex flex-wrap items-center gap-1">
+            {(
+              [
+                ['attention', 'Needs attention', 'Queue: feeds waiting for a person'],
+                ['aside', 'Put to one side', 'Queue: feeds put to one side'],
+                ['usual', 'Arriving as usual', 'Queue: feeds arriving as usual'],
+                ['other', 'Other states', 'Queue: feeds in another state'],
+                ['all', 'All feeds', 'Queue: every feed'],
+              ] as const
+            ).map(([v, label, aria]) => (
+              <button key={v} aria-label={aria} aria-pressed={queue === v} onClick={() => setQueue(v)} className={cx('min-h-[36px] rounded-[4px] px-2.5 text-[12px] sm:min-h-[26px]', queue === v ? 'bg-ink text-bg' : 'hover:bg-hover')}>
+                {label}
+              </button>
+            ))}
+            <span className="ml-auto text-[12px] text-muted" data-testid="feed-health-queue-count">
+              {shown.length} of {visible.length} shown
+            </span>
+          </div>
+        )}
       </div>
-      {feeds.length ? (
+      {shown.length ? (
         <ul className="mt-3 border-t border-line">
-          {feeds.map((f) => (
+          {shown.map((f) => (
             <Row key={f.source.id} f={f} />
           ))}
         </ul>
+      ) : visible.length ? (
+        <p className="px-5 pt-3 text-body text-muted">No feeds in this queue.</p>
+      ) : canFilter && practiceOnly && feeds.length ? (
+        <p className="px-5 pt-3 text-body text-muted">No feeds marked simulated to show. Other feeds are hidden by this filter.</p>
       ) : (
         <p className="px-5 pt-3 text-body text-muted">No data has come in from a file, mailbox or connection yet. Each source is listed here once it has.</p>
       )}

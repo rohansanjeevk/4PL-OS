@@ -1,0 +1,3 @@
+## Targets: filter the target list by queue (#1904)
+
+The Analytics Targets list now filters to targets needing attention (unlikely or uncertain), unlikely, uncertain, likely, not enough weeks to tell, or all targets, with an N of M shown count and an empty-queue message; the filter row wraps on a phone with taller buttons there, and the table scrolls sideways there. The rule is defined once in `kernel/mtargets.ts` (`filterTargets`), using the same standing meanings the summary already counts (the summary now counts through it), so queues and summary never disagree. No metrics or README change; no new events; target setting, standing and at-risk recording are unchanged, and nothing is recorded from the filter.

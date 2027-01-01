@@ -104,14 +104,36 @@ export function applySensorLimits(events: { type: string }[]) {
   }
 }
 
+/** Which clients’ limits the by-client list shows (#1982, part of #564): by what is judged. */
+export type ClientLimitsQueue = 'temp' | 'humidity' | 'shock' | 'door' | 'all';
+/** The by-client limits in one queue, by the same fields each row states. A grace period on its own judges
+ *  nothing, so it puts a client in no queue but all. */
+export function filterClientLimits(entries: [string, SensorLimits][], queue: ClientLimitsQueue): [string, SensorLimits][] {
+  if (queue === 'all') return entries;
+  if (queue === 'temp') return entries.filter(([, l]) => l.tempMinC != null || l.tempMaxC != null);
+  if (queue === 'humidity') return entries.filter(([, l]) => l.humidityMaxPct != null);
+  if (queue === 'shock') return entries.filter(([, l]) => l.shockMaxG != null);
+  return entries.filter(([, l]) => l.doorAlarm === true || l.lightMaxLux != null);
+}
+
 /** The limits a shipment is judged against: its own, when set, otherwise its client's; null when neither. */
+// The four sensor rules each ask this for every shipment on every exceptions pass (#1472), and
+// finding a shipment’s own limits meant scanning all its events each time. That scan is cached
+// per shipment object, checked against its event list; the client’s limits are looked up fresh,
+// because applySensorLimits can change them under the same shipment.
+const ownLimits = new WeakMap<ShipmentState, { events: ShipmentState['events']; n: number; own: SensorLimits | null | undefined }>();
 export function limitsOf(s: ShipmentState): { limits: SensorLimits; from: 'shipment' | 'client' } | null {
-  let own: SensorLimits | null | undefined;
-  for (const e of s.events) {
-    if (e.type !== 'SENSOR_LIMITS_SET' || e.scope !== 'shipment' || e.key !== s.id) continue;
-    own = cleanLimits(e.limits); // the latest wins; a cleared one falls back to the client's
+  let hit = ownLimits.get(s);
+  if (!hit || hit.events !== s.events || hit.n !== s.events.length) {
+    let own: SensorLimits | null | undefined;
+    for (const e of s.events) {
+      if (e.type !== 'SENSOR_LIMITS_SET' || e.scope !== 'shipment' || e.key !== s.id) continue;
+      own = cleanLimits(e.limits); // the latest wins; a cleared one falls back to the client's
+    }
+    hit = { events: s.events, n: s.events.length, own };
+    ownLimits.set(s, hit);
   }
-  if (own) return { limits: own, from: 'shipment' };
+  if (hit.own) return { limits: hit.own, from: 'shipment' };
   const c = CLIENT_SENSOR_LIMITS[s.plan.clientId];
   return c ? { limits: c, from: 'client' } : null;
 }
@@ -213,13 +235,21 @@ const r1 = (v: number) => Math.round(v * 10) / 10;
 export const fmtDur = (ms: number) => (ms >= 2 * H ? `${r1(ms / H)} h` : `${Math.max(1, Math.round(ms / MIN))} min`);
 
 /** Every excursion on a shipment against its limits, as known at `now`. None without limits. */
+// Cached per shipment for one `now` (#1472): the four sensor rules ask for the same excursions
+// in one exceptions pass, and each ask rescanned the readings. The entry is checked against the
+// event list and the limits object, so a new reading or changed limits miss the cache.
+const excursionCache = new WeakMap<ShipmentState, { events: ShipmentState['events']; n: number; now: number; lim: SensorLimits; out: Excursion[] }>();
 export function excursions(s: ShipmentState, now = Infinity): Excursion[] {
   const lim = limitsOf(s)?.limits;
   if (!lim) return [];
+  const hit = excursionCache.get(s);
+  if (hit && hit.events === s.events && hit.n === s.events.length && hit.now === now && hit.lim === lim) return hit.out.slice();
   const out: Excursion[] = [];
   // each device is its own series: a second logger reading in range must not close the first one's warm spell
   for (const rs of journeyReadings(s, now)) scan(s, lim, rs, out);
-  return out.sort((a, b) => a.from - b.from || (a.deviceId < b.deviceId ? -1 : 1));
+  out.sort((a, b) => a.from - b.from || (a.deviceId < b.deviceId ? -1 : 1));
+  excursionCache.set(s, { events: s.events, n: s.events.length, now, lim, out });
+  return out.slice();
 }
 
 function scan(s: ShipmentState, lim: SensorLimits, rs: Reading[], out: Excursion[]) {

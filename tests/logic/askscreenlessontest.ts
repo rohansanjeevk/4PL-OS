@@ -1,0 +1,25 @@
+// #1671: lesson ticks require the learner's real page actions; search never shows another person's page.
+import { ok, done } from './_ok';
+import { ASK_SCREEN_LESSON, ASK_SCREEN_TRACK } from '../../src/kernel/lessons/askscreen';
+import { TRACKS } from '../../src/kernel/lessons';
+import { eventsSince, findLesson, lessonErrors, stepPasses, type LessonCtx } from '../../src/kernel/academy';
+import { pageByRules } from '../../src/kernel/pages/rules';
+import { searchKeptPages } from '../../src/kernel/pages/spec';
+import { termFor } from '../../src/kernel/glossary';
+import type { KernelEvent } from '../../src/kernel/types';
+const now = Date.UTC(2026, 11, 29, 12);
+const read = pageByRules('why is Kestrel unhappy?', now);
+if (read.kind !== 'page') throw Error('practice page');
+const ev = (type: string, pageId: string, actor: string, recordedAt: number, extra = {}): KernelEvent => ({ id: `${type}-${pageId}-${actor}-${recordedAt}`, aggregateId: '_page', shipmentId: '_page', occurredAt: recordedAt, recordedAt, actor, source: 'manual', type, pageId, ...extra }) as unknown as KernelEvent;
+const keep = (id: string, who = 'u1', at = now + 1, question = 'Why is Kestrel unhappy?') => ev('PAGE_KEPT', id, who, at, { question, page: read.page, by: 'rules' });
+const remove = (id: string, who = 'u1', at = now + 2) => ev('PAGE_REMOVED', id, who, at);
+const ctx = (events: KernelEvent[]): LessonCtx => ({ me: 'u1', facts: {}, startedAt: now, since: eventsSince(events, now), ui: { route: 'tower', selected: null } });
+const [save, del] = ASK_SCREEN_LESSON.steps;
+ok('lesson is offered with sound glossary links', !!findLesson(TRACKS, ASK_SCREEN_LESSON.id) && lessonErrors([ASK_SCREEN_TRACK]).length === 0 && ['Kept page', 'Page block', 'Read as'].every((x) => !!termFor(x)));
+ok('keeping needs a valid page event by the learner after the lesson starts', !stepPasses(save, ctx([])) && !stepPasses(save, ctx([keep('one', 'u2')])) && !stepPasses(save, ctx([keep('one', 'u1', now - 1)])) && !stepPasses(save, ctx([ev('PAGE_KEPT', 'one', 'u1', now + 1, { page: {} })])) && stepPasses(save, ctx([keep('one')])));
+ok('removing needs the same page after it was kept by the learner', !stepPasses(del, ctx([remove('one')])) && !stepPasses(del, ctx([keep('one'), remove('other')])) && !stepPasses(del, ctx([keep('one'), remove('one', 'u2')])) && !stepPasses(del, ctx([keep('one', 'u1', now + 3), remove('one', 'u1', now + 2)])) && stepPasses(del, ctx([keep('one'), remove('one')])));
+const events = [keep('one'), keep('two', 'u2', now + 2, 'Secret question'), keep('three', 'u1', now + 3, 'Delivery next week')];
+ok('search is case insensitive and scoped to the learner', searchKeptPages(events, 'u1', 'kEsTrEl').map((p) => p.id).join() === 'one' && searchKeptPages(events, 'u1', 'secret').length === 0 && searchKeptPages(events, 'u2', '').map((p) => p.id).join() === 'two');
+ok('removed pages disappear and later kept pages return', searchKeptPages([...events, remove('one', 'u1', now + 4)], 'u1', 'kestrel').length === 0 && searchKeptPages([...events, remove('one', 'u1', now + 4), keep('one', 'u1', now + 5)], 'u1', 'kestrel').length === 1);
+ok('blank searches show only current pages, newest first', searchKeptPages(events, 'u1', '').map((p) => p.id).join() === 'three,one');
+done();

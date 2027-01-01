@@ -36,6 +36,17 @@ export interface Assumptions {
 }
 export const DEFAULT_ASSUMPTIONS: Assumptions = { minutesPerUpdate: 3, minutesPerInvoice: 12 };
 
+export type ValueQueue = 'attention' | 'measured' | 'estimated' | 'delivered' | 'all';
+/** Which value lines a queue shows, by the same basis and amount each line states: needs attention is an estimate
+ *  resting on an assumption, or a line with nothing delivered in the period; delivered is measured with something
+ *  delivered, so the two partition the lines, as do measured and estimated. Exactly nothing delivered needs a look. */
+export function filterValueLines<T extends Pick<ValueLine, 'amount' | 'basis'>>(lines: readonly T[], q: ValueQueue): T[] {
+  if (q === 'all') return [...lines];
+  if (q === 'measured' || q === 'estimated') return lines.filter((l) => l.basis === q);
+  if (q === 'delivered') return lines.filter((l) => l.basis === 'measured' && l.amount > 0);
+  return lines.filter((l) => l.basis === 'estimated' || l.amount <= 0);
+}
+
 export function valueDelivered(
   f: { from: number; to: number; client?: string },
   ctx: { invoices: InvoiceState[]; plans: PlanState[]; staging: StagingItem[]; exceptions: ExceptionState[]; shipments: Map<string, ShipmentState> },

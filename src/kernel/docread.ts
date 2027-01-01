@@ -118,6 +118,8 @@ export interface ReadField {
   edited?: boolean;
   /** Claude's view, when someone asked it to check (ai.ts checkReading) */
   check?: FieldCheck;
+  /** which reader produced this row (#1368); absent means the rules */
+  reader?: 'private' | 'claude';
 }
 export interface FieldCheck {
   verdict: 'agree' | 'disagree' | 'unsure';
@@ -129,6 +131,7 @@ export interface ReadLine {
   amount: number;
   confidence: number;
   evidence: string;
+  reader?: 'private' | 'claude';
 }
 export interface OcrWord {
   text: string;
@@ -173,6 +176,18 @@ export interface StatusReading {
 
 /** Below this a field is shown as unsure and its milestone is not ticked for posting. */
 export const SURE = 0.6;
+
+/** Which fields the Fields read list shows (#2052). Needs attention is unsure (below SURE, as the row marks it)
+ *  or a check that disagrees; sure is neither, so needs attention and sure partition the fields. */
+export type ReadFieldQueue = 'attention' | 'unsure' | 'disagree' | 'sure' | 'all';
+export function filterReadFields(fields: readonly ReadField[], queue: ReadFieldQueue): ReadField[] {
+  if (queue === 'all') return [...fields];
+  return fields.filter((f) => {
+    const unsure = f.confidence < SURE;
+    const disagree = f.check?.verdict === 'disagree';
+    return queue === 'attention' ? unsure || disagree : queue === 'unsure' ? unsure : queue === 'disagree' ? disagree : !unsure && !disagree;
+  });
+}
 
 // ---------- checks ----------
 export { containerValid };

@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useKernel } from '@/kernel/kernel';
 import { useUi } from './Shell';
-import { backtest, KIND_LABEL, truthFor, type Backtest, type Incident } from '@/kernel/radar';
+import { backtest, filterIncidents, KIND_LABEL, truthFor, type Backtest, type Incident, type IncidentQueue } from '@/kernel/radar';
 import { sources } from '@/kernel/sources';
 import { CLIENT, LOC } from '@/kernel/ref';
 import { incidentBrief } from '@/kernel/aitasks';
@@ -26,7 +26,9 @@ export function Radar() {
     if (ui.radarSel) setSel(ui.radarSel);
   }, [ui.radarSel]);
   const incidents = r?.incidents ?? [];
-  const inc = incidents.find((i) => i.id === sel) ?? incidents[0] ?? null;
+  const [queue, setQueue] = useState<IncidentQueue>('all');
+  const shownIncidents = filterIncidents(incidents, queue);
+  const inc = shownIncidents.find((i) => i.id === sel) ?? shownIncidents[0] ?? null;
   const exposed = new Set(incidents.flatMap((i) => i.affected.map((a) => a.sid)));
   const unadvised = new Set(incidents.flatMap((i) => i.affected.filter((a) => !a.advised).map((a) => a.sid)));
   const newlyLate = new Set(incidents.flatMap((i) => i.affected.filter((a) => a.willGoLate).map((a) => a.sid)));
@@ -79,7 +81,29 @@ export function Radar() {
               {!!r?.journeys && <div className="text-muted">Every port, customs point, air gateway, road corridor and carrier is within its own recent normal. {k.canSimulate && 'Trigger a disruption below to watch the radar find it, or replay the last 14 days on the globe.'}</div>}
             </div>
           )}
-          {incidents.map((i) => (
+          {!!incidents.length && (
+            <div className="flex flex-wrap items-center gap-1 border-b border-line2 px-4 py-2">
+              {(
+                [
+                  ['attention', 'Needs attention'],
+                  ['critical', 'Critical'],
+                  ['unadvised', 'No carrier word yet'],
+                  ['late', 'Would go late'],
+                  ['none', 'None of ours'],
+                  ['all', 'All disruptions'],
+                ] as const
+              ).map(([val, label]) => (
+                <button key={val} aria-pressed={queue === val} onClick={() => setQueue(val)} className={cx('min-h-[36px] rounded-[4px] px-2.5 text-[12px] sm:min-h-[26px]', queue === val ? 'bg-ink text-bg' : 'hover:bg-hover')}>
+                  {label}
+                </button>
+              ))}
+              <span className="ml-auto text-[12px] text-muted" data-testid="radar-queue-count">
+                {shownIncidents.length} of {incidents.length} shown
+              </span>
+            </div>
+          )}
+          {!!incidents.length && !shownIncidents.length && <p className="px-4 py-3 text-[12.5px] text-muted">No disruptions in this queue.</p>}
+          {shownIncidents.map((i) => (
             <button key={i.id} onClick={() => (setSel(i.id), ui.setRadarSel(i.id))} className={cx('block w-full border-b border-line2 px-4 py-3 text-left', inc?.id === i.id ? 'bg-sel' : 'hover:bg-hover')}>
               <div className="flex items-start gap-2.5">
                 <i className={cx('mt-[5px] inline-block h-2 w-2 shrink-0 rounded-full', sevDot(i.severity))} />

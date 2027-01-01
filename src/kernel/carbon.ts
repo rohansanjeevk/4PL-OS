@@ -21,12 +21,28 @@ export const CARBON_PRICE_DEFAULT = 2500; // internal price, INR per tonne CO2e 
 const EARTH_KM = 6371;
 
 /** a carrier's fleet efficiency against the mode average (1 = average). Simulated here; in production, carriers' reported intensities. */
+// both are pure in their arguments and asked per leg (#1472); places and
+// carriers are few, so the caches stay small
+const carrierIndexCache = new Map<string, number>();
 export function carrierIndex(partyId: string): number {
-  const u = (parseInt(hash(`co2|${partyId}`).slice(0, 6), 36) % 1000) / 1000;
-  return +(0.86 + u * 0.3).toFixed(2);
+  let v = carrierIndexCache.get(partyId);
+  if (v == null) {
+    const u = (parseInt(hash(`co2|${partyId}`).slice(0, 6), 36) % 1000) / 1000;
+    carrierIndexCache.set(partyId, (v = +(0.86 + u * 0.3).toFixed(2)));
+  }
+  return v;
 }
+const legKmCache = new Map<string, number>();
 export function legKm(mode: Mode, from: string, to: string): number {
   if (mode === 'warehouse' || from === to) return 0;
+  const key = `${mode}|${from}|${to}`;
+  const hit = legKmCache.get(key);
+  if (hit != null) return hit;
+  const km = legKmUncached(mode, from, to);
+  legKmCache.set(key, km);
+  return km;
+}
+function legKmUncached(mode: Mode, from: string, to: string): number {
   if (mode === 'ocean') return seaLeg(from, to).km;
   if (mode === 'air') {
     const A = LOC[from],
@@ -132,24 +148,33 @@ export function emissions(shipments: Iterable<ShipmentState>, f: { from: number;
     carriers = new Map<string, Sum>();
   const at = <K,>(m: Map<K, Sum>, k: K) => m.get(k) ?? m.set(k, { estimatedKg: 0, measuredKg: 0, tkm: 0, n: 0 }).get(k)!;
   let measuredTkm = 0;
+  const laneLabels = new Map<string, string>();
+  const laneLabel = (profile?: string) => {
+    const k = profile ?? '';
+    let v = laneLabels.get(k);
+    if (v == null) laneLabels.set(k, (v = profileLabel(profile)));
+    return v;
+  };
   for (const s of shipments) {
     if (!s.actualDelivery || s.actualDelivery < f.from || s.actualDelivery >= f.to) continue;
     if (f.client && s.plan.clientId !== f.client) continue;
     if (f.mode && !s.modes.includes(f.mode)) continue;
     const c = shipmentCo2(s);
-    for (const x of [all, at(clients, s.plan.clientId), at(lanes, profileLabel(s.plan.sim?.profile))]) {
+    for (const x of [all, at(clients, s.plan.clientId), at(lanes, laneLabel(s.plan.sim?.profile))]) {
       addParts(x, c);
       x.tkm += c.tkm;
       x.n++;
     }
-    c.legs.forEach((l, i) => {
+    for (let i = 0; i < c.legs.length; i++) {
+      const l = c.legs[i];
       if (l.factor) methods.add(l.factor.publicMethod);
       if (isSourced(l)) measuredTkm += l.tkm;
+      const parts = legParts(l);
       for (const x of [at(modes, l.mode), at(carriers, s.legs[i].partyId)]) {
-        addParts(x, legParts(l));
+        addParts(x, parts);
         x.tkm += l.tkm;
       }
-    });
+    }
   }
   const parts = (x: Co2Parts): Co2Parts => ({ estimatedKg: Math.round(x.estimatedKg), measuredKg: Math.round(x.measuredKg) });
   // the largest first, by the larger of the two parts, so a carrier with only measured legs is not last

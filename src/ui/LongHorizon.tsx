@@ -15,8 +15,8 @@ import { projectDocks } from '@/kernel/docks';
 import { buildProblem, currentLayout, search } from '@/kernel/netdesign';
 import {
   INVEST_KINDS, LONG_STAGES, RESOURCES, RESOURCE_LABEL, SCENARIOS, SCENARIO_LABEL, addMonths, assumptionsProblem, currentVersion, dealProblem,
-  designCandidates, investmentProblem, longPlan, monthOf, practiceLongPlan, projectLongPlan, versionFrom, versionProblem,
-  type Band, type InvestKind, type Investment, type LongAssumptions, type LongPlanEvent, type Resource, type Scenario,
+  designCandidates, filterPlanQuarters, investmentProblem, longPlan, monthOf, practiceLongPlan, projectLongPlan, versionFrom, versionProblem,
+  type Band, type InvestKind, type Investment, type LongAssumptions, type LongPlanEvent, type PlanQuarterQueue, type Resource, type Scenario,
 } from '@/kernel/longplan';
 import { Def } from './Explore';
 import { Btn, cx, Intro, PageHead } from './bits';
@@ -38,6 +38,7 @@ export function LongHorizon() {
   const [scenario, setScenario] = useState<Scenario>('base');
   const [msg, setMsg] = useState('');
   const [design, setDesign] = useState<{ candidates: Investment[]; note: string } | null>(null);
+  const [queue, setQueue] = useState<PlanQuarterQueue>('all');
   const st = useMemo(() => projectLongPlan(k.events), [k.events]);
   const life = useMemo(() => projectClientLife(k.events), [k.events]);
   const ships = useMemo(() => [...k.archived.values(), ...k.shipments.values()], [k.archived, k.shipments]);
@@ -63,6 +64,7 @@ export function LongHorizon() {
   }, [demandState]);
   const docks = useMemo(() => [...projectDocks(k.events, k.shipments, k.now, k.archived).setup.values()], [k.events, k.shipments, k.now, k.archived]);
   const plan = useMemo(() => longPlan({ now: k.now, months, ships, state: st, demand, clients, docks, scenario, designInvestments: design?.candidates }), [k.now, months, ships, st, demand, clients, docks, scenario, design]);
+  const shownQuarters = filterPlanQuarters(plan.quarters, queue);
   const { signed, waiting } = currentVersion(st);
   const nameOf = (id: string) => clients.find((c) => c.clientId === id)?.name ?? id;
   const pipeline = clients.filter((c) => (LONG_STAGES as readonly string[]).includes(c.stage));
@@ -132,10 +134,30 @@ export function LongHorizon() {
 
       <div>
         <h2 className="text-section font-semibold">Plan by quarter <span className="font-normal text-muted">(estimated shipments a month, average month; <Def name={OTHER_DEFINITIONS.longCapacityGap.name} text={OTHER_DEFINITIONS.longCapacityGap.definition} />)</span></h2>
+        <div className="mt-2 flex flex-wrap items-center gap-1">
+          {(
+            [
+              ['attention', 'Needs attention', 'Queue: plan quarters needing a look'],
+              ['short', 'Short somewhere', 'Queue: plan quarters short somewhere'],
+              ['atrisk', 'At risk somewhere', 'Queue: plan quarters at risk somewhere'],
+              ['notjudged', 'Not judged somewhere', 'Queue: plan quarters not judged somewhere'],
+              ['enough', 'Enough everywhere', 'Queue: plan quarters with enough capacity everywhere'],
+              ['all', 'All quarters', 'Queue: every plan quarter'],
+            ] as const
+          ).map(([val, label, aria]) => (
+            <button key={val} aria-label={aria} aria-pressed={queue === val} onClick={() => setQueue(val)} className={cx('min-h-[36px] rounded-[4px] px-2.5 text-[12px] sm:min-h-[26px]', queue === val ? 'bg-ink text-bg' : 'hover:bg-hover')}>
+              {label}
+            </button>
+          ))}
+          <span className="ml-auto text-[12px] text-muted" data-testid="long-quarter-queue-count">
+            {shownQuarters.length} of {plan.quarters.length} shown
+          </span>
+        </div>
+        {!shownQuarters.length && <p className="mt-2 text-muted">No quarters in this queue.</p>}
         <div className="overflow-x-auto">
           <table className="tnum w-full text-left" aria-label="Plan by quarter">
             <thead className="text-muted"><tr><th>Quarter</th><th>Net plan</th><th>Baseline</th><th>New business (weighted)</th><th>Lost at renewal</th>{RESOURCES.map((r) => <th key={r}>{RESOURCE_LABEL[r]} gap</th>)}<th>Investment cost (internal)</th></tr></thead>
-            <tbody>{plan.quarters.map((x) => (
+            <tbody>{shownQuarters.map((x) => (
               <tr key={x.quarter} className="border-t border-line">
                 <td>{x.quarter}</td><td>{band(x.net)}</td><td>{band(x.baseline)}</td><td>{band(x.added)}</td><td>{band(x.lost)}</td>
                 {RESOURCES.map((r) => <td key={r} className={STATUS_TONE[x.status[r] ?? 'not judged']}>{x.status[r]}{x.gaps[r] ? `: ${band(x.gaps[r])}` : ''}</td>)}

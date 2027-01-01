@@ -10,6 +10,7 @@
 // nothing is written until a person approves (setupapply.ts). Rules only, unless a person asks for Claude to read the
 // free text as well (`Told.claude`); its values are marked and always wait for a person.
 import { TERM_KEYS, type TermKey } from './clientcontract';
+import { dateFormat } from './intl';
 import { clientContractPrompt, termLabel, type CTerm } from './clientcontractread';
 import { locate, passages, readByRules, type Term } from './contract';
 import { money } from './audit';
@@ -226,7 +227,7 @@ function kept<T>(of: object, key: string, make: () => T): T {
 const placeOf = (text: string, mode: Parameters<typeof matchPlace>[1], end: Parameters<typeof matchPlace>[2], gaz: Gazetteer | null) => (gaz ? kept(gaz, `${text}|${mode}|${end}|${Object.keys(LOC).length}`, () => matchPlace(text, mode, end, gaz)) : matchPlace(text, mode, end, gaz));
 const D = 864e5;
 const up1 = (s: string) => (s ? s[0].toUpperCase() + s.slice(1) : s);
-export const dayOf = (t: number) => new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' }).format(t);
+export const dayOf = (t: number) => dateFormat('en-GB', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' }).format(t);
 const isoMs = (iso?: string) => (iso ? Date.parse(`${iso.slice(0, 10)}T00:00:00Z`) : NaN);
 const isoDay = (v: string | undefined) => (v && /^\d{4}-\d{2}-\d{2}/.test(v) ? v.slice(0, 10) : undefined);
 /** A file's name as words: "rates_32ft.csv" is "rates 32ft". */
@@ -1587,7 +1588,7 @@ const dayClash = (raw: string, iso: string): string => {
   const d = /\b(mon|tue|wed|thu|fri|sat|sun)[a-z]*\b/i.exec(raw)?.[1].toLowerCase();
   const t = Date.parse(`${iso.slice(0, 10)}T00:00:00Z`);
   const is = Number.isNaN(t) ? '' : ['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat'][new Date(t).getUTCDay()];
-  return d && is && d !== is ? `“${raw}” does not agree: ${dayOf(t)} is a ${new Intl.DateTimeFormat('en-GB', { weekday: 'long', timeZone: 'UTC' }).format(t)}` : '';
+  return d && is && d !== is ? `“${raw}” does not agree: ${dayOf(t)} is a ${dateFormat('en-GB', { weekday: 'long', timeZone: 'UTC' }).format(t)}` : '';
 };
 /** Words a company adds to its name to say what it does. */
 const TRADE = new Set('lines line shipping ocean sea seaways marine maritime container containers cargo air airways airlines airfreight freight frete fret transport transports transportes trasporti transporter transporters roadlines roadways road carriers carrier movers haulage hauliers haulier logistics logistica logistik trucking trucks overland express services service spedition feeder feeders forwarders forwarding goods agency agencies cross border'.split(' '));

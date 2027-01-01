@@ -3,7 +3,7 @@
 // person's own alert settings. Only in the standalone app signed in to Supabase.
 import { useCallback, useEffect, useState } from 'react';
 import { useKernel } from '@/kernel/kernel';
-import { ALERT_STATUS, CHANNEL_CONTENT, CHANNEL_LABEL, DEFAULT_PREFS, channelUrlError, lastPostText, prefsErrors, quietText, type ChannelKind, type ChannelStatus, type MyAlert, type NotifyPrefs } from '@/kernel/alertsettings';
+import { ALERT_STATUS, CHANNEL_CONTENT, CHANNEL_LABEL, DEFAULT_PREFS, channelUrlError, filterMyAlerts, lastPostText, prefsErrors, quietText, type ChannelKind, type ChannelStatus, type MyAlert, type MyAlertQueue, type NotifyPrefs } from '@/kernel/alertsettings';
 import { Btn, cx, Waiting } from './bits';
 import { abs } from './format';
 
@@ -82,6 +82,7 @@ function MyAlerts() {
   const k = useKernel();
   const [prefs, setPrefs] = useState<NotifyPrefs | null>(null);
   const [alerts, setAlerts] = useState<MyAlert[]>([]);
+  const [queue, setQueue] = useState<MyAlertQueue>('all');
   const [busy, setBusy] = useState(false);
   const [note, setNote] = useState<{ ok: boolean; t: string } | null>(null);
   useEffect(() => {
@@ -101,6 +102,7 @@ function MyAlerts() {
   }, [k.alerts]);
   if (!prefs) return note ? <p className="text-[12px] text-red">{note.t}</p> : <Waiting className="text-[12px]">Reading your alert settings…</Waiting>;
   const errors = prefsErrors(prefs);
+  const shown = filterMyAlerts(alerts, queue);
   const set = (p: Partial<NotifyPrefs>) => setPrefs({ ...prefs, ...p });
   const hourSelect = (name: string, v: number | null, on: (h: number | null) => void) => (
     <select aria-label={name} className={field} value={v ?? ''} onChange={(e) => on(e.target.value === '' ? null : Number(e.target.value))}>
@@ -168,18 +170,39 @@ function MyAlerts() {
         </p>
       )}
       {alerts.length > 0 && (
-        <ul aria-label="My latest alerts" className="space-y-1 text-[12px]">
-          {alerts.map((a, i) => (
-            <li key={i} className="border-t border-line2 pt-1">
-              <div>{a.subject}</div>
-              <div className="text-muted">
-                {abs(a.createdAt)} · {ALERT_STATUS[a.status]}
-                {a.status === 'waiting' ? ` (until ${abs(a.sendAfter)})` : ''}
-                {a.status === 'failed' && a.detail ? `: ${a.detail}` : ''}
-              </div>
-            </li>
-          ))}
-        </ul>
+        <>
+          <div className="flex flex-wrap items-center gap-1">
+            {(
+              [
+                ['failed', 'Failed', 'Queue: my latest alerts that failed'],
+                ['held', 'Held', 'Queue: my latest alerts held, not sent'],
+                ['waiting', 'Waiting', 'Queue: my latest alerts waiting for quiet hours'],
+                ['sent', 'Sent', 'Queue: my latest alerts that were sent'],
+                ['all', 'All alerts', 'Queue: every one of my latest alerts'],
+              ] as const
+            ).map(([v, label, aria]) => (
+              <button key={v} aria-label={aria} aria-pressed={queue === v} onClick={() => setQueue(v)} className={cx('min-h-[36px] rounded-[4px] px-2.5 text-[12px] sm:min-h-[26px]', queue === v ? 'bg-ink text-bg' : 'hover:bg-hover')}>
+                {label}
+              </button>
+            ))}
+            <span className="ml-auto text-[12px] text-muted">
+              {shown.length} of {alerts.length} shown
+            </span>
+          </div>
+          {shown.length === 0 && <p className="text-[12px] text-muted">No alert in this queue.</p>}
+          <ul aria-label="My latest alerts" className="space-y-1 text-[12px]">
+            {shown.map((a, i) => (
+              <li key={i} className="border-t border-line2 pt-1">
+                <div>{a.subject}</div>
+                <div className="text-muted">
+                  {abs(a.createdAt)} · {ALERT_STATUS[a.status]}
+                  {a.status === 'waiting' ? ` (until ${abs(a.sendAfter)})` : ''}
+                  {a.status === 'failed' && a.detail ? `: ${a.detail}` : ''}
+                </div>
+              </li>
+            ))}
+          </ul>
+        </>
       )}
     </div>
   );

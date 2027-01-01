@@ -129,6 +129,19 @@ export function stillFits(d: Decision, b: Pick<BranchInfo, 'from'> & { movedOn?:
   return 'This decision cannot be brought back.';
 }
 
+export type DecisionQueue = 'fits' | 'blocked' | 'simulated' | 'all';
+
+/** The decided-in-the-branch list queue filter (#2012, part of #564): can come back is a decision of the
+ *  person’s own that still fits today, cannot is their own decision that no longer fits, simulated stays in
+ *  the branch and can never be picked. `fits` is the same stillFits verdict each row states, so filter and
+ *  rows never disagree. */
+export function filterDecisions<T extends Pick<Decision, 'simulated'>>(list: readonly T[], queue: DecisionQueue, fits: (d: T) => boolean): T[] {
+  if (queue === 'all') return [...list];
+  if (queue === 'simulated') return list.filter((d) => d.simulated);
+  if (queue === 'fits') return list.filter((d) => !d.simulated && fits(d));
+  return list.filter((d) => !d.simulated && !fits(d));
+}
+
 /** The commands a person would use, in the original workspace. */
 export interface Commands {
   planLoad: (orderIds: string[], laneId: string, opts: { simulated: boolean; autopilot: boolean }) => Promise<string>;

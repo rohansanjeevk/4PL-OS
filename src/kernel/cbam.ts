@@ -167,7 +167,11 @@ export function projectCbam(events: KernelEvent[]): CbamState {
   const answers = new Map<string, CbamAnswer | null>();
   const lineTrail = new Map<string, { at: number; by: string }>();
   const answerTrail = new Map<string, { at: number; by: string }>();
-  const sorted = [...events].sort((x, y) => x.recordedAt - y.recordedAt || x.id.localeCompare(y.id));
+  // only these types are read below; filtering first keeps their order and
+  // avoids sorting the whole log (#1472)
+  const sorted = events
+    .filter((e) => e.type === 'CBAM_LINE_SET' || e.type === 'CBAM_ANSWER_SET')
+    .sort((x, y) => x.recordedAt - y.recordedAt || x.id.localeCompare(y.id));
   for (const e of sorted) {
     if (e.type === 'CBAM_LINE_SET') {
       lines.set(e.lineId, e.line && !lineErrors(e.line).length ? cleanLine(e.line) : null);
@@ -306,6 +310,17 @@ export function buildCbamPack(
     complete: rows.length > 0 && rows.every((r) => r.answer && !r.gaps.length),
     simulated, notes,
   };
+}
+
+/** The queues the pack rows table filters by (#1968): the same answer, basis, verification and gaps facts each row states. */
+export type CbamRowQueue = 'attention' | 'noanswer' | 'default' | 'notverified' | 'nogaps' | 'all';
+export function filterPackRows(rows: CbamPackRow[], queue: CbamRowQueue): CbamPackRow[] {
+  if (queue === 'all') return rows;
+  if (queue === 'attention') return rows.filter((r) => r.gaps.length > 0);
+  if (queue === 'noanswer') return rows.filter((r) => !r.answer);
+  if (queue === 'default') return rows.filter((r) => r.basis === 'default');
+  if (queue === 'notverified') return rows.filter((r) => r.answer && r.answer.verification.status !== 'verified');
+  return rows.filter((r) => r.answer && !r.gaps.length);
 }
 
 const num = (n: number | null) => (n == null ? '' : String(Math.round(n * 1e6) / 1e6));

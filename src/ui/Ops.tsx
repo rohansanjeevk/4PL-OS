@@ -35,8 +35,8 @@ import { SharedUnset } from './ActingAloneBanner';
 import { OTHER_DEFINITIONS } from '@/kernel/metrics';
 import { currentBranch, listBranches, openBranch } from '@/kernel/branches';
 import { planAccuracy, reviewPlan, REVIEW_AFTER_D, VERDICT_LABEL, type PlanReview } from '@/kernel/review';
+import { compactInr as inr } from './numberwords';
 
-const inr = (v: number) => (Math.abs(v) >= 1e5 ? `₹${(v / 1e5).toFixed(1)} lakh` : `₹${Math.round(v).toLocaleString('en-IN')}`);
 const pct = (p: number) => `${Math.round(p * 100)}%`;
 const LEVELS: { v: Limits['level']; label: string; what: string }[] = [
   { v: 0, label: 'Brief me', what: 'Agents analyse and draft. Nothing can be ordered from here.' },

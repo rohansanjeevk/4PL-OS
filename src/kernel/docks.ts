@@ -220,6 +220,15 @@ export interface Proposal {
   clientSite: boolean;
 }
 export const isClientSite = (site: string) => LOC[site]?.kind === 'customer' || LOC[site]?.kind === 'plant';
+export type ProposalQueue = 'all' | 'book' | 'move' | 'own-approval';
+/** The book-or-move list by queue (#1898): to book, to move, moves at a client's own site that a
+ *  person approves one at a time with a reason, or all. The same kind and client-site meanings the
+ *  bulk book/move actions use, so the queues and those actions never disagree. */
+export function filterProposals<T extends Pick<Proposal, 'kind' | 'clientSite'>>(list: readonly T[], queue: ProposalQueue): T[] {
+  if (queue === 'all') return [...list];
+  if (queue === 'own-approval') return list.filter((p) => p.kind === 'move' && p.clientSite);
+  return list.filter((p) => p.kind === queue);
+}
 /** What to book and what to move, soonest first. Each proposal takes a different slot. */
 export function proposals(st: DockState, ships: Iterable<ShipmentState>, now: number): Proposal[] {
   const out: Proposal[] = [];

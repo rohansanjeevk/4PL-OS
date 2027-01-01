@@ -1,0 +1,3 @@
+## Inbound purchase orders: filter the list by queue (#1870)
+
+The Inbound purchase orders list now filters to purchase orders needing attention (a late line or a line with no word yet), with a late line, with no word yet, on track or shipped on every line, or all, with an N of M shown count and an empty-queue message; the filter row wraps on a phone. The rule is defined once in `kernel/inbound.ts` (`filterInboundPos`), reusing `lineStatus` so a purchase order is in a queue exactly when one of its lines shows that status. No metrics or README change; no new events; import, supplier-link and update rules are unchanged, and nothing is sent from the filter.

@@ -154,6 +154,18 @@ export interface ReadyRow {
   drafts: ChaseDraft[];
   waiting: Waiting[];
 }
+
+/** The queues the Customs papers list can be narrowed to; needs attention and ready partition the imports. */
+export type ReadyRowQueue = 'attention' | 'none' | 'waiting' | 'ready' | 'all';
+export function filterReadyRows<T extends { ready: boolean; gaps: readonly { kind: Gap['kind'] }[]; waiting: readonly unknown[] }>(rows: readonly T[], queue: ReadyRowQueue): T[] {
+  if (queue === 'all') return [...rows];
+  return rows.filter((r) => {
+    if (queue === 'ready') return r.ready;
+    if (queue === 'attention') return !r.ready;
+    if (queue === 'none') return r.gaps.some((g) => g.kind === 'none');
+    return r.waiting.length > 0;
+  });
+}
 export interface ReadyInput {
   ships: Iterable<ShipmentState>;
   docs: Map<string, Doc[]>;

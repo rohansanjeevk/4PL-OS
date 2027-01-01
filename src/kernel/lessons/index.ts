@@ -21,6 +21,7 @@ import { SHIPPER_TRACK } from './shipper';
 import { PASSPORT_TRACK } from './passport';
 import { EVOLUTION_TRACK } from './evolution';
 import { PREDICTIONS_LESSON } from './predictions';
+import { ASK_SCREEN_TRACK } from './askscreen';
 
 // the lessons on features merged since 20 December (#699) are added to these tracks by `withNewLessons`
 export const TRACKS: Track[] = withNewLessons([
@@ -32,6 +33,7 @@ export const TRACKS: Track[] = withNewLessons([
   CLIENTS_CARRIERS,
   { ...ANALYTICS_PLANNING, lessons: [...ANALYTICS_PLANNING.lessons, PREDICTIONS_LESSON] }, // reading the prediction scorecard (#1404)
   ADMIN,
+  ASK_SCREEN_TRACK, // asking for and keeping a page (#1411)
   PATHS_TRACK, // choosing a path (#729)
   IBP_CYCLE_TRACK,
   LONG_HORIZON_TRACK, // the long horizon, IBP part 6 (#718)

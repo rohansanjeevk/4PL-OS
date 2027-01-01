@@ -2,9 +2,10 @@ import { describe } from '@/kernel/freetime';
 import { useMemo, useState } from 'react';
 import { useKernel } from '@/kernel/kernel';
 import { CLIENT, LOC, PARTY } from '@/kernel/ref';
-import { WARN_DAYS, type Box, type Clock } from '@/kernel/dnd';
+import { filterDndBoxes, WARN_DAYS, type Box, type Clock, type DndQueue } from '@/kernel/dnd';
 import { useUi } from './Shell';
 import { Btn, cx, Empty, PageHead, Stat } from './bits';
+import { DOT_SHAPE } from './markshape';
 import { day } from './format';
 
 const head = 'border-b border-line px-3 py-1.5 first:pl-5 last:pr-5 text-left text-[11.5px] font-medium text-muted';
@@ -20,7 +21,7 @@ function ClockBar({ c, now, label }: { c: Clock; now: number; label: string }) {
   return (
     <div className="min-w-[190px]">
       <div className="flex items-baseline justify-between gap-2 text-[12px]">
-        <span className="font-medium">{label}</span>
+        <span className="flex items-center gap-1.5 font-medium"><i aria-hidden data-shape={state === 'charging' ? 'triangle' : 'circle'} className={cx('inline-block h-2 w-2 shrink-0 rounded-full', tone, state === 'charging' && DOT_SHAPE.triangle)} />{label}</span>
         <span className={cx('tnum', state === 'charging' ? 'font-medium text-red' : state === 'soon' ? 'font-medium text-amber' : 'text-muted')}>
           {state === 'done' ? `${c.days} d, ${c.chargeableDays} charged` : state === 'charging' ? `day ${c.days}, ${c.chargeableDays} charged` : left < 1 ? `${Math.max(1, Math.round(left * 24))} h free left` : `${left.toFixed(1)} d free left`}
         </span>
@@ -38,6 +39,7 @@ export function Dnd() {
   const k = useKernel();
   const ui = useUi();
   const [show, setShow] = useState<'running' | 'closed'>('running');
+  const [queue, setQueue] = useState<DndQueue>('all');
   const [busy, setBusy] = useState('');
   const all = k.dnd;
   const [error, setError] = useState('');
@@ -52,10 +54,10 @@ export function Dnd() {
       </Empty>
     );
   const sum = (f: (b: Box) => number) => running.reduce((a, b) => a + f(b), 0);
-  const soon = running.filter((b) => b.daysToCharge != null && b.daysToCharge > 0 && b.daysToCharge <= WARN_DAYS).length;
-  const charging = running.filter((b) => b.daysToCharge != null && b.daysToCharge <= 0).length;
+  const soon = filterDndBoxes(running, 'soon').length;
+  const charging = filterDndBoxes(running, 'charging').length;
   const defaults = running.filter((b) => b.terms.source === 'default').length;
-  const rows = show === 'running' ? running : closed;
+  const rows = show === 'running' ? filterDndBoxes(running, queue) : closed;
   const next7 = sum((b) => b.next7Inr);
   return (
     <div className="h-full overflow-y-auto">
@@ -83,6 +85,25 @@ export function Dnd() {
         </div>
         <span className="text-[12px] text-muted">{show === 'running' ? 'Most avoidable cost first. Days are counted whole and rounded up, the way carriers bill them.' : 'Finished clocks that ended in a charge, largest first.'}</span>
       </div>
+      {show === 'running' && running.length > 0 && (
+        <div className="flex flex-wrap items-center gap-1 px-5 pb-1.5">
+          {(
+            [
+              ['charging', 'Already charging'],
+              ['soon', `Free time ends within ${WARN_DAYS} days`],
+              ['free', 'Still free'],
+              ['all', 'All running'],
+            ] as const
+          ).map(([v, label]) => (
+            <button key={v} aria-pressed={queue === v} onClick={() => setQueue(v)} className={cx('min-h-[36px] rounded-[4px] px-2.5 text-[12px] sm:min-h-[26px]', queue === v ? 'bg-ink text-bg' : 'hover:bg-hover')}>
+              {label}
+            </button>
+          ))}
+          <span className="ml-auto text-[12px] text-muted" data-testid="dnd-queue-count">
+            {Math.min(rows.length, 200)} of {running.length} shown
+          </span>
+        </div>
+      )}
       {incomplete.length > 0 && <details className="px-5 py-2 text-[12px] text-amber">
         <summary>Missing free time terms on {incomplete.length} routes. Unpriced charges are excluded.</summary>
         {incomplete.map(b => <div key={b.shipmentId + b.legSeq + b.port}>{b.ref} · {b.carrier} · {b.port} · {b.exporting ? 'export' : 'import'} · No {[!b.terms.demurrage && 'demurrage', !b.terms.detention && 'detention'].filter(Boolean).join(' or ')} terms on file.</div>)}
@@ -196,7 +217,7 @@ export function Dnd() {
           </table>
         </div>
       ) : (
-        <p className="px-5 py-4 text-[12.5px] text-muted">{show === 'running' ? 'No container is on a clock right now.' : 'No finished clock has ended in a charge.'}</p>
+        <p className="px-5 py-4 text-[12.5px] text-muted">{show === 'running' ? (queue === 'all' ? 'No container is on a clock right now.' : 'No running clock in this queue.') : 'No finished clock has ended in a charge.'}</p>
       )}
       {show === 'running' && defaults > 0 && (
         <p className="max-w-[110ch] px-5 py-2 text-[12px] text-muted">

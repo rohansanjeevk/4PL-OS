@@ -78,6 +78,7 @@ test.describe('by touch', () => {
     const map = page.getByTestId('lane-map');
     await expect(map).toHaveAttribute('data-state', 'ready', { timeout: 60_000 });
     const screen = page.getByLabel('Lanes map', { exact: true });
+    await expect(map).not.toHaveAttribute('data-zoom', '0'); // 0 until the map has told the screen its zoom
     const zoom = await map.getAttribute('data-zoom');
     const top = (await map.boundingBox())!.y;
     const cdp = await page.context().newCDPSession(page);

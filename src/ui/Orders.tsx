@@ -48,6 +48,7 @@ import { parseCsv, parseWhen } from '@/kernel/intake';
 import { guessMapping, orderSheet, orderTable, readOrders } from '@/kernel/sheets';
 import { ExportXlsx } from './xlsx';
 import { connectorsHere, GMAIL_ONLY_IN_CLAUDE, AiError, classifyTenderReply, gmailCreateDraft } from '@/kernel/ai';
+import { ruleClassifyTenderReply } from '@/kernel/aitasks';
 import { abs, day, dur, rel } from './format';
 import { hash } from '@/kernel/ids';
 import { REFERENCE_FILL, WINDOW_D, findConsolidations, type Candidate } from '@/kernel/consolidate';
@@ -1258,13 +1259,17 @@ function ReplyDialog({ t, load, onClose }: { t: TenderState; load: LoadState; on
               try {
                 setR(await classifyTenderReply(text, { carrier: PARTY[t.partyId]?.name ?? t.partyId, loadRef: load.ref, rate: exactMoney(t.rate, t.ccy) }));
               } catch (e) {
-                setErr(e instanceof AiError ? e.message : 'Reading the reply failed.');
+                setR(ruleClassifyTenderReply(text));
+                setErr(`${e instanceof AiError ? e.message : 'Reading the reply failed.'} Rule-read instead, from the wording only.`);
               } finally {
                 setBusy(false);
               }
             }}
           >
             Read with Claude
+          </Btn>
+          <Btn kind="line" disabled={busy || text.trim().length < 3} onClick={() => { setR(ruleClassifyTenderReply(text)); setErr(null); }}>
+            Read without Claude
           </Btn>
         </div>
         {err && <div className="text-red">{err}</div>}

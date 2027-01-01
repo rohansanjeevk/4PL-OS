@@ -14,16 +14,17 @@ test('a routine built by hand is tested on past cases and starts in shadow mode'
   await app.open('ops');
   await page.getByRole('button', { name: 'Teach a routine' }).click();
 
-  // no Claude here: the words are kept and the same form opens
+  // no Claude here: the words are kept and the rule-read steps open in the same form
   await page.getByLabel('In your own words').fill('When a truck goes quiet, ask the carrier.');
   await page.getByRole('button', { name: 'Turn into steps with Claude' }).click();
   const steps = page.getByRole('region', { name: 'Steps of the routine' });
+  await expect(steps.getByRole('alert')).toContainText('rule-read from your words');
   await expect(steps.getByRole('alert')).toContainText('from the list');
   await expect(page.getByLabel('In your own words')).toHaveValue('When a truck goes quiet, ask the carrier.');
 
   await steps.getByLabel('Name').fill('Quiet trucks');
-  await steps.getByRole('button', { name: 'Road leg has gone silent' }).click();
-  await steps.getByLabel('Step 1: action').selectOption('chase');
+  await expect(steps.getByRole('button', { name: 'Road leg has gone silent' })).toHaveAttribute('aria-pressed', 'true');
+  await expect(steps.getByLabel('Step 1: action')).toHaveValue('chase'); // rule-read, not toggled or re-picked
   await expect(steps.getByRole('button', { name: 'Start in shadow mode' })).toHaveCount(0); // not before a test
   await steps.getByRole('button', { name: 'Test on past cases' }).click();
   const result = page.getByRole('region', { name: 'Test on past cases' });

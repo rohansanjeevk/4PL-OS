@@ -1,5 +1,5 @@
 import { useMemo } from 'react';
-import type { AgreedCtx } from '@/kernel/agreed';
+import { bookedCarriers, type AgreedCtx } from '@/kernel/agreed';
 import { useKernel } from '@/kernel/kernel';
 
 /** What loads are priced on: the rate cards, in Live as in the sandbox
@@ -9,7 +9,7 @@ import { useKernel } from '@/kernel/kernel';
 export function useAgreed(): AgreedCtx {
   const k = useKernel();
   return useMemo(
-    () => ({ rateCards: k.rateCards, evidence: { diesel: k.diesel, sandbox: k.workspace === 'sandbox' }, now: Date.now(), live: k.workspace === 'live' }),
-    [k.workspace, k.rateCards, k.diesel],
+    () => ({ rateCards: k.rateCards, evidence: { diesel: k.diesel, sandbox: k.workspace === 'sandbox' }, now: Date.now(), live: k.workspace === 'live', bookedCarriers: bookedCarriers(k.loads.values(), k.workspace === 'live') }),
+    [k.workspace, k.rateCards, k.diesel, k.loads],
   );
 }

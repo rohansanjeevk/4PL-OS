@@ -5,6 +5,8 @@
 // then the usual tender at the bid rate with its acceptance, so the leg is covered as usual.
 import { useMemo, useState } from 'react';
 import { useHabitFile } from './habitFile';
+import { practiceCarriersWithoutBid } from '@/kernel/spotpractice';
+import { spotPoolSummary } from '@/kernel/metrics';
 import { useKernel } from '@/kernel/kernel';
 import { LOC, MODE_LABEL, PARTY } from '@/kernel/ref';
 import { legOffers } from '@/kernel/agreed';
@@ -16,6 +18,7 @@ import {
   carrierInvitation,
   linkBid,
   counterDraft,
+  filterSpotOffers,
   isClosed,
   offerErrors,
   projectSpot,
@@ -29,6 +32,7 @@ import {
   type SpotBid,
   type SpotOffer,
   type SpotOfferState,
+  type SpotQueue,
 } from '@/kernel/spot';
 import { Btn, cx, Intro } from './bits';
 import { openTab } from './paths';
@@ -52,6 +56,8 @@ export function SpotPool() {
   const k = useKernel();
   const { offers, limits } = useMemo(() => projectSpot(k.events), [k.events]);
   const list = [...offers.values()].sort((a, b) => b.openedAt - a.openedAt);
+  const [queue, setQueue] = useState<SpotQueue>('all');
+  const shown = filterSpotOffers(list, queue, k.now);
   const choices: LegChoice[] = [];
   for (const load of k.loads.values()) {
     if (load.status === 'Booked' || load.status === 'Cancelled') continue;
@@ -67,12 +73,30 @@ export function SpotPool() {
       <Intro className="mt-1 max-w-[900px] text-[12.5px] text-muted" more={<>Bids are ranked on cost, the carrier’s on-time record and the leg’s estimated emissions. A carrier blocked for a lapsed document is kept out.</>}>
         Offer one uncovered load leg to a pool of carriers at once, with a closing time, instead of tendering one carrier at a time. An award within the admin’s limit needs no further approval; above it, an admin awards. {k.workspace === 'sandbox' && ' Practice bids and carrier bidding links here are simulated.'}
       </Intro>
+      {list.length > 0 && (() => { const sum = spotPoolSummary(list, k.now); return (
+        <p className="mt-2 text-[12.5px] text-muted" data-testid="spot-pool-summary">
+          {sum.open} open{sum.closingNoBid ? ` · ${sum.closingNoBid} closing within 4 hours with no bid yet` : ''}
+          {sum.finished ? ` · ${sum.awarded} of ${sum.finished} finished offers awarded (${Math.round((sum.awardedShare ?? 0) * 100)}%), median ${sum.medianBids} bids per finished offer${sum.medianHoursToAward != null ? `, median ${sum.medianHoursToAward.toFixed(1)} hours to award` : ''}` : ' · no finished offers yet'}
+        </p> ); })()}
       <SpotLimitsPanel />
       {choices.length > 0 && k.canWrite ? <NewSpotOffer choices={choices} offers={list} /> : !list.length && <p className="mt-2 text-[12.5px] text-muted">No uncovered load leg is free to offer. Plan a load in Orders first, or withdraw a tender that is already out.</p>}
+      {list.length > 0 && (
+        <div className="mt-3 flex flex-wrap items-center gap-2">
+          <label className="text-[12.5px] text-muted" htmlFor="spot-queue">Show</label>
+          <select id="spot-queue" aria-label="Spot offer queue" className={input} value={queue} onChange={(e) => setQueue(e.target.value as SpotQueue)}>
+            <option value="all">All offers</option>
+            <option value="open">Open</option>
+            <option value="closingNoBid">Closing within 4 hours, no bid yet</option>
+            <option value="finished">Finished</option>
+          </select>
+          <span className="text-[12.5px] text-muted" data-testid="spot-queue-count">{shown.length} of {list.length} shown</span>
+        </div>
+      )}
       <div className="mt-3 space-y-3">
-        {list.map((o) => (
+        {shown.map((o) => (
           <SpotOfferCard key={o.id} offer={o} limits={limits} />
         ))}
+        {list.length > 0 && !shown.length && <p className="text-[12.5px] text-muted">No offers in this queue.</p>}
       </div>
     </section>
   );
@@ -245,6 +269,7 @@ function SpotOfferCard({ offer: o, limits }: { offer: SpotOfferState; limits: Re
 
   if (!load || !leg) return null;
   const closed = isClosed(o, k.now);
+  const noBid = practiceCarriersWithoutBid(o, load, k.now, k.workspace === 'sandbox' && k.canSimulate);
   const run = async (fn: () => Promise<void>) => {
     setErr(null);
     setBusy(true);
@@ -315,6 +340,7 @@ function SpotOfferCard({ offer: o, limits }: { offer: SpotOfferState; limits: Re
         <span className="text-muted">Asked: {o.partyIds.map(carrier).join(', ')}</span>
       </div>
       {o.status === 'open' && <p className={cx('mt-1 text-[12.5px]', decision.kind === 'within-limit' ? 'text-ok' : 'text-muted')}>{decision.reason}</p>}
+      {noBid && <p className="mt-1 text-[12px] text-muted" data-testid="spot-practice-no-bid">Practice pool{closed ? ' (bidding closed)' : ''} — no current bid: {noBid.length ? noBid.map(carrier).join(', ') : 'none'}. A bid may have been withdrawn; this does not say whether a carrier replied.</p>}
       {ranked.length > 0 && (
         <table className="mt-2 w-full max-w-[900px] text-[12.5px]" aria-label={`Bids on ${load.ref} leg ${o.legSeq}`}>
           <thead className="text-left text-[11.5px] text-muted">

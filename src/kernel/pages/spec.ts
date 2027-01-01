@@ -16,8 +16,6 @@ import { DIMENSION, MEASURE } from '../metrics';
 import { parseQuestion, REF_RE, type Parsed, type State } from '../ask';
 import type { Mode } from '../types';
 import { hash } from '../ids';
-import type { KeptPageEvent } from '../views';
-import { clean } from '../apps/contract';
 
 /** What a block is about. Every part is optional; what is absent does not limit anything. */
 export interface PageFilter {
@@ -40,6 +38,7 @@ export type PageBlock =
   | { kind: 'timeline'; filter: PageFilter }
   | { kind: 'map'; filter: PageFilter }
   | { kind: 'decisions'; filter: PageFilter }
+  | { kind: 'recovery' | 'declines' | 'changes'; filter: PageFilter }
   | { kind: 'action'; open: OpenId; filter: PageFilter };
 export interface PageSpec {
   blocks: PageBlock[];
@@ -48,7 +47,6 @@ export interface PageSpec {
 }
 
 export const MAX_BLOCKS = 12;
-export const MAX_QUESTION = 300;
 export const OPENS: readonly OpenId[] = ['shipments', 'exceptions', 'plans', 'agents', 'updates', 'invoices', 'clientInvoices', 'claims', 'loads', 'staged'];
 const STATES: readonly State[] = ['late', 'at_risk', 'customs', 'delivered', 'in_transit', 'planned', 'exceptions'];
 const MODES: readonly Mode[] = ['ocean', 'air', 'road'];
@@ -105,9 +103,12 @@ const FIELDS: Record<PageBlock['kind'], readonly string[]> = {
   timeline: ['kind', 'filter'],
   map: ['kind', 'filter'],
   decisions: ['kind', 'filter'],
+  recovery: ['kind', 'filter'],
+  declines: ['kind', 'filter'],
+  changes: ['kind', 'filter'],
   action: ['kind', 'open', 'filter'],
 };
-const NAME: Record<PageBlock['kind'], string> = { headline: 'A headline', figure: 'A figure', chart: 'A chart', table: 'A table', timeline: 'A timeline', map: 'A map', decisions: 'A list of decisions', action: 'A button' };
+const NAME: Record<PageBlock['kind'], string> = { headline: 'A headline', figure: 'A figure', chart: 'A chart', table: 'A table', timeline: 'A timeline', map: 'A map', decisions: 'A list of decisions', recovery: 'Open recovery requests', declines: 'Tender refusals', changes: 'Shipment changes', action: 'A button' };
 
 function readBlock(x: unknown): PageBlock | string {
   const b = obj(x);
@@ -127,6 +128,7 @@ function readBlock(x: unknown): PageBlock | string {
     if (filter.states?.some((s) => s !== 'delivered')) return `${name}: a figure counts delivered shipments, so it cannot be only of those ${STATE_WORD[filter.states.find((s) => s !== 'delivered')!]}`;
     if (filter.when && /^(tomorrow|next)/.test(filter.when)) return `${name}: nothing is delivered ${filter.when} yet`;
   }
+  if (['recovery', 'declines', 'changes'].includes(kind) && Object.keys(filter).length) return `${name}: this part cannot apply a filter`;
   switch (kind) {
     case 'headline': {
       const about = b.about as HeadlineAbout;
@@ -205,27 +207,9 @@ export function filterWords(f: PageFilter): string[] {
 }
 
 // ---------- kept pages ----------
-/** A page a person kept: the question and the description, never what it showed. */
-export interface KeptPage {
-  id: string;
-  question: string;
-  /** as it was written; `readPage` checks it again each time it is opened */
-  page: unknown;
-  by: 'claude' | 'rules';
-  at: number;
-}
-/** The pages `me` keeps, newest first. Who kept a page is who wrote the event, so nobody can put one on another's list. */
-export function projectPages(events: readonly { type: string; recordedAt: number; actor?: string }[], me: string): KeptPage[] {
-  const out = new Map<string, KeptPage>();
-  for (const e0 of events) {
-    if ((e0.type !== 'PAGE_KEPT' && e0.type !== 'PAGE_REMOVED') || e0.actor !== me) continue;
-    const e = e0 as typeof e0 & KeptPageEvent;
-    if (typeof e.pageId !== 'string') continue;
-    if (e.type === 'PAGE_REMOVED') out.delete(e.pageId);
-    else out.set(e.pageId, { id: e.pageId, question: clean(e.question, MAX_QUESTION), page: e.page, by: e.by === 'claude' ? 'claude' : 'rules', at: e.recordedAt });
-  }
-  return [...out.values()].sort((a, b) => b.at - a.at);
-}
+export { projectPages, filterKeptPages, searchKeptPages, MAX_QUESTION } from './kept';
+export type { KeptPage } from './kept';
+
 /** The same page kept twice in a row is one page; kept again after it was removed, it is a new one. */
 export function pageIdOf(me: string, question: string, page: PageSpec, events: readonly { type: string; actor?: string }[]): string {
   const removed = events.filter((e) => e.type === 'PAGE_REMOVED' && e.actor === me).length;

@@ -5,7 +5,8 @@
 import { useMemo, useState } from 'react';
 import { useKernel } from '@/kernel/kernel';
 import { CLIENT } from '@/kernel/ref';
-import { ALL_CLIENTS, aiOffFor, clientAiErrors, projectAiSettings, type ClientAiEvent } from '@/kernel/aipolicy';
+import { ALL_CLIENTS, aiOffFor, clientAiErrors, filterAiClients, projectAiSettings, type AiClientQueue, type ClientAiEvent } from '@/kernel/aipolicy';
+import { docReaderErrors, projectReaderChoice, READER_LABEL, type DocReaderEvent, type ReaderId } from '@/kernel/readersetting';
 import { CERT_PLAN, CONTROLS, FAMILIES, eventRows, packMarkdown, PROCESSORS, TABLES, type FamilyId } from '@/kernel/securitypack';
 import { Btn, cx } from './bits';
 import { abs } from './format';
@@ -21,12 +22,15 @@ const STATUS_TONE: Record<string, string> = {
 export function SecurityPrivacy() {
   const k = useKernel();
   const settings = useMemo(() => projectAiSettings(k.events), [k.events]);
+  const reader = useMemo(() => projectReaderChoice(k.events), [k.events]);
   const rows = useMemo(() => eventRows(), []);
   const canEdit = k.can('CLIENT_AI_SET') && k.canWrite;
   const [busy, setBusy] = useState(false);
+  const [queue, setQueue] = useState<AiClientQueue>('all');
   const [msg, setMsg] = useState<string | null>(null);
   const [note, setNote] = useState('');
   const clients = Object.values(CLIENT).sort((a, b) => a.name.localeCompare(b.name));
+  const shown = filterAiClients(clients, settings, queue);
   const simulated = k.workspace !== 'live';
   const name = (id: string) => (id === ALL_CLIENTS ? 'every client' : (CLIENT[id]?.name ?? id));
   const families = useMemo(() => {
@@ -50,6 +54,22 @@ export function SecurityPrivacy() {
       await k.record(e, 'ai', `${clientId}:${ai ? 'on' : 'off'}:${Date.now()}`);
       setNote('');
       setMsg(`Saved. AI is ${ai ? 'on' : 'off'} for ${name(clientId)} from now; the change is in the log below.`);
+    } catch (x) {
+      setMsg(`That didn't work: ${(x as { message?: string })?.message ?? String(x)}`);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const writeReader = async (next: ReaderId) => {
+    const e: DocReaderEvent = { type: 'DOC_READER_SET', reader: next };
+    const errs = docReaderErrors(e);
+    if (errs.length) return setMsg(errs.join(' '));
+    setBusy(true);
+    setMsg(null);
+    try {
+      await k.record(e, 'ai', `reader:${next}:${Date.now()}`);
+      setMsg(`Saved. Documents are read ${next === 'claude' ? 'With Claude, after the page asks before a file first leaves the browser' : 'Private, in the browser only'} from now.`);
     } catch (x) {
       setMsg(`That didn't work: ${(x as { message?: string })?.message ?? String(x)}`);
     } finally {
@@ -95,6 +115,23 @@ export function SecurityPrivacy() {
         {simulated ? ' This is the sandbox: a setting made here holds for the sandbox only.' : ''}
       </p>
       {!canEdit && <p className="mt-1 text-[12.5px] text-muted">Only an admin can change these settings.</p>}
+      <div className="mt-2 flex flex-wrap items-center gap-1" role="group" aria-label="AI per client queue">
+        {(
+          [
+            ['off', 'AI off', 'Queue: clients with AI switched off'],
+            ['own', 'Own switch off', 'Queue: clients whose own switch is off'],
+            ['on', 'AI on', 'Queue: clients with AI still on'],
+            ['all', 'All clients', 'Queue: every client in the AI list'],
+          ] as [AiClientQueue, string, string][]
+        ).map(([val, label, aria]) => (
+          <button key={val} aria-label={aria} aria-pressed={queue === val} onClick={() => setQueue(val)} className={cx('min-h-[36px] rounded-[4px] px-2.5 text-[12px] sm:min-h-[26px]', queue === val ? 'bg-ink text-bg' : 'hover:bg-hover')}>
+            {label}
+          </button>
+        ))}
+        <span className="ml-2 text-[12px] text-muted" data-testid="ai-queue-count">
+          {shown.length} of {clients.length} shown
+        </span>
+      </div>
       <div className="mt-2 max-w-[80ch]" data-testid="ai-switches">
         <label className="flex items-center gap-2 border-b border-line2 py-1.5 font-semibold">
           <input
@@ -110,7 +147,8 @@ export function SecurityPrivacy() {
             {settings.allOff ? 'AI off' : 'AI on'}
           </span>
         </label>
-        {clients.map((c) => {
+        {shown.length === 0 && <p className="border-b border-line2 py-1.5 text-[12px] text-muted">No clients in this queue.</p>}
+        {shown.map((c) => {
           const off = aiOffFor(settings, c.id);
           return (
             <label key={c.id} className="flex items-center gap-2 border-b border-line2 py-1.5">
@@ -166,6 +204,20 @@ export function SecurityPrivacy() {
           {settings.refused.length === 1 ? '' : 's'} to switch AI back on by someone not an admin on record {settings.refused.length === 1 ? 'was' : 'were'} not honoured.
         </p>
       )}
+
+      <h3 className={h3}>Document reader</h3>
+      <p className="mt-1 max-w-[80ch] text-[12.5px] text-muted">
+        Private reads documents with rules and OCR in the browser; nothing leaves it. With Claude runs Private first, then sends the page words and rows to Claude Haiku for corrections and missing
+        rows, after the page asks before a file first leaves the browser. Private stays the fallback when Claude is unavailable or the day’s budget is spent, and a person confirms every row.
+      </p>
+      <div className="mt-2 flex flex-wrap gap-2" data-testid="doc-reader">
+        {(Object.keys(READER_LABEL) as ReaderId[]).map((r) => (
+          <Btn key={r} kind={reader === r ? 'solid' : 'line'} disabled={!k.can('DOC_READER_SET') || !k.canWrite || busy || reader === r} onClick={() => writeReader(r)}>
+            {READER_LABEL[r]}
+          </Btn>
+        ))}
+        <span className="text-[12px] text-muted">Now: {READER_LABEL[reader]}{k.can('DOC_READER_SET') ? '' : ' · only an admin can change this'}</span>
+      </div>
 
       <h3 className={h3}>What is stored</h3>
       <p className="mt-1 max-w-[80ch] text-[12.5px] text-muted">

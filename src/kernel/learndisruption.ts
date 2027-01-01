@@ -19,6 +19,7 @@
 // leg, so weather learns from legs with weather recorded on them, whatever the warning; and no strike is
 // recorded on a leg, so a port strike learns from port congestion recorded at that port.
 import * as clock from './clock';
+import { dateFormat } from './intl';
 import type { DisruptionKind, KernelEvent, Mode, ShipmentState } from './types';
 import type { Effect } from './twin';
 import type { StressDef } from './stress';
@@ -197,7 +198,7 @@ export function learnedDisruptionDelay(history: readonly LegDelayObs[], q: Learn
       : `Assumption kept: ${q.assumedText}. Learned from history beside it: ${learned}, but the difference is not clearly more than chance, so it cannot be adopted.`,
   };
 }
-const dayText = (t: number) => new Date(t).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
+const dayText = (t: number) => dateFormat('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }).format(t);
 function adoptedText(q: LearnedQuery, ad: AdoptedDelay, learnedNow?: string): string {
   return `Learned delay in use: ${fmtH(ad.learnedH)} (range ${fmtH(ad.lo)} to ${fmtH(ad.hi)}; adopted ${dayText(ad.at)} from ${ad.exposedN} exposed and ${ad.unexposedN} similar unexposed legs at ${whereText(q)} in ${monthName(q.month)}), instead of the assumption (${q.assumedText}).${learnedNow ? ` Learned from history now: ${learnedNow}.` : ''}`;
 }

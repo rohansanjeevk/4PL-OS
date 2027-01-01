@@ -1,3 +1,4 @@
+import { inPractice } from './kernel/practice' // first: the practice copy has storage of its own (#1625)
 // Fonts load at runtime so the single-file bundle stays self-contained
 const font = document.createElement('link')
 font.rel = 'stylesheet'
@@ -8,7 +9,7 @@ import './index.css'
 import App from './App.tsx'
 import { installErrorReport } from './kernel/errorreport'
 
-installErrorReport() // standalone with a backend only: counts errors inside the page for the uptime record (#488)
+if (!inPractice) installErrorReport() // standalone with a backend only: counts errors inside the page for the uptime record (#488)
 
 const draw = () => createRoot(document.getElementById('root')!).render(<App />)
 // Only somebody who chose another look, light or dark waits, for its stylesheet; everybody else never loads it (#1506)

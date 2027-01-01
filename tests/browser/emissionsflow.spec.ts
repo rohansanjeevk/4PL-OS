@@ -29,7 +29,8 @@ test('emissions open by client, mode and lane; levers are tried, then recorded',
   const list = flow.getByTestId('emissions-flow-ships');
   await expect(list).toContainText('heaviest shipments on this leg');
 
-  // the table has the same facts and the same total
+  // the table is not drawn until asked for (#1472 render cap), then has the same facts and total
+  await expect(flow.getByRole('table', { name: /Emissions by client, mode and lane, estimated/ })).toHaveCount(0);
   await flow.getByRole('button', { name: 'Every block as a table' }).click();
   await expect(flow.getByRole('table', { name: /Emissions by client, mode and lane, estimated/ }).locator('tbody tr').last()).toContainText(headline);
 

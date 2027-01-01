@@ -9,6 +9,7 @@
 // All of it is a simulation. Delay shapes, surcharges and the cost of a day late are assumptions; the twin
 // learned how delays behave from the event log, not from the shock being simulated.
 import type { ShipmentState } from './types';
+import { dateFormat } from './intl';
 import { CLIENT, LOC, PARTY } from './ref';
 import { canalPassAt, runTwin, type CostModel, type Effect, type Scenario, type StepModel, type TwinResult } from './twin';
 import type { Incident } from './radar';
@@ -42,7 +43,7 @@ export interface StressDef {
 export const EUROPE = ['NL', 'DE', 'BE', 'FR', 'GB', 'IT', 'ES'];
 export const EAST_OF_SUEZ = ['IN', 'AE', 'SG', 'CN'];
 const place = (id: string) => LOC[id]?.name ?? id;
-const dayRange = (i: StressInput, days: number) => `${new Date(i.start).toLocaleDateString('en-GB', { day: '2-digit', month: 'short' })} to ${new Date(i.start + days * D).toLocaleDateString('en-GB', { day: '2-digit', month: 'short' })} (${days} days)`;
+const dayRange = (i: StressInput, days: number) => `${dateFormat('en-GB', { day: '2-digit', month: 'short' }).format(i.start)} to ${dateFormat('en-GB', { day: '2-digit', month: 'short' }).format(i.start + days * D)} (${days} days)`;
 
 export const STRESS_LIBRARY: StressDef[] = [
   {
@@ -205,7 +206,7 @@ export function replaysFromWorld(shocks: Shock[]): StressDef[] {
   return shocks
     .sort((a, b) => b.start - a.start)
     .slice(0, 6)
-    .map((s) => replayDef({ title: `${s.kind.replace('Typhoon / storm', 'Storm')} at ${place(s.loc)}`, kind: SHOCK_KIND[s.kind], locs: [s.loc], hours: s.magnitudeH, days: (s.end - s.start) / D, when: `in the simulated world from ${new Date(s.start).toLocaleDateString('en-GB', { day: '2-digit', month: 'short' })}` }));
+    .map((s) => replayDef({ title: `${s.kind.replace('Typhoon / storm', 'Storm')} at ${place(s.loc)}`, kind: SHOCK_KIND[s.kind], locs: [s.loc], hours: s.magnitudeH, days: (s.end - s.start) / D, when: `in the simulated world from ${dateFormat('en-GB', { day: '2-digit', month: 'short' }).format(s.start)}` }));
 }
 
 // ---------- a run ----------

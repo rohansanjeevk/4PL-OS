@@ -1,0 +1,3 @@
+## Cost of lateness: filter the client and site lists by queue (#2004)
+
+The Cost of lateness client and site lists now filter to needs attention (nothing set), costs set, or all clients and sites, with an N of M shown count and an empty-queue message; the filter row wraps on a phone with taller buttons there, the tables already scroll sideways there, and the filter buttons carry distinct Queue: accessible names. The rule is defined once in `kernel/lateness.ts` (`filterLatenessRows`), using the same set/nothing-set fact each row states, so filter and rows never disagree. No metrics or README change; no new events; entering, saving and clearing costs and the fallback assumption are unchanged.

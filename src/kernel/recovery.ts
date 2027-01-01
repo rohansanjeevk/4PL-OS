@@ -20,7 +20,7 @@
 //
 // Pure: reads events, writes nothing. The kernel writes through `k.record` (area 'recovery'); the practice cases for
 // the sandbox are built here and written only where `k.canSimulate`.
-import { exactMoney } from './intl';
+import { exactMoney, numberFormat } from './intl';
 import * as clock from './clock';
 import type { KernelEvent, ShipmentState } from './types';
 import type { InvoiceState } from './audit';
@@ -34,7 +34,7 @@ import type { FamilyId } from './eventfamily';
 
 const D = 864e5;
 const r2 = (v: number) => Math.round(v * 100) / 100;
-const inrText = (v: number) => `₹${r2(v).toLocaleString('en-IN', { maximumFractionDigits: 2 })}`;
+const inrText = (v: number) => `₹${numberFormat('en-IN', { maximumFractionDigits: 2 }).format(r2(v))}`;
 
 // ---------- types of recovery: an open list ----------
 export interface RecoveryTypeDef {
@@ -388,6 +388,16 @@ export function projectRecoveries(events: readonly KernelEvent[], now: number): 
 export const isOpen = (c: Pick<RecoveryState, 'status'>) => OPEN.includes(c.status);
 export const ageDays = (c: Pick<RecoveryState, 'raisedAt' | 'closedAt'>, now: number) => Math.max(0, Math.floor(((c.closedAt ?? now) - c.raisedAt) / D));
 export const chaseDue = (c: Pick<RecoveryState, 'nextChase'>, now: number) => c.nextChase != null && c.nextChase <= now;
+
+export type RecoveryQueue = 'all' | 'open' | 'due' | 'finished';
+/** One queue at a time (#1856): open and due mean what isOpen and chaseDue say, so the queue and the
+ *  chase count in the page head never disagree. Finished is realised, rejected or written off. */
+export function filterRecoveries<T extends Pick<RecoveryState, 'status' | 'nextChase'>>(cases: readonly T[], queue: RecoveryQueue, now: number): T[] {
+  if (queue === 'all') return [...cases];
+  if (queue === 'open') return cases.filter(isOpen);
+  if (queue === 'due') return cases.filter((c) => isOpen(c) && chaseDue(c, now));
+  return cases.filter((c) => !isOpen(c));
+}
 
 // ---------- opening cases from audit and claims ----------
 const AUDIT_TYPE: Record<string, string> = { over: 'overcharge', included: 'overcharge', unexpected: 'overcharge', duplicate: 'duplicate', 'no-evidence': 'no-evidence' };

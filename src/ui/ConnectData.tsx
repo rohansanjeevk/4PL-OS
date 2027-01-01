@@ -6,7 +6,7 @@ import { useKernel } from '@/kernel/kernel';
 import { sources } from '@/kernel/sources';
 import { connectorsHere } from '@/kernel/ai';
 import { CLIENTS, PARTIES } from '@/kernel/ref';
-import { ARRIVES, connectionPlan, feedSources, HOLDS, projectDataPlan, projectImports, ROUTE_WORD, SYSTEMS, type ArriveId, type DataPlan, type FeedEnv, type Holds, type SystemId } from '@/kernel/datafeeds';
+import { ARRIVES, connectionPlan, feedSources, filterImports, HOLDS, projectDataPlan, projectImports, ROUTE_WORD, SYSTEMS, type ArriveId, type DataPlan, type FeedEnv, type Holds, type ImportQueue, type SystemId } from '@/kernel/datafeeds';
 import { practice4pl, practiceShipper } from '@/kernel/connectpractice';
 import { connectPracticeOptions, runConnectPractice } from '@/kernel/connectpracticereaders';
 import type { PracticeReaderRun } from '@/kernel/practicereaders';
@@ -284,13 +284,33 @@ function Imports() {
   const [reason, setReason] = useState('');
   const [msg, setMsg] = useState('');
   const [busy, setBusy] = useState(false);
+  const [queue, setQueue] = useState<ImportQueue>('all');
   if (!list.length) return null;
+  const shown = filterImports(list, queue);
   return (
     <section aria-label="Files brought in" className="border-t border-line pb-8" data-testid="imports">
       <SectionHead title="Files brought in" note="Open one to see its shipments, or to take it back out" />
       {msg && <p role="status" className="px-5 pb-2 text-body text-muted">{msg}</p>}
+      <div className="flex flex-wrap items-center gap-1 px-5 pb-2">
+        {(
+          [
+            ['attention', 'Needs attention', 'Queue: files with refused rows'],
+            ['clean', 'Nothing refused', 'Queue: files with nothing refused'],
+            ['practice', 'Practice files', 'Queue: practice files brought in'],
+            ['all', 'All files', 'Queue: every file brought in'],
+          ] as const
+        ).map(([v, label, aria]) => (
+          <button key={v} aria-label={aria} aria-pressed={queue === v} onClick={() => setQueue(v)} className={cx('min-h-[36px] rounded-[4px] px-2.5 text-[12px] sm:min-h-[26px]', queue === v ? 'bg-ink text-bg' : 'hover:bg-hover')}>
+            {label}
+          </button>
+        ))}
+        <span className="ml-auto text-[12px] text-muted">
+          {shown.length} of {list.length} shown
+        </span>
+      </div>
+      {shown.length === 0 && <p className="px-5 pb-2 text-[12.5px] text-muted">No files in this queue.</p>}
       <ul>
-        {list.slice(0, 40).map((r) => {
+        {shown.slice(0, 40).map((r) => {
           const ships = (r.ids ?? []).flatMap((id) => k.shipments.get(id) ?? []);
           const free = ships.filter(untouched);
           const on = open === r.importId;

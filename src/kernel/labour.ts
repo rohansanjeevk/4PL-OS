@@ -139,6 +139,17 @@ export interface ShiftNeed {
   /** cost to close the gap for the shift's hours (internal) */
   closeInr: { overtime: number; agency: number };
 }
+/** The queues the Labour plan shift list can be filtered to (#1896): short is every shift short
+ *  at the middle volume, in the same meaning the summary line counts (so it includes the sure
+ *  ones); sure short is short even at the low end, as the summary counts; covered is the rest.
+ *  Filtering changes only what is shown; it never plans people or sets rates. */
+export type LabourQueue = 'short' | 'sure short' | 'covered' | 'all';
+export function filterShifts<T extends { state: ShiftNeed['state'] }>(rows: readonly T[], queue: LabourQueue): T[] {
+  if (queue === 'all') return [...rows];
+  if (queue === 'covered') return rows.filter((x) => x.state === 'covered');
+  if (queue === 'sure short') return rows.filter((x) => x.state === 'sure short');
+  return rows.filter((x) => x.state !== 'covered');
+}
 const ymd = (t: number) => new Date(t).toISOString().slice(0, 10);
 const sum = (r: Record<Step, number>) => STEPS.reduce((a, k) => a + r[k], 0);
 /** People needed against planned for each shift of the next 14 days. */

@@ -10,7 +10,7 @@ import { CREDIT, fromFeed } from '@/kernel/openmeteo';
 import { FeedSettings, WeatherCredit } from './WeatherFeed';
 import { CLIENT, LOC, LOCATIONS } from '@/kernel/ref';
 import { OTHER_DEFINITIONS } from '@/kernel/metrics';
-import { headline, practiceWarning, warningErrors, warningId, weatherView, windowText, WEATHER_KINDS, WEATHER_KIND_LABEL, WEATHER_LEVELS, WEATHER_LEVEL_LABEL, WEATHER_PORT_H, WEATHER_ROAD_SHARE, type WarningView, type WeatherKind, type WeatherLevel, type WeatherWarning } from '@/kernel/weather';
+import { filterWarnings, headline, practiceWarning, warningErrors, warningId, weatherView, windowText, WEATHER_KINDS, WEATHER_KIND_LABEL, WEATHER_LEVELS, WEATHER_LEVEL_LABEL, WEATHER_PORT_H, WEATHER_ROAD_SHARE, type WarningQueue, type WarningView, type WeatherKind, type WeatherLevel, type WeatherWarning } from '@/kernel/weather';
 import { learnedForEffect } from '@/kernel/learndisruption';
 import { LearnedDelayLine, useDisruptionHistory } from './LearnedDelay';
 import { useUi } from './Shell';
@@ -33,7 +33,9 @@ export function WeatherAhead() {
   const [importing, setImporting] = useState(false);
   const [msg, setMsg] = useState<{ ok: boolean; t: string } | null>(null);
   const can = k.canWrite && k.can('WEATHER_WARNING_SET');
-  const v = views.find((x) => x.w.id === sel) ?? views.find((x) => !x.idle) ?? views[0] ?? null;
+  const [queue, setQueue] = useState<WarningQueue>('all');
+  const shownViews = filterWarnings(views, queue);
+  const v = shownViews.find((x) => x.w.id === sel) ?? shownViews.find((x) => !x.idle) ?? shownViews[0] ?? null;
   const active = views.filter((x) => !x.idle);
   const due = new Set(active.flatMap((x) => x.due.map((d) => d.sid)));
   return (
@@ -84,9 +86,30 @@ export function WeatherAhead() {
       {!views.length ? (
         <p className="px-4 pb-3 text-[12.5px] text-muted">No weather warnings in force or to come.{!can && ' Entering one needs a contributor or an admin.'}</p>
       ) : (
+        <>
+        <div className="flex flex-wrap items-center gap-1 bg-bg px-4 py-2">
+          {(
+            [
+              ['lanes', 'On our lanes'],
+              ['due', 'Shipments due'],
+              ['idle', 'Touches none'],
+              ['started', 'Under way'],
+              ['tocome', 'To come'],
+              ['all', 'All warnings'],
+            ] as const
+          ).map(([val, label]) => (
+            <button key={val} aria-pressed={queue === val} onClick={() => setQueue(val)} className={cx('min-h-[36px] rounded-[4px] px-2.5 text-[12px] sm:min-h-[26px]', queue === val ? 'bg-ink text-bg' : 'hover:bg-hover')}>
+              {label}
+            </button>
+          ))}
+          <span className="ml-auto text-[12px] text-muted" data-testid="weather-queue-count">
+            {shownViews.length} of {views.length} shown
+          </span>
+        </div>
+        {!shownViews.length && <p className="bg-bg px-4 pb-3 text-[12.5px] text-muted">No warnings in this queue.</p>}
         <div className="grid gap-px bg-line xl:grid-cols-[minmax(0,400px)_minmax(0,1fr)]">
           <ul className="bg-bg" aria-label="Weather warnings">
-            {views.map((x) => (
+            {shownViews.map((x) => (
               <li key={x.w.id}>
                 <button onClick={() => setSel(x.w.id)} className={cx('block w-full border-b border-line2 px-4 py-2.5 text-left', v?.w.id === x.w.id ? 'bg-sel' : 'hover:bg-hover')}>
                   <div className="flex items-start gap-2.5">
@@ -107,6 +130,7 @@ export function WeatherAhead() {
           </ul>
           <div className="bg-bg">{v && <WarningDetail key={v.w.id} v={v} can={can} onTwin={() => ui.go('twin')} />}</div>
         </div>
+        </>
       )}
     </section>
   );

@@ -15,6 +15,7 @@
 //   kept         a wish kept is an event with who and why, and a rule of every later plan while its orders are open. Wishes that
 //                keep coming back for a client are offered to an admin as a standing rule. Nothing here books anything
 import { CLIENT, LOC, PARTY } from './ref';
+import { dateFormat } from './intl';
 import { D, H } from './ids';
 import { anyPlan, buildBook, figuresOf, keepsWish, keptIn, mayShare, REFUSED_D, runPlan, siteDay, tightDocks, typesOf, type Book, type Built, type OnePlan, type PlanInput, type PlanLoad, type PlanOrder, type PlanRoute, type Wish } from './oneplan';
 import { solveMip } from './optimise';
@@ -132,7 +133,7 @@ const party = (id: string) => PARTY[id]?.name ?? id;
 const place = (id: string) => LOC[id]?.name ?? id;
 const list = (xs: string[], and = 'and') => (xs.length < 2 ? xs.join('') : `${xs.slice(0, -1).join(', ')} ${and} ${xs[xs.length - 1]}`);
 /** '2026-12-31' → 'Thu 31 Dec' */
-export const dayText = (ymd: string) => new Date(`${ymd}T00:00:00Z`).toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'UTC' }).replace(',', '');
+export const dayText = (ymd: string) => dateFormat('en-GB', { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'UTC' }).format(new Date(`${ymd}T00:00:00Z`)).replace(',', '');
 export const byText = (h: number) => {
   const a = Math.abs(h);
   const t = a >= 20 ? `${Math.max(1, Math.round(a / 24))} day${Math.round(a / 24) > 1 ? 's' : ''}` : `${Math.round(a)} hour${Math.round(a) > 1 ? 's' : ''}`;

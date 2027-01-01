@@ -109,23 +109,42 @@ export function boxes(
       const selected = termsFor(s, leg.seq);
       if (!selected) continue;
       const units = Math.max(1, unitsFor(s));
-      const received = leg.milestones.find(m => m.code === 'RECEIVED')?.act;
-      const loaded = leg.milestones.find(m => m.code === 'LOADED');
+      // one scan of the milestones for the three codes read here, instead of a find per code per
+      // clock (#1472): the idle tick rebuilds every box, and most are long delivered
+      let received: number | undefined;
+      let loaded: (typeof leg.milestones)[number] | undefined;
+      let discharged: number | undefined;
+      let seen = 0; // first milestone of each code wins, as the finds this replaced read it
+      for (const m of leg.milestones) {
+        if (m.code === 'RECEIVED' && !(seen & 1)) { seen |= 1; received = m.act; }
+        else if (m.code === 'LOADED' && !(seen & 2)) { seen |= 2; loaded = m; }
+        else if (m.code === 'DISCHARGED' && !(seen & 4)) { seen |= 4; discharged = m.act; }
+        if (seen === 7) break;
+      }
+      const onward = s.legs.find((l) => l.seq === leg.seq + 1)?.mode === 'road';
+      const recorded = returns.get(`${s.id}:${leg.seq}`);
+      const sim = recorded == null && allowSimulatedReturn ? simulatedReturn(s) : undefined;
+      const back = recorded ?? (sim != null && sim <= now ? sim : undefined);
       for (const exporting of selected.origin ? [true, false] : [false]) {
         const terms: Terms = exporting ? { ...selected, demurrage: selected.origin?.demurrage, detention: selected.origin?.detention } : selected;
-        const disc = exporting ? received : leg.milestones.find(m => m.code === 'DISCHARGED')?.act;
-        const onward = s.legs.find((l) => l.seq === leg.seq + 1)?.mode === 'road';
+        const disc = exporting ? received : discharged;
         const out_ = exporting ? loaded?.act : selected.name ? selected.gate : gateOut(s, leg.seq);
-        const recorded = returns.get(`${s.id}:${leg.seq}`);
-        const sim = recorded == null && allowSimulatedReturn ? simulatedReturn(s) : undefined;
-        const back = recorded ?? (sim != null && sim <= now ? sim : undefined);
         const dem = disc != null && terms.demurrage ? clock(disc, out_, now, terms.demurrage, units) : null;
         const detStart = exporting ? selected.origin?.release : onward ? out_ : undefined;
         const det = detStart != null && terms.detention ? clock(detStart, exporting ? received : back, now, terms.detention, units) : null;
         const phase: Phase = disc == null ? 'not discharged' : out_ == null ? 'in terminal' : exporting || !onward ? 'collected' : back != null ? 'returned' : 'out, not returned';
-        const running = [dem, det].filter((c): c is Clock => !!c && c.running);
         const accruedInr = (dem?.costInr ?? 0) + (det?.costInr ?? 0);
         const expectedGateOut = out_ != null ? undefined : exporting ? loaded?.est ?? loaded?.plannedAt : gateOut(s, leg.seq, true);
+        let next7Inr = 0;
+        let perDayNowInr = 0;
+        let daysToCharge: number | null = null;
+        for (const c of [dem, det]) {
+          if (!c || !c.running) continue;
+          next7Inr += costAt(c, now + 7 * D) - c.costInr;
+          perDayNowInr += costAt(c, now + D) - c.costInr;
+          const days = (c.freeUntil - now) / D;
+          if (daysToCharge == null || days < daysToCharge) daysToCharge = days;
+        }
         out.push({
           shipmentId: s.id,
           ref: s.plan.ref,
@@ -141,9 +160,9 @@ export function boxes(
           detention: det,
           returnSimulated: !exporting && recorded == null && back != null,
           accruedInr,
-          next7Inr: running.reduce((a, c) => a + costAt(c, now + 7 * D) - c.costInr, 0),
-          perDayNowInr: running.reduce((a, c) => a + (costAt(c, now + D) - c.costInr), 0),
-          daysToCharge: running.length ? Math.min(...running.map((c) => (c.freeUntil - now) / D)) : null,
+          next7Inr,
+          perDayNowInr,
+          daysToCharge,
           forecastDemurrageInr: dem && dem.running ? costAt(dem, Math.max(now, expectedGateOut ?? now)) : null,
           expectedGateOut,
         });
@@ -154,6 +173,18 @@ export function boxes(
 }
 
 export const WARN_DAYS = 2;
+
+// ---------- queues on the desk ----------
+
+/** The queues the running demurrage/detention list can be filtered to (#1890), in the same
+ *  daysToCharge meanings the header stats use: charging once free time has run out, soon while
+ *  it ends within WARN_DAYS, free beyond that. A box with no running clock is in none of them.
+ *  Filtering changes only what is shown; it never records a return or a charge. */
+export type DndQueue = 'charging' | 'soon' | 'free' | 'all';
+export function filterDndBoxes<T extends Pick<Box, 'daysToCharge'>>(list: readonly T[], queue: DndQueue): T[] {
+  if (queue === 'all') return [...list];
+  return list.filter((b) => b.daysToCharge != null && (queue === 'charging' ? b.daysToCharge <= 0 : queue === 'soon' ? b.daysToCharge > 0 && b.daysToCharge <= WARN_DAYS : b.daysToCharge > WARN_DAYS));
+}
 const money = (v: number) => `₹${Math.round(v).toLocaleString('en-IN')}`;
 /** Exceptions for boxes about to leave free time, or already charging. */
 export function dndHits(bs: Box[], now: number): { shipmentId: string; rule: string; hit: RuleHit }[] {

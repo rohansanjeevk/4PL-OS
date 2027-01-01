@@ -97,17 +97,19 @@ export interface Item {
   leadH: number;
   mode: Mode;
   f: Features;
-  builtinErrH: number; // the OS's built-in predicted delivery minus actual, as it stood leadH before delivery
+  builtinErrH: number; // the OS's built-in predicted delivery minus actual, as it stood leadH before the planned delivery
   targetH: number; // actual delivery minus planned delivery (as planned then)
 }
-/** Every delivered shipment replayed 3 days and 1 day before delivery: features as known then, outcome as it came. */
+/** Every delivered shipment replayed 3 days and 1 day before its planned delivery (#1738 — the leads a live
+ * prediction stands at, from the planned hours left; nobody knew the actual then): features as known then. */
 export function replay(delivered: ShipmentState[], all: Iterable<ShipmentState>, project: (events: KernelEvent[], asOf: number) => ShipmentState | undefined, max = 4000): Item[] {
   const done = delivered.filter((s) => s.actualDelivery != null).sort((a, b) => a.actualDelivery! - b.actualDelivery!);
   const ctx = { hc: new HistCache(done), net: new NetIndex(all) };
   const out: Item[] = [];
   for (const s of done.slice(-max)) {
+    if (!Number.isFinite(s.plannedEta)) continue;
     for (const lead of LEADS_H) {
-      const asOf = s.actualDelivery! - lead * H;
+      const asOf = s.plannedEta - lead * H;
       if (asOf <= s.createdAt) continue;
       const then = project(s.events, asOf);
       if (!then || then.actualDelivery != null || !then.legs.length) continue;

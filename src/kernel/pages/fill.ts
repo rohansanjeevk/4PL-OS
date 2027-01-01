@@ -8,9 +8,14 @@ import type { Filter } from '../analytics';
 import { retrieve, type Match } from '../ask';
 import type { LateCost } from '../lateness';
 import { liveCounts, liveShips } from '../livemap';
-import { change, MIN_N, DIMENSION, MEASURE, OTHER_DEFINITIONS, pivot, previous, VERDICT_TEXT, type Cell, type Measure, type Row } from '../metrics';
+import { change, MIN_N, DIMENSION, MEASURE, OTHER_DEFINITIONS, openRecoveryAmount, declinedTenders, shipmentSnapshotChanges, pivot, previous, VERDICT_TEXT, type Cell, type Measure, type Row } from '../metrics';
 import { APP_LABEL, NEEDS, type AppId, type NeedId } from '../paths';
-import { CLIENT, LOC } from '../ref';
+import { CLIENT, LOC, PARTY } from '../ref';
+import { projectRecoveries } from '../recovery';
+import { project } from '../projector';
+import { asOf } from '../timemachine';
+import type { TenderState } from '../orders';
+import type { KernelEvent } from '../types';
 import type { Role } from '../roles';
 import { isBreached, ruleName, slaDue } from '../rules';
 import { isLate } from '../sla';
@@ -28,6 +33,11 @@ export const BARS = 12;
 
 export interface FillInput {
   now: number;
+  /** Workspace-scoped events and tender projection, absent when the caller cannot supply them. */
+  events?: readonly KernelEvent[];
+  tenders?: readonly TenderState[];
+  /** The workspace event log plus archived shipment events, for historical comparison. */
+  history?: readonly KernelEvent[];
   me: string;
   role: Role;
   kind: TeamKind;
@@ -59,6 +69,7 @@ export interface NeedRow {
 }
 export type Filled =
   | { kind: 'headline'; text: string; more?: string }
+  | { kind: 'recorded'; title: string; text: string; detail: string; definition: string }
   | { kind: 'figure'; m: Measure; cell: Cell; period: string; /** what it is of, when the page has the same figure for another */ of?: string; versus?: { text: string; tone?: 'red' | 'ok' } }
   | { kind: 'chart'; m: Measure; by: string; ordered: boolean; bars: Bar[]; left: number; all: Cell; period: string }
   | { kind: 'shipments'; rows: ShipRow[]; ids: string[]; total: number; words: string; money: boolean }
@@ -253,6 +264,31 @@ export function fillPage(page: PageSpec, i: FillInput): FilledPage {
     switch (b.kind) {
       case 'headline':
         return headline(b);
+      case 'recovery': {
+        if (safe || i.role === 'viewer' || !i.app('audit', 'recoveries')) return left.add('Open recoveries: not available on this page'), null;
+        if (!i.events) return left.add('Open recoveries: the event log is unavailable'), null;
+        const events = asOf([...i.events].sort((a, c) => a.recordedAt - c.recordedAt), i.now);
+        const result = openRecoveryAmount(projectRecoveries(events, i.now).cases);
+        internal = true;
+        return { kind: 'recorded', title: OTHER_DEFINITIONS.pageRecoveryOpen.name, definition: OTHER_DEFINITIONS.pageRecoveryOpen.definition, text: `₹${result.askedInr.toLocaleString('en-IN', { maximumFractionDigits: 2 })} asked in ${count(result.cases, 'open case')}.`, detail: 'As recorded now; not money recovered or guaranteed. Counted, so no sampling range.' };
+      }
+      case 'declines': {
+        if (safe || !i.app('orders', 'loads')) return left.add('Tender refusals: not available on this page'), null;
+        if (!i.tenders) return left.add('Tender refusals: the tender projection is unavailable'), null;
+        const result = declinedTenders(i.tenders, i.now - 90 * D, i.now + 1);
+        return { kind: 'recorded', title: OTHER_DEFINITIONS.pageDeclinedTenders.name, definition: OTHER_DEFINITIONS.pageDeclinedTenders.definition, text: result.length ? result.map((x) => `${PARTY[x.partyId]?.name ?? x.partyId}: ${count(x.count, 'refusal')}`).join('; ') + '.' : 'No recorded tender refusals.', detail: 'Last 90 days; unanswered or expired tenders are not refusals. Counted, so no sampling range.' };
+      }
+      case 'changes': {
+        if (safe || !i.app('shipments')) return left.add('Shipment changes: not available on this page'), null;
+        if (!i.history) return left.add('Shipment changes: the full event history is unavailable'), null;
+        const events = [...i.history].sort((a, c) => a.recordedAt - c.recordedAt);
+        const beforeAt = i.now - D;
+        const before = project(asOf(events, beforeAt), beforeAt);
+        const after = project(asOf(events, i.now), i.now);
+        const x = shipmentSnapshotChanges(before, after);
+        return { kind: 'recorded', title: OTHER_DEFINITIONS.pageShipmentChanges.name, definition: OTHER_DEFINITIONS.pageShipmentChanges.definition, text: `${count(x.added, 'shipment')} added; ${count(x.removed, 'shipment')} removed; ${count(x.delivered, 'shipment')} newly recorded as delivered.`, detail: 'Compared with the same time yesterday. These are shipment changes, not every change; counts have no sampling range.' };
+      }
+
       case 'figure': {
         const m = MEASURE[b.measure];
         if (safe && new Set(page.blocks.map((x) => x.filter.client)).size > 1) return left.add('Figures of more than one client'), null;

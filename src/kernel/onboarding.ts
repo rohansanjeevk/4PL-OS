@@ -184,6 +184,17 @@ export function checklist(o: Onboarding, subject: string, hasRateCard = false): 
 }
 export const progress = (items: CheckItem[]) => ({ done: items.filter((i) => i.done).length, of: items.length, complete: items.every((i) => i.done) });
 
+export type PartnerQueue = 'all' | 'blocked' | 'expiring' | 'incomplete';
+/** The Partners carrier list by queue (#1902): blocked from new bookings (a lift that still holds
+ *  is not blocked), a document expiring within the warning window, or an incomplete checklist.
+ *  The same blocked and expiring meanings the Partners summary counts, so they never disagree. */
+export function filterPartners<T extends { block: Block | null; partner?: Partner; prog: { complete: boolean } }>(list: readonly T[], queue: PartnerQueue): T[] {
+  if (queue === 'all') return [...list];
+  if (queue === 'blocked') return list.filter((r) => r.block && !r.block.lifted);
+  if (queue === 'expiring') return list.filter((r) => r.partner?.docs.some((d) => d.state === 'expiring'));
+  return list.filter((r) => !r.prog.complete);
+}
+
 // ---------- supplier performance ----------
 export interface Share {
   k: number;

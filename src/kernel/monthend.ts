@@ -192,3 +192,23 @@ export function score(k: KeptForecast, actual: { onTime: number; delivered: numb
   const inside = (b: Band, v: number) => v >= b.p10 && v <= b.p90;
   return { onTime: inside(k.onTime, actual.onTime), delivered: inside(k.delivered, actual.delivered), exceptions: inside(k.exceptions, actual.exceptions) };
 }
+
+/** Queues for the kept-forecast list (#1972): scored forecasts that missed a range, scored forecasts inside
+ *  every range, forecasts whose month is not over yet, or all of them. `inside` is how many of the three
+ *  ranges the actual landed in, as each row states it; null while the month is not over. */
+export type KeptForecastQueue = 'missed' | 'inside' | 'waiting' | 'all';
+export function filterKeptForecasts<T extends { month: string; inside: number | null }>(rows: T[], queue: KeptForecastQueue, currentMonth: string): T[] {
+  return rows.filter((r) => {
+    const scored = r.month < currentMonth && r.inside != null;
+    switch (queue) {
+      case 'missed':
+        return scored && r.inside! < 3;
+      case 'inside':
+        return scored && r.inside === 3;
+      case 'waiting':
+        return r.month >= currentMonth;
+      case 'all':
+        return true;
+    }
+  });
+}

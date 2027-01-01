@@ -5,9 +5,9 @@ import { projectSupplyPlan } from '@/kernel/supplyplan';
 import { projectInventory } from '@/kernel/inventory';
 import { legTransitDays } from '@/kernel/metrics';
 import {
-  CLASSES, adoptedPolicies, inputErrors, policyFromTarget, policyInputs, practiceInputs,
+  CLASSES, adoptedPolicies, filterTargets, inputErrors, policyFromTarget, policyInputs, practiceInputs,
   projectStockPolicy, serviceLevelErrors, targets, twoTierCompare,
-  type PolicyInput, type ServiceLevels, type Target,
+  type PolicyInput, type ServiceLevels, type Target, type TargetQueue,
 } from '@/kernel/stockpolicy';
 import { Btn, cx, Intro, PageHead } from './bits';
 
@@ -58,6 +58,8 @@ export function InventoryPolicy() {
     });
   }, [plan, grain, history, supply, k.events, k.shipments, k.now, transitSdBySite, state.recordedInputs]);
   const rows = useMemo(() => targets(inputs, state.levels), [inputs, state.levels]);
+  const [queue, setQueue] = useState<TargetQueue>('all');
+  const shownRows = filterTargets(rows, queue);
   const adopted = useMemo(() => adoptedPolicies(state), [state]);
   const sites = useMemo(() => [...new Set(inputs.map((i) => i.site))].sort(), [inputs]);
   const skus = useMemo(() => [...new Set(inputs.map((i) => i.sku))].sort(), [inputs]);
@@ -170,6 +172,26 @@ export function InventoryPolicy() {
       ) : (
         <section className="mt-3 rounded-[4px] border border-line bg-raise p-3" aria-label="Target stock by SKU and site">
           <h2 className="text-section font-semibold">Target stock by SKU and site</h2>
+          <div className="mt-2 flex flex-wrap items-center gap-1">
+            {(
+              [
+                ['attention', 'Needs attention'],
+                ['shortfall', 'Shortfall'],
+                ['excess', 'Excess'],
+                ['in range', 'In range'],
+                ['all', 'All targets'],
+              ] as const
+            ).map(([v, label]) => (
+              <button key={v} aria-pressed={queue === v} onClick={() => setQueue(v)} className={cx('min-h-[36px] rounded-[4px] px-2.5 text-[12px] sm:min-h-[26px]', queue === v ? 'bg-ink text-bg' : 'hover:bg-hover')}>
+                {label}
+              </button>
+            ))}
+            <span className="ml-auto text-[12px] text-muted" data-testid="inventory-policy-queue-count">
+              {shownRows.length} of {rows.length} shown
+            </span>
+          </div>
+          {!shownRows.length && <p className="mt-2 text-muted">No targets in this queue.</p>}
+          <div className="overflow-x-auto">
           <table className="mt-2 w-full text-[12.5px]">
             <thead>
               <tr className="text-left text-muted">
@@ -185,7 +207,7 @@ export function InventoryPolicy() {
               </tr>
             </thead>
             <tbody>
-              {rows.map((t) => (
+              {shownRows.map((t) => (
                 <tr key={`${t.input.sku}|${t.input.site}`} className="border-t border-line align-top">
                   <td className="py-1 pr-2">
                     <span className="font-medium">{t.input.sku} · {t.input.site}</span>
@@ -209,6 +231,7 @@ export function InventoryPolicy() {
               ))}
             </tbody>
           </table>
+          </div>
         </section>
       )}
 

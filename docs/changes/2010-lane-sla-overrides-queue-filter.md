@@ -1,0 +1,3 @@
+## Lane SLA overrides: filter the override list by queue (#2010)
+
+The Lane overrides list in SLA thresholds now filters to sets customs time, sets ETA drift, sets milestone grace, sets every value, or all overrides, with an N of M shown count and an empty-queue message; the filter row wraps on a phone with taller buttons there, the table already scrolls sideways there, and the filter buttons carry distinct Queue: accessible names that do not substring-match Remove or Save lane values. The rule is defined once in `kernel/sla.ts` (`filterLaneOverrides`), using the same override values each row states, so filter and rows never disagree. No metrics or README change; no new events; thresholds, lane values, saving and removing are unchanged.

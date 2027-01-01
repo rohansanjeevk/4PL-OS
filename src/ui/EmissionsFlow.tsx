@@ -15,6 +15,7 @@ import { day } from './format';
 const GAP = 44; // between columns, where the ribbon runs
 const MIN = 26; // a block shorter than one line of text joins the "smaller" block
 const SHOW_SHIPS = 8;
+const SHOW_ROWS = 50; // first draw of the lane table; the rest behind Show all (#1472)
 const DEPTH = ['client', 'mode', 'lane'] as const;
 const PLURAL = { client: 'clients', mode: 'modes', lane: 'lanes' } as const;
 
@@ -44,6 +45,7 @@ export function EmissionsFlow({ f, ships: all, simulated }: { f: Filter; ships: 
   const [path, setPath] = useState<string[]>([]);
   const [hot, setHot] = useState<FlowNode | null>(null);
   const [table, setTable] = useState(false);
+  const [allRows, setAllRows] = useState(false);
   const [host, w] = useWidth();
   const id = useId();
   useEffect(() => setHot(null), [root]);
@@ -70,6 +72,7 @@ export function EmissionsFlow({ f, ships: all, simulated }: { f: Filter; ships: 
   // the largest client and mode, in words: the answer before the picture
   const pairs = root.children.flatMap((c) => c.children.map((m) => ({ c, m }))).sort((a, b) => b.m.est.kg - a.m.est.kg);
   const top = pairs[0];
+  const laneRows = useMemo(() => root.children.flatMap((c) => c.children.flatMap((m) => m.children.map((l) => ({ c, m, l })))), [root]);
   const focus = hot ?? (phone ? chosen[chosen.length - 1] : (lane ?? open[open.length - 1]));
   const caption = (depth: number, parent: FlowNode) => (depth === 0 ? 'Clients' : depth === 1 ? `${nameOf(parent)}, by mode` : `${nameOf((phone ? chosen : open)[1])}, ${nameOf(parent).toLowerCase()}, by lane`);
 
@@ -188,7 +191,8 @@ export function EmissionsFlow({ f, ships: all, simulated }: { f: Filter; ships: 
         <button type="button" aria-expanded={table} aria-controls={`${id}-table`} onClick={() => setTable(!table)} className="mt-2 inline-flex min-h-7 items-center gap-1 text-small font-medium text-ai hover:underline">
           <Chevron open={table} /> {table ? 'Hide the table' : 'Every block as a table'}
         </button>
-        <div id={`${id}-table`} hidden={!table} className="scroll-y max-h-[420px] overflow-x-auto">
+        {table && (
+        <div id={`${id}-table`} className="scroll-y max-h-[420px] overflow-x-auto">
           <table className="w-full min-w-[560px] text-body" aria-label={`Emissions by client, mode and lane, ${shown}`}>
             <thead>
               <tr className="text-left text-small text-muted">
@@ -201,22 +205,18 @@ export function EmissionsFlow({ f, ships: all, simulated }: { f: Filter; ships: 
               </tr>
             </thead>
             <tbody>
-              {root.children.flatMap((c) =>
-                c.children.flatMap((m) =>
-                  m.children.map((l) => (
-                    <tr key={`${c.id}|${m.id}|${l.id}`} className="border-t border-line2">
-                      <td className="py-1 pr-3">{nameOf(c)}</td>
-                      <td className="py-1 pr-3">{nameOf(m)}</td>
-                      <td className="py-1 pr-3">
-                        <button type="button" className="text-left text-ai hover:underline" onClick={() => setPath([c.id, m.id, l.id])}>{nameOf(l)}</button>
-                      </td>
-                      <td className="tnum py-1 pl-3 text-right">{l.shipments}</td>
-                      <td className="tnum whitespace-nowrap py-1 pl-3 text-right">{fmtKg(l.est.kg)}</td>
-                      <td className="tnum whitespace-nowrap py-1 pl-3 text-right text-muted">{range(l)}</td>
-                    </tr>
-                  )),
-                ),
-              )}
+              {(allRows ? laneRows : laneRows.slice(0, SHOW_ROWS)).map(({ c, m, l }) => (
+                <tr key={`${c.id}|${m.id}|${l.id}`} className="border-t border-line2">
+                  <td className="py-1 pr-3">{nameOf(c)}</td>
+                  <td className="py-1 pr-3">{nameOf(m)}</td>
+                  <td className="py-1 pr-3">
+                    <button type="button" className="text-left text-ai hover:underline" onClick={() => setPath([c.id, m.id, l.id])}>{nameOf(l)}</button>
+                  </td>
+                  <td className="tnum py-1 pl-3 text-right">{l.shipments}</td>
+                  <td className="tnum whitespace-nowrap py-1 pl-3 text-right">{fmtKg(l.est.kg)}</td>
+                  <td className="tnum whitespace-nowrap py-1 pl-3 text-right text-muted">{range(l)}</td>
+                </tr>
+              ))}
               <tr className="border-t border-line font-semibold">
                 <td className="py-1 pr-3" colSpan={3}>All {shown}</td>
                 <td className="tnum py-1 pl-3 text-right">{root.shipments}</td>
@@ -225,7 +225,14 @@ export function EmissionsFlow({ f, ships: all, simulated }: { f: Filter; ships: 
               </tr>
             </tbody>
           </table>
+          {laneRows.length > SHOW_ROWS && (
+            <div className="flex items-center gap-3 py-1.5 text-small text-muted">
+              <span>{allRows ? `All ${laneRows.length} lanes.` : `The first ${SHOW_ROWS} of ${laneRows.length} lanes; the total above counts every lane.`}</span>
+              <Btn onClick={() => setAllRows((x) => !x)}>{allRows ? 'Show fewer' : `Show all ${laneRows.length}`}</Btn>
+            </div>
+          )}
         </div>
+        )}
       </div>
     </section>
   );

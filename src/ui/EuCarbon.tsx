@@ -2,7 +2,7 @@
 // against an estimate; allowance prices with their date and source; totals; and the dated rules it all rests on.
 import { useMemo, useState } from 'react';
 import { conv, money } from '@/kernel/audit';
-import { ASSUMPTION_TEXT, carbonFindings, carbonLegs, carbonLines, EU_CARBON_RULES, estimateText, euaErrors, projectEua, questionDraft, SCHEME_LABEL, VERDICT_LABEL, type CarbonLine, type EuaPrice, type Verdict } from '@/kernel/eucarbon';
+import { ASSUMPTION_TEXT, carbonFindings, carbonLegs, carbonLines, EU_CARBON_RULES, estimateText, euaErrors, filterCarbonLines, projectEua, questionDraft, SCHEME_LABEL, VERDICT_LABEL, type CarbonLine, type CarbonQueue, type EuaPrice, type Verdict } from '@/kernel/eucarbon';
 import { caseFromFinding, takenLines } from '@/kernel/findings';
 import { hash } from '@/kernel/ids';
 import { useKernel } from '@/kernel/kernel';
@@ -29,6 +29,7 @@ export function EuCarbon() {
   const [sel, setSel] = useState<string | null>(null);
   const [msg, setMsg] = useState<{ ok: boolean; t: string } | null>(null);
   const [busy, setBusy] = useState(false);
+  const [queue, setQueue] = useState<CarbonQueue>('all');
   const ships = useMemo(() => new Map([...k.archived, ...k.shipments]), [k.archived, k.shipments]);
   const prices = useMemo(() => projectEua(k.events), [k.events]);
   const lines = useMemo(() => carbonLines({ ships, invoices: k.invoices, contractFor: k.contractFor, prices }), [ships, k.invoices, k.contractFor, prices]);
@@ -36,8 +37,9 @@ export function EuCarbon() {
   const legs = useMemo(() => carbonLegs(ships.values(), prices, to - YEAR, to), [ships, prices, Math.floor(to / 36e5)]); // eslint-disable-line react-hooks/exhaustive-deps
   const taken = useMemo(() => takenLines(projectRecoveries(k.events, k.now)), [k.events, k.now]);
   const n = (v: Verdict) => lines.filter((x) => x.verdict === v).length;
-  const flagged = lines.filter((x) => x.outsideEu).length;
-  const cur = lines.find((x) => x.key === sel) ?? lines[0];
+  const flagged = filterCarbonLines(lines, 'outside').length;
+  const shown = filterCarbonLines(lines, queue);
+  const cur = shown.find((x) => x.key === sel) ?? shown[0];
   const practice = async () => {
     setBusy(true);
     try {
@@ -80,9 +82,32 @@ export function EuCarbon() {
             Invoice lines named EU ETS, emissions surcharge or FuelEU appear here.
           </Empty>
         ) : (
+          <>
+          <div className="mb-2 flex flex-wrap items-center gap-1">
+            {(
+              [
+                ['attention', 'Needs attention', 'Queue: carbon lines needing a look'],
+                ['finding', 'Outside the contract', 'Queue: carbon lines outside the contract'],
+                ['question', 'Ask the carrier', 'Queue: carbon lines to ask the carrier about'],
+                ['outside', 'Leg outside the EU', 'Queue: carbon lines on a leg outside the EU'],
+                ['settled', 'Nothing to claim here', 'Queue: carbon lines with nothing to claim here'],
+                ['all', 'All lines', 'Queue: every billed carbon line'],
+              ] as [CarbonQueue, string, string][]
+            ).map(([v, label, aria]) => (
+              <button key={v} aria-label={aria} aria-pressed={queue === v} onClick={() => setQueue(v)} className={cx('min-h-[36px] rounded-[4px] px-2.5 text-[12px] sm:min-h-[26px]', queue === v ? 'bg-ink text-bg' : 'hover:bg-hover')}>
+                {label}
+              </button>
+            ))}
+            <span className="ml-auto text-[12px] text-muted">
+              Showing {shown.length} of {lines.length}
+            </span>
+          </div>
+          {!shown.length ? (
+            <p className="text-[12.5px] text-muted">No lines in this queue.</p>
+          ) : (
           <div className="grid grid-cols-1 gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.2fr)]">
             <ul className="border-t border-line">
-              {lines.slice(0, 200).map((x) => (
+              {shown.slice(0, 200).map((x) => (
                 <li key={x.key}>
                   <button aria-pressed={cur?.key === x.key} onClick={() => setSel(x.key)} className={cx('w-full border-b border-line2 px-2 py-2 text-left text-[12.5px]', cur?.key === x.key ? 'bg-sel' : 'hover:bg-hover')}>
                     <div className="flex flex-wrap gap-x-2">
@@ -98,10 +123,12 @@ export function EuCarbon() {
                   </button>
                 </li>
               ))}
-              {lines.length > 200 && <li className="px-2 py-1 text-muted">And {lines.length - 200} older lines.</li>}
+              {shown.length > 200 && <li className="px-2 py-1 text-muted">And {shown.length - 200} older lines in this queue.</li>}
             </ul>
             {cur && <LineDetail key={cur.key} x={cur} taken={taken.has(cur.key)} onMsg={setMsg} />}
           </div>
+          )}
+          </>
         )}
       </section>
       <Totals lines={lines} legs={legs} from={to - YEAR} to={to} />

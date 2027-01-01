@@ -1,0 +1,3 @@
+## Documents made: filter the made list by queue (#1962)
+
+The shipment Documents made list now filters to fields left blank, complete, lorry receipts, delivery challans, shipping instructions, packing lists, or all documents, with an N of M shown count and an empty-queue message; the filter row wraps on a phone with taller buttons there and the table scrolls sideways instead of squeezing. The rule is defined once in `kernel/docmake.ts` (`filterMadeDocs`), using the same kind and missing-fields facts each row states, so filter and rows never disagree. No metrics or README change; no new events; making, printing and numbering documents are unchanged.

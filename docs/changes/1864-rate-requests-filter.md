@@ -1,0 +1,3 @@
+## Rate requests: filter the request list by queue (#1864)
+
+The Rate requests to transporters list now filters to requests waiting for answers this week, requests where every transporter answered this week, paused requests or all, with an N of M shown count and an empty-queue message; the filter row wraps on a phone. The rule is defined once in `kernel/raterequest.ts` (`filterRateRequests`), using the same `weekOf`/`weekSummary` split each request card shows, so queue and card agree. No metrics or README change; no new events; link-making, sending and answer rules are unchanged, and nothing is sent to a transporter from the filter.

@@ -39,6 +39,17 @@ export function validFactor(r: Factor) {
     (r.aircraft === undefined || (r.mode === 'air' && ['freighter', 'belly'].includes(r.aircraft)));
 }
 
+/** The queues the Emission factors list can be filtered to (#1944): a carrier
+ *  figure names its party and takes priority in estimates; a GLEC default has
+ *  no party. Filtering changes only what is shown; matching is unchanged. */
+export type FactorQueue = 'carrier' | 'glec' | 'road' | 'ocean' | 'air' | 'all';
+export function filterFactors<T extends Pick<Factor, 'mode' | 'partyId'>>(rows: readonly T[], queue: FactorQueue): T[] {
+  if (queue === 'all') return [...rows];
+  if (queue === 'carrier') return rows.filter((x) => !!x.partyId);
+  if (queue === 'glec') return rows.filter((x) => !x.partyId);
+  return rows.filter((x) => x.mode === queue);
+}
+
 export function factorKey(r: Factor) {
   return JSON.stringify([r.mode, r.partyId, norm(r.vehicle), r.loadPct, norm(r.trade), r.vesselTeu, norm(r.equipment), r.aircraft]);
 }

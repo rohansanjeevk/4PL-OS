@@ -170,4 +170,8 @@ const now = t0 + 20 * D;
 const z = project([created, dep, del], now).get('z')!;
 const it = replay([z], [z], (e, asOf) => [...project(e, now, asOf).values()][0]);
 ok('replay gives one example per lead, with features as known then and the built-in error the board shows', it.length === 2 && it.every((x) => x.builtinErrH < 0 && Math.abs(x.targetH - 48) < 1e-9 && x.f.mode === 'ocean'), JSON.stringify(it.map((x) => [x.leadH, x.builtinErrH, x.targetH])));
+// #1738: planned delivery t0+10d, actual t0+12d — the examples stand 72/24h before the
+// planned delivery (planned hours left = the lead), not before the actual nobody knew
+ok('replay moments anchor on the planned delivery, not the actual (#1738)', it.every((x) => Math.abs(x.f.plannedRemainingH - x.leadH) < 1e-9), JSON.stringify(it.map((x) => [x.leadH, x.f.plannedRemainingH])));
+ok('no usable planned delivery, no replay examples', replay([{ ...z, plannedEta: NaN }], [z], (e, asOf) => [...project(e, now, asOf).values()][0]).length === 0);
 done();
