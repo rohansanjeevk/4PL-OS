@@ -110,9 +110,11 @@ test('own files are checked here: no request carries them and nothing keeps them
   await expect(report(page)).toContainText(/Invoices dated 5 Dec 2026 to 9 Dec 2026 · prepared \d+ \w+ \d{4}/);
   // the first line, the four figures and the notes say the same: three bills looked at, and no price compared
   await expect(page.getByTestId('prospect-headline')).toContainText('The 3 bills were looked at for repeats');
-  await expect(page.getByTestId('prospect-figures')).toContainText(/Looked at3 billsfor repeats, and for sums and tax where shownNot comparedPricesno agreed rates were given/);
+  await expect(page.getByTestId('prospect-figures')).toContainText(/Looked at3 billsfor repeatsNot comparedPricesno agreed rates were given/);
   await expect(report(page)).not.toContainText(/was not checked|lines? not checked|could be checked|checked against|the rates you gave/i);
   if (shots) await page.screenshot({ path: `${shots}/norates-1440.png` });
+  // only what the file let it test is named: no tax and no totals in this one
+  await expect(report(page).getByRole('table', { name: 'What was checked' }).getByRole('row')).toHaveText(['Billed twiceall 3 bills']);
   // the made-up example does not stand above a real result
   await step(page, 3).click();
   await expect(page.getByText('What a finding looks like, made up')).toHaveCount(0);
@@ -303,6 +305,20 @@ test('a ledger is called one, with what to bring; a two-row heading is read, and
   console.log(`choices: ${choices.join(' | ')}`);
   expect(choices.join(), 'no name of our own, and no hidden mark').not.toMatch(/\u200b|Column it came from|Difference from the total/);
   await expect(page.getByLabel('Column for Carrier')).not.toHaveValue('');
+  expect(seen.errors).toEqual([]);
+});
+
+test('a price above the agreed one on most bills is asked about, with the dates to check; and what was checked is listed by kind', async ({ page }) => {
+  const seen = await open(page);
+  const rows = Array.from({ length: 20 }, (_, i) => `C/${i + 1},${String(i + 1).padStart(2, '0')}/11/2026,Heronsgate Haulage,LR${i + 1},Pune,Delhi,32 ft MXL,Freight,${i < 15 ? 48600 : 45000}`);
+  await page.getByLabel('Carrier invoices file').setInputFiles(csv('common.csv', ['Bill No,Bill Date,Transporter,LR No,From,To,Vehicle Type,Particulars,Amount', ...rows].join('\n')));
+  await page.getByLabel('Rate cards and contracts file').setInputFiles(csv('rates.csv', 'Transporter,From,To,Vehicle Type,Rate per trip\nHeronsgate Haulage,Pune,Delhi,32 ft MXL,45000'));
+  await notSure(page).click();
+  await run(page).click();
+  await expect(page.getByTestId('prospect-headline')).toContainText('₹54,000 to ask about');
+  await expect(page.getByTestId('common')).toContainText('On 15 of 20 bills. Check that these rates were in force on those dates.');
+  await expect(report(page).getByRole('table', { name: 'What was checked' }).getByRole('row')).toHaveText(['Billed twiceall 20 bills', 'Price against the agreed rateall 20 bills']);
+  if (shots) await page.getByTestId('common').scrollIntoViewIfNeeded().then(() => page.screenshot({ path: `${shots}/common-1440.png` }));
   expect(seen.errors).toEqual([]);
 });
 

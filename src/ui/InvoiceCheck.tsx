@@ -19,7 +19,7 @@ import { Btn, cx, Stat, Waiting } from './bits';
 import { loadXlsx, readFileRows, saveFile } from './xlsx';
 import { day } from './format';
 import { prospectErrorText } from './prospectErrorText';
-import { askHeadline, asking, looked, nothingFound, withoutRates, askKinds, askLines, askSheets, askTitle } from './asking';
+import { askHeadline, asking, looked, nothingFound, testedOn, testedShort, withoutRates, askKinds, askLines, askSheets, askTitle } from './asking';
 import { ColumnsNeeded, ColumnSelect, GaveWayNote, Held, ListsAllQuestion, oneAmount, ReadAsLine, sentTwice, withoutRefusal, type ListsAll } from './checkreads';
 import { chooseColumn, type GaveWay } from './columnchoice';
 import { FILE_HELP, labelOf, plainly, termsIn } from './freightwords';
@@ -643,7 +643,7 @@ function Report({ r, who, from, words, rates, page: public_, next }: { page: boo
   const ask = !!words.ask;
   // a report made in January is mostly about last year: its dates carry the year, and so do the lines when the invoices span two
   const on = r.period && full(r.period.from).slice(-4) !== full(r.period.to).slice(-4) ? full : day;
-  const kinds: { label: string; n: number; inr: number }[] = ask ? askKinds(r.findings) : r.byKind.filter((x) => x.n);
+  const kinds: { kind: string; label: string; n: number; inr: number }[] = ask ? askKinds(r.findings) : r.byKind.filter((x) => x.n);
   const title = (f: ProspectReport['findings'][number]) => (ask ? askTitle(f) : FINDING_LABEL[f.kind]);
   const amount = ask ? 'To ask about' : 'Recoverable';
   const terms = useMemo(() => termsIn([...r.findings.map((f) => `${f.charge} ${title(f)} ${f.evidence}`), ...r.queries.map((q) => q.why), ...r.uncheckedByReason.map((u) => u.reason)].join(' ')), [r]);
@@ -682,7 +682,7 @@ function Report({ r, who, from, words, rates, page: public_, next }: { page: boo
             <Stat label={rates ? 'Recoverable on the contract' : 'Recoverable from the invoices alone'} value={inr(r.recoverableInr)} sub={r.recoverableRateSheetInr ? `${inr(r.recoverableRateSheetInr)} of it rests on the rate sheet listing every allowed charge` : 'from the rate cards and the invoices themselves'} tone={r.recoverableInr ? 'red' : 'ok'} />
           )}
           <Stat label="Billed" value={inr(r.billedInr)} sub={`${r.counts.lines.toLocaleString('en-IN')} invoice line${r.counts.lines === 1 ? '' : 's'}`} />
-          {ask && !rates ? <Stat label="Looked at" value={looked(r)} sub="for repeats, and for sums and tax where shown" /> : ask ? <Stat label="Lines" value={askLines(r).count} sub={askLines(r).what} /> : (
+          {ask && !rates ? <Stat label="Looked at" value={looked(r)} sub={testedShort(r)} /> : ask ? <Stat label="Lines" value={askLines(r).count} sub={askLines(r).what} /> : (
             <Stat label="Lines with a finding" value={r.lineErrors.n ? `${Math.round((r.lineErrors.k / r.lineErrors.n) * 1000) / 10}%` : '–'} sub={r.lineErrors.text} />
           )}
           {ask && !rates ? <Stat label="Not compared" value="Prices" sub="no agreed rates were given" /> : <Stat label="Not checked" value={inr(r.uncheckedInr)} sub={ask && !r.unchecked.length ? 'every line was checked' : `${r.unchecked.length.toLocaleString('en-IN')} line${r.unchecked.length === 1 ? '' : 's'}; the reasons are below`} tone={r.uncheckedInr ? 'amber' : undefined} />}
@@ -703,7 +703,10 @@ function Report({ r, who, from, words, rates, page: public_, next }: { page: boo
             <tbody>
               {kinds.map((x) => (
                 <tr key={x.label} className="tnum border-b border-line2">
-                  <td className={td}>{x.label}</td>
+                  <td className={td}>
+                    {x.label}
+                    {r.common?.filter((c) => c.kind === x.kind).map((c) => <div key={c.kind} className="max-w-[60ch] text-muted" data-testid="common">{c.text}</div>)}
+                  </td>
                   <td className={cx(td, 'text-right')}>{x.n.toLocaleString('en-IN')}</td>
                   <td className={cx(td, 'text-right')}>{inr(x.inr)}</td>
                 </tr>
@@ -802,6 +805,18 @@ function Report({ r, who, from, words, rates, page: public_, next }: { page: boo
             {r.queries.length > 60 && <p className="mt-1 text-[12px] text-muted">{r.queries.length - 60} more in the Excel file.</p>}
           </>
         )}
+
+        <h3 className="mt-5 text-[13px] font-semibold">What was checked</h3>
+        <table className="mt-1 w-full text-[12.5px]" aria-label="What was checked">
+          <tbody>
+            {testedOn(r).map((x) => (
+              <tr key={x.what} className="tnum border-b border-line2">
+                <td className={td}>{x.what}</td>
+                <td className={cx(td, 'text-right')}>{x.n === r.tested.bills ? `${x.n === 1 ? 'the' : 'all'} ${looked(r).replace(/^1 /, '')}` : `${x.n.toLocaleString('en-IN')} of ${looked(r)}`}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
 
         <h3 className="mt-5 text-[13px] font-semibold">{ask && !rates ? 'Prices not compared' : 'What could not be checked'}</h3>
         {r.uncheckedByReason.length ? (
