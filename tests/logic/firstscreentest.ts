@@ -42,4 +42,9 @@ for (const f of ['metrics', 'aitasks', 'contract', 'docread', 'trips', 'process'
   ok(`${f} arrives with the screens that need it`, reaches(f) === '', reaches(f));
 }
 
+// The font stylesheet is outside the first-screen budget, so it must not be asked for before the first
+// screen is drawn (#2123): it waits for an idle moment after draw, on a mid-range phone too.
+const entry = readFileSync(join(root, 'src/main.tsx'), 'utf8');
+ok('the fonts are asked for only after the first screen is drawn', entry.indexOf('fonts.googleapis.com') > entry.indexOf('const draw') && entry.includes('requestIdleCallback'), 'main.tsx asks for fonts before draw or without waiting for idle');
+
 done();
