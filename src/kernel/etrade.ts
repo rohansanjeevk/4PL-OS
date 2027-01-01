@@ -77,6 +77,16 @@ export interface BillField {
   /** why it is missing, when there is something to say */
   note?: string;
 }
+export type BillFieldQueue = 'missing' | 'held' | 'all';
+
+/** The bill fields list queue filter (#2020, part of #564): missing is every field nobody holds yet (value
+ *  null, as each row states), held is every field with a value, all is every field. The two queues partition
+ *  the list, so filter and rows never disagree. */
+export function filterBillFields<T extends Pick<BillField, 'value'>>(list: readonly T[], queue: BillFieldQueue): T[] {
+  if (queue === 'all') return [...list];
+  return list.filter((f) => (queue === 'missing') === (f.value == null));
+}
+
 export interface BillCheck {
   field: FieldKey;
   label: string;
