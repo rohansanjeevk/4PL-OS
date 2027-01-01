@@ -25,7 +25,7 @@ const near = (a: number, b: number, tol = 1) => Math.abs(a - b) <= tol;
 ok('the stated defaults pass their own checks', inputErrors(DEFAULT_INPUTS).length === 0, inputErrors(DEFAULT_INPUTS).join(' '));
 ok('an input out of range is refused, in words', inputErrors({ ...DEFAULT_INPUTS, marginPct: 80 }).some((e) => /margin/i.test(e)) && inputErrors({ ...DEFAULT_INPUTS, trucks: { ...DEFAULT_INPUTS.trucks, [DEFAULT_TRUCK]: { ...DEFAULT_INPUTS.trucks[DEFAULT_TRUCK], kmPerL: 0 } } }).length === 1);
 ok('inputs and tolls are set by admins only', allows('admin', 'SHOULD_COST_SET') && !allows('contributor', 'SHOULD_COST_SET') && allows('admin', 'TOLLS_SET') && !allows('contributor', 'TOLLS_SET'));
-ok('the inputs arrive through a seam in sources.ts, with no outside feed', typeof sources.costInputs.read === 'function' && SOURCE_MAP.some((r) => /tolls/i.test(r.area) && r.kind === 'manual'));
+ok('the inputs arrive through a seam in sources.ts, with no outside feed', typeof (await sources.costInputs.load()).read === 'function' && SOURCE_MAP.some((r) => /tolls/i.test(r.area) && r.kind === 'manual'));
 ok('the estimate has one definition in metrics.ts', !!OTHER_DEFINITIONS.shouldCost && /never added/.test(OTHER_DEFINITIONS.shouldCost.definition));
 
 // ---- a sandbox lane and a 32 ft truck ----

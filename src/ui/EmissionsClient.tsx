@@ -19,6 +19,7 @@ import { sources } from '@/kernel/sources';
 import { electricDefaults, electricModel, savedElectric, type ElectricPlan } from '@/kernel/electric';
 import { DEFAULT_TRUCK } from '@/kernel/shouldcost';
 import { BrsrExport } from './BrsrExport';
+import { useCostInputs } from './costinputs';
 
 const D = 864e5;
 const range = (e: Est, unit = '') => `${fmtKg(e.lo)} to ${fmtKg(e.hi)}${unit}`;
@@ -192,7 +193,7 @@ export function ClientEmissions({ f, ships }: { f: Filter; ships: Map<string, Sh
   const planKey = k.workspace + ':' + clientId;
   const preview = draftPlan?.key === planKey ? draftPlan.plan : null;
   const saved = useMemo(() => clientId ? savedElectric(k.events, clientId) : null, [clientId, k.events]);
-  const costInputs = sources.costInputs.read(k.events);
+  const costInputs = useCostInputs();
   const electric = useMemo(() => clientId ? electricModel(preview ?? saved ?? electricDefaults(DEFAULT_TRUCK), costInputs, k.now, sources.lanes.all(), clientId, list, k.now - PATH_ASSUMPTIONS.windowDays * D) : undefined,
     [preview, saved, costInputs, k.now, clientId, list]);
   const path = useMemo(() => (clientId ? pathway(list, clientId, k.now, target, { levers, shiftShare: share, fillTarget: fill }, k.rateCards, k.loads, electric) : null), [list, clientId, k.now, target, levers, share, fill, k.rateCards, k.loads, electric]);
