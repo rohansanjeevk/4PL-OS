@@ -1621,3 +1621,9 @@ export function practiceSpotCeiling(offer: SpotOfferState, load: Pick<LoadState,
   const ceiling = offer.ceilingInr;
   return { count: rates.length, atOrBelow: typeof ceiling === 'number' && Number.isFinite(ceiling) && ceiling > 0 ? rates.filter((r) => r <= ceiling).length : null };
 }
+
+/** Counts for the bounded, read-only ONDC practice preview. */
+export const PRACTICE_ONDC_BATCH_DEFINITION = 'Unique simulated milestone candidates and exact repeated candidates omitted from one bounded sample batch; no events are posted.';
+export function practiceOndcBatchCounts(preview: { candidates: readonly unknown[]; duplicates: number }) {
+  return { unique: preview.candidates.length, duplicates: preview.duplicates };
+}

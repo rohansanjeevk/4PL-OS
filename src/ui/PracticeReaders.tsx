@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { useKernel } from '@/kernel/kernel';
 import { PRACTICE_READERS, runPracticeReader, type PracticeReaderRun } from '@/kernel/practicereaders';
 import { Btn, Intro } from './bits';
+import { PracticeOndcBatch } from './PracticeOndcBatch';
 
 /** Sim & data → Practice readers (#1287): the offline sample readers behind kernel/sources.ts,
  *  run on their built-in simulated samples. Sandbox only, lazy-loaded with this file, and
@@ -20,6 +21,7 @@ export function PracticeReaders() {
           Practice readers run in the sandbox only. Nothing here reads or writes live shipments. Switch to Sandbox at the top right to use them.
         </p>
       )}
+      <PracticeOndcBatch />
       <div className="scroll-x mt-3">
         <table className="w-full min-w-[720px] text-[12.5px]">
           <thead>
