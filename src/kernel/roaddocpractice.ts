@@ -1,5 +1,6 @@
 // Invented VAHAN/Sarathi-style records, NOT real ULIP formats. Sandbox review only; no network or writes.
 import { evtId } from './ids';
+import { dateFormat } from './intl';
 import type { LoadState } from './orders';
 import type { Workspace } from './work';
 
@@ -10,6 +11,8 @@ export interface PracticeLicence { simulated: true; licence: string; validThroug
 /** An explicit practice assignment is required: the current booked leg has no driver licence field. */
 export interface PracticeDriverAssignment { simulated: true; loadId: string; legSeq: number; licence: string }
 export interface PracticeDocFinding { id: string; loadId: string; legSeq: number; document: VehicleDoc | 'licence'; reference: string; validThrough: string; deliveryDate: string; reason: string; simulated: true }
+/** Evidence that a specific simulated document was actually compared with the planned delivery date. */
+export interface PracticeDocChecked { loadId: string; legSeq: number; document: VehicleDoc | 'licence'; reference: string }
 const object = (v: unknown): Record<string, unknown> | undefined => v !== null && typeof v === 'object' && !Array.isArray(v) ? v as Record<string, unknown> : undefined;
 const identifier = (v: unknown): v is string => typeof v === 'string' && /^[A-Z0-9-]{3,60}$/.test(v);
 function sandbox(ws: Workspace) { if (ws !== 'sandbox') throw new Error('Road document practice is available only in the sandbox.'); }
@@ -52,14 +55,14 @@ export function readPracticeLicences(ws: Workspace, raw: string) {
 /** Compare dates in India: an expiry date remains valid through the whole named calendar day. */
 function deliveryDay(at: number): string | undefined {
   if (!Number.isFinite(at) || Math.abs(at) > 8640000000000000) return;
-  const parts = new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Kolkata', year: 'numeric', month: '2-digit', day: '2-digit' }).formatToParts(at);
+  const parts = dateFormat('en-GB', { timeZone: 'Asia/Kolkata', year: 'numeric', month: '2-digit', day: '2-digit' }).formatToParts(at);
   const get = (type: string) => parts.find(p => p.type === type)?.value;
   const day = `${get('year')}-${get('month')}-${get('day')}`;
   return validDate(day) ? day : undefined;
 }
 export function checkPracticeRoadDocuments(ws: Workspace, loads: readonly LoadState[], vehicles: readonly PracticeVehicle[], licences: readonly PracticeLicence[], assignments: readonly PracticeDriverAssignment[]) {
   sandbox(ws);
-  const out: { simulated: true; findings: PracticeDocFinding[]; refused: { loadId: string; legSeq: number; reason: string }[] } = { simulated: true, findings: [], refused: [] };
+  const out: { simulated: true; findings: PracticeDocFinding[]; checked: PracticeDocChecked[]; refused: { loadId: string; legSeq: number; reason: string }[] } = { simulated: true, findings: [], checked: [], refused: [] };
   for (const load of loads) {
     if (!load.simulated || load.status !== 'Booked') continue;
     for (const leg of load.legs.filter(l => l.mode === 'road')) {
@@ -68,6 +71,7 @@ export function checkPracticeRoadDocuments(ws: Workspace, loads: readonly LoadSt
       if (!day || leg.accepted?.status !== 'accepted') { no('A booked road leg needs an accepted tender and planned delivery date.'); continue; }
       if (loads.filter(l => l.id === load.id).length !== 1 || load.legs.filter(l => l.seq === leg.seq).length !== 1) { no('The booked load and leg must be unique.'); continue; }
       const add = (document: VehicleDoc | 'licence', reference: string, validThrough: string) => {
+        out.checked.push({ loadId: load.id, legSeq: leg.seq, document, reference });
         if (validThrough < day) out.findings.push({ id: evtId('roaddocpractice', JSON.stringify([load.id, leg.seq, document, reference, validThrough, day])), loadId: load.id, legSeq: leg.seq, document, reference, validThrough, deliveryDate: day, reason: `${document} expires ${validThrough}, before planned delivery ${day} (India date).`, simulated: true });
       };
       if (!identifier(plate)) no('The accepted tender needs an explicit truck plate.');

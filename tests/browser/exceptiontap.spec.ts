@@ -5,6 +5,9 @@ test('a tap opens an exception on a narrow screen', async ({ app }) => {
   const { page } = app;
   test.setTimeout(150_000);
   await loadDemo(app);
+  // the simulator stays still: it resolves exceptions itself, now and then the one being tapped (#879)
+  await page.evaluate(() => localStorage.setItem('fourpl.autoSim', '0'));
+  await page.reload();
   for (const [width, height] of [
     [390, 844],
     [820, 1180],
@@ -37,6 +40,15 @@ test('a tap opens an exception on a narrow screen', async ({ app }) => {
     await main.getByRole('button', { name: 'Resolve', exact: true }).click();
     await expect(back).toBeHidden();
     await expect(row).toBeVisible();
+    await expect(row, 'the keyboard is on the list, not lost with the one resolved').toBeFocused();
+    // one that leaves the list by itself closes without Back: acknowledged, where only those not acknowledged are listed
+    await main.getByRole('button', { name: /^Not acknowledged/ }).click();
+    await row.click();
+    await expect(back).toBeFocused();
+    await page.keyboard.press('e');
+    await expect(back).toBeHidden();
+    await expect(row, 'the keyboard is on the list, not on the hidden Back').toBeFocused();
+    await main.getByRole('button', { name: /^Open \d/ }).click();
   }
   // wide: the detail stays beside the list
   await page.setViewportSize({ width: 1440, height: 1000 });

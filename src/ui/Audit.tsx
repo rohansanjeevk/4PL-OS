@@ -35,6 +35,7 @@ import { Btn, cx, Empty, Intro, ModeIcon, PageHead, SectionHead, Stat, useDialog
 import { NumberBox } from './NumberBox';
 import { openTab, TabNav, usePathTabs } from './paths';
 import { requestConnectChoice } from './connectChoice';
+import { legCount } from './numberwords';
 import { accruedTotal, CHARGE_LABEL, chargeFromText, conv, marketCards, money, simInvoices, withArchived, type CardState, type ChargeCode, type Invoice, type InvoiceLine, type InvoiceState, type LineStatus, type RateCard } from '@/kernel/audit';
 import { FX_SAMPLE, fxRate, type Ccy } from '@/kernel/orders';
 import { CLIENT, LOC, PARTY, PARTIES, MODE_LABEL } from '@/kernel/ref';
@@ -970,7 +971,7 @@ function Accruals() {
                   <div className="h-full bg-amber" style={{ width: `${(b.accrue / max) * 100}%` }} title="To accrue" />
                 </div>
                 <span className="tnum text-right">
-                  {inr(b.accrue)} <span className="text-muted">· {b.n} legs</span>
+                  {inr(b.accrue)} <span className="text-muted">· {legCount(b.n)}</span>
                 </span>
               </div>
             ))}
@@ -990,7 +991,7 @@ function Accruals() {
                       {p.name}
                     </span>
                   </td>
-                  <td className="tnum py-1 text-right text-muted">{n} legs</td>
+                  <td className="tnum py-1 text-right text-muted">{legCount(n)}</td>
                   <td className="tnum py-1 text-right">{inr(v)}</td>
                 </tr>
               ))}

@@ -17,6 +17,7 @@
 // waterfall tender leaves it. Counter-offers are drafts within admin limits for a person to send; nothing
 // is sent from here.
 import type { KernelEvent } from './types';
+import { dateFormat } from './intl';
 import { quoteCo2 } from './carbon';
 import { toInr, type Ccy, type LoadState, type Ranked, type Scorecard } from './orders';
 import { DEFAULT_COUNTER, validCounter, type CounterLimits } from './rfq';
@@ -104,6 +105,16 @@ export interface SpotState { offers: Map<string, SpotOfferState>; limits: SpotLi
 
 export const spotOfferId = (loadId: string, legSeq: number, at: number) => `spot_${hash(`${loadId}:${legSeq}:${at}`).slice(0, 10)}`;
 export const isClosed = (o: Pick<SpotOffer, 'closesAt'>, now: number) => now > o.closesAt;
+
+/** The queues the Spot loads list can be filtered to (#1844). “Closing, no bid” uses the same meaning as
+ *  the spot summary: open, no bid recorded yet, closing within 4 hours and not already closed. */
+export type SpotQueue = 'all' | 'open' | 'closingNoBid' | 'finished';
+export function filterSpotOffers<T extends { status: SpotOfferState['status']; closesAt: number; bids: readonly unknown[] }>(offers: readonly T[], queue: SpotQueue, now: number): T[] {
+  if (queue === 'all') return [...offers];
+  if (queue === 'open') return offers.filter((o) => o.status === 'open');
+  if (queue === 'finished') return offers.filter((o) => o.status !== 'open');
+  return Number.isFinite(now) ? offers.filter((o) => o.status === 'open' && o.bids.length === 0 && o.closesAt >= now && o.closesAt - now <= 4 * 3600_000) : [];
+}
 
 const name = (partyId: string) => PARTY[partyId]?.name ?? partyId;
 
@@ -335,7 +346,7 @@ export function awardDecision(o: SpotOfferState, ranked: SpotRanked[], limits: S
 export function counterDraft(o: SpotOfferState, bid: SpotBidState, limits: SpotLimits, ctx: { loadRef: string; from: string; to: string }): string | null {
   const rate = counterRate(bid.rate, limits.counter);
   if (rate == null) return null;
-  const closes = new Date(o.closesAt).toLocaleString('en-IN', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+  const closes = dateFormat('en-IN', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }).format(o.closesAt);
   return `Hello ${name(bid.partyId)}, thank you for bidding ${bid.ccy} ${bid.rate.toLocaleString('en-IN')} for ${ctx.loadRef} (${LOC[ctx.from]?.name ?? ctx.from} to ${LOC[ctx.to]?.name ?? ctx.to}). Could you do ${bid.ccy} ${rate.toLocaleString('en-IN')} for this leg? Bidding closes ${closes}. Please confirm the revised rate and that the vehicle is available.`;
 }
 

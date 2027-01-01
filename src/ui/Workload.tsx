@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react';
 import { useKernel } from '@/kernel/kernel';
 import { OTHER_DEFINITIONS } from '@/kernel/metrics';
-import { practiceName, SHIFT_LABEL, workload, type Med, type Spread } from '@/kernel/workload';
+import { filterPeople, practiceName, SHIFT_LABEL, workload, type Med, type Spread, type WorkloadQueue } from '@/kernel/workload';
 import { Btn, Stat, cx } from './bits';
 import { Def } from './Explore';
 
@@ -16,6 +16,7 @@ export function TeamWorkload() {
   const k = useKernel();
   const [busy, setBusy] = useState<string | null>(null);
   const [done, setDone] = useState<Set<string>>(new Set());
+  const [queue, setQueue] = useState<WorkloadQueue>('all');
   const w = useMemo(() => workload({ exceptions: k.exceptions, ships: k.list, now: k.now, me: k.me, practice: k.canSimulate }), [k.exceptions, k.list, k.now, k.me, k.canSimulate]);
   const name = (id?: string) => practiceName(id) ?? k.nameOf(id);
   const dOpen = OTHER_DEFINITIONS.teamOpen,
@@ -42,9 +43,10 @@ export function TeamWorkload() {
       setBusy(null);
     }
   };
+  const shown = filterPeople(w.people, queue);
   const groups: { label: string; people: typeof w.people }[] = [
-    ...w.shifts.map((s) => ({ label: SHIFT_LABEL[s.shift], people: w.people.filter((p) => p.shift === s.shift) })),
-    { label: 'Shift not known yet', people: w.people.filter((p) => p.shift === null) },
+    ...w.shifts.map((s) => ({ label: SHIFT_LABEL[s.shift], people: shown.filter((p) => p.shift === s.shift) })),
+    { label: 'Shift not known yet', people: shown.filter((p) => p.shift === null) },
   ].filter((g) => g.people.length);
 
   return (
@@ -112,6 +114,24 @@ export function TeamWorkload() {
           By person <Def name={dOpen.name} text={dOpen.definition} /> <Def name={dResp.name} text={dResp.definition} />
         </h2>
         <p className="mb-2 text-[12px] text-muted">Listed by shift and name, not ranked. For team leads; not shown to clients.</p>
+        <div className="mb-2 flex flex-wrap items-center gap-1">
+          {(
+            [
+              ['attention', 'Needs attention', 'Queue: people past the clock'],
+              ['open', 'Has open work', 'Queue: people with open work'],
+              ['clear', 'Clear', 'Queue: people with nothing open'],
+              ['all', 'All people', 'Queue: every person'],
+            ] as const
+          ).map(([v, label, aria]) => (
+            <button key={v} aria-label={aria} aria-pressed={queue === v} onClick={() => setQueue(v)} className={cx('min-h-[36px] rounded-[4px] px-2.5 text-[12px] sm:min-h-[26px]', queue === v ? 'bg-ink text-bg' : 'hover:bg-hover')}>
+              {label}
+            </button>
+          ))}
+          <span className="ml-auto text-[12px] text-muted">
+            {shown.length} of {w.people.length} shown
+          </span>
+        </div>
+        {shown.length === 0 && <p className="mb-2 text-[12.5px] text-muted">Nobody in this queue.</p>}
         <div className="overflow-x-auto">
           <table className="w-full text-[12.5px]" aria-label="Workload by person">
             <thead>

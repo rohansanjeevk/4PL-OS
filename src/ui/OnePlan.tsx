@@ -23,10 +23,11 @@ import { Btn, cx, Empty, Intro, PageHead, SectionHead, Waiting } from './bits';
 import { Def } from './Explore';
 import { useAgreed } from './useAgreed';
 import { abs } from './format';
+import { wholeInr } from './numberwords';
 
 const H = 36e5;
 const D = 864e5;
-export const inr = (v: number) => `₹${Math.round(v).toLocaleString('en-IN')}`;
+export const inr = wholeInr;
 const pct1 = (v: number) => `${(Math.round(v * 1000) / 10).toFixed(1)}%`;
 const name = (id: string) => PARTY[id]?.name ?? id;
 const place = (id: string) => LOC[id]?.name ?? id;

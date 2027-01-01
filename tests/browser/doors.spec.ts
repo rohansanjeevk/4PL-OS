@@ -19,6 +19,8 @@ for (const [size, width, height] of [['computer', 1440, 900], ['phone', 390, 844
     const { page } = app;
     await page.setViewportSize({ width, height });
     await app.open();
+    await expect(page.getByRole('button', { name: /Check freight invoices/ })).toBeVisible();
+    await page.waitForTimeout(300);
     await shot(page, `welcome-${width}`);
     await enter(app, /Check freight invoices/);
     const report = page.getByTestId('prospect-report');
@@ -135,4 +137,25 @@ test('the welcome holds in all five looks, light and dark', async ({ app }) => {
       }
       await page.setViewportSize({ width: 1440, height: 900 });
     }
+});
+
+test('on a slow line the headline is there at once, and stays where it is when the doors come', async ({ app }) => {
+  const { page } = app;
+  await page.setViewportSize({ width: 390, height: 844 });
+  let come = () => {};
+  const held = new Promise<void>((r) => (come = r));
+  await page.route(/\/Welcome\.[^/]*\.js/, async (r) => (await held, r.fallback()));
+  await app.open();
+  const head = page.getByRole('heading', { name: /^Find what carriers overcharged/ });
+  await expect(head).toBeVisible({ timeout: 3000 });
+  await expect(page.locator('main')).toContainText('Opening the four things you can do');
+  await page.waitForTimeout(400); // it has risen into place
+  const at = (await head.boundingBox())!;
+  await shot(page, 'slow-390');
+  come();
+  await expect(page.getByRole('button', { name: /Check freight invoices/ })).toBeVisible();
+  await page.waitForTimeout(400);
+  const now = (await head.boundingBox())!;
+  expect([now.x, now.y].map(Math.round)).toEqual([at.x, at.y].map(Math.round));
+  expect(app.errors).toEqual([]);
 });

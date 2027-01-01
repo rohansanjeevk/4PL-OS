@@ -411,6 +411,20 @@ export function projectSharedLoads(events: KernelEvent[]): SharedLoadsState {
   return st;
 }
 
+/** The queues the Approved shared loads list can be filtered to (#1872): needs action is every
+ *  pool not yet booked or cancelled — waiting to offer, waiting on carriers, or ready to book —
+ *  in the same status meanings the screen already acts on. Filtering changes only what is shown;
+ *  it never approves, offers, books or cancels a load. */
+export type SharedPoolQueue = 'attention' | 'to-offer' | 'waiting' | 'ready' | 'booked' | 'all';
+export function filterSharedPools<T extends Pick<PoolState, 'status'>>(pools: readonly T[], queue: SharedPoolQueue): T[] {
+  if (queue === 'all') return [...pools];
+  if (queue === 'attention') return pools.filter((p) => p.status === 'approved' || p.status === 'offered' || p.status === 'covered');
+  if (queue === 'to-offer') return pools.filter((p) => p.status === 'approved');
+  if (queue === 'waiting') return pools.filter((p) => p.status === 'offered');
+  if (queue === 'ready') return pools.filter((p) => p.status === 'covered');
+  return pools.filter((p) => p.status === 'booked');
+}
+
 /** Why a pool cannot be approved now: it must still be on offer with the same orders, every client still saving and none opted out. Checked in code, not left to the screen. */
 export function approvalErrors(pool: SharedPool, now: SharedPool[], ctx: PoolContext = {}): string[] {
   const err: string[] = [];

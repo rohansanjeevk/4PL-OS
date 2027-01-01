@@ -163,6 +163,21 @@ export interface BookingState extends BookingProposal {
   made?: MadeState;
   cancelled?: { at: number; by: string; reason: string };
 }
+/** The Carrier desk's bookings-to-decide queues (#2058), by the same planned/required dates and per-leg options each card states. */
+export type WaitingBookingQueue = 'attention' | 'late' | 'nocarrier' | 'ready' | 'all';
+export interface WaitingBookingRow {
+  plannedDelivery: number;
+  requiredAt: number;
+  legs: readonly { options: readonly unknown[] }[];
+}
+export function filterWaitingBookings<T extends WaitingBookingRow>(rows: readonly T[], queue: WaitingBookingQueue): T[] {
+  if (queue === 'all') return [...rows];
+  return rows.filter((p) => {
+    const late = p.plannedDelivery > p.requiredAt;
+    const noCarrier = p.legs.some((g) => g.options.length === 0);
+    return queue === 'attention' ? late || noCarrier : queue === 'late' ? late : queue === 'nocarrier' ? noCarrier : !late && !noCarrier;
+  });
+}
 export interface BookingLimitChange {
   at: number;
   by: string;
@@ -650,4 +665,29 @@ export function readAdvice(reply: unknown, p: BookingProposal): BookingAdvice {
   const given = new Set(nums(advicePrompt(p)));
   const why = (typeof r.why === 'string' ? r.why : '').replace(/\s+/g, ' ').trim().slice(0, 500).split(/(?<=[.!?])\s+/).filter((s) => nums(s).every((x) => given.has(x))).join(' ');
   return { picks, why, ignored };
+}
+
+/**
+ * The rule-written booking advice (#413): the ranking's own first choice on each leg, with the figures that
+ * put it there. It only preselects, exactly as Claude's advice does; a person still approves, and the path
+ * that books alone never reads it.
+ */
+export function ruleAdvice(p: BookingProposal): BookingAdvice {
+  const picks: Record<number, string> = {};
+  const why: string[] = [];
+  for (const g of p.legs) {
+    const [a, ...rest] = g.options;
+    if (!a) continue;
+    picks[g.legSeq] = a.partyId;
+    const record = a.legsSeen ? `on time on ${a.legsOnTime} of ${a.legsSeen} legs` : 'no on-time record yet';
+    const low = rest.length ? Math.min(...rest.map((o) => o.price.rateInr)) : null;
+    why.push(
+      low == null
+        ? `Leg ${g.legSeq}: ${name(a.partyId)} is the only carrier that passes the checks, at ${inr(a.price.rateInr)} (${record}).`
+        : a.price.rateInr <= low
+          ? `Leg ${g.legSeq}: ${name(a.partyId)} leads the ranking and is cheapest, at ${inr(a.price.rateInr)} (${record}).`
+          : `Leg ${g.legSeq}: ${name(a.partyId)} leads the ranking at ${inr(a.price.rateInr)}, ${inr(a.price.rateInr - low)} above the cheapest once its record is weighed in (${record}).`,
+    );
+  }
+  return { picks, why: why.join(' '), ignored: 0 };
 }

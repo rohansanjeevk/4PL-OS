@@ -16,6 +16,7 @@
 //               a spot bid, the tender's award for a lane. Nothing here awards, tenders or publishes a rate
 //   the gate    `guardNegotiation` runs in the kernel's `put`: a document must be what these functions write from the log
 import type { KernelEvent } from './types';
+import { numberFormat } from './intl';
 import type { FamilyId } from './eventfamily';
 import { cardAt, conv } from './audit';
 import { contractPrice, type BookingCtx } from './bookingagent';
@@ -300,7 +301,7 @@ export function openBids(ctx: BookingCtx): Subject[] {
 }
 
 // ---------- the judgement ----------
-export const rateText = (v: number, c: Ccy) => `${c} ${v.toLocaleString(c === 'INR' ? 'en-IN' : 'en-GB', { maximumFractionDigits: 2 })}`;
+export const rateText = (v: number, c: Ccy) => `${c} ${numberFormat(c === 'INR' ? 'en-IN' : 'en-GB', { maximumFractionDigits: 2 }).format(v)}`;
 export const heard = (t: Terms, ask: number, counter: number | null): Heard => ({ id: t.id, partyId: t.subject.partyId, ref: t.ref, from: t.from, to: t.to, unit: t.unit, ccy: t.ccy, first: t.first, ask, counter });
 const HELLO = 'This is an automated assistant for the freight team.';
 /** The only text a carrier ever reads. It is given `Heard` and nothing else, and it never repeats the carrier's own words. */
@@ -507,6 +508,19 @@ export function guardNegotiation(events: KernelEvent[], now: BookingCtx, also: (
         ? replyEvents((e as Ev<'AGENT_NEGOTIATION_REPLIED'>).negotiationId, (e as Ev<'AGENT_NEGOTIATION_REPLIED'>).via === 'sim' ? { via: 'sim' } : { via: 'typed', text: (e as Ev<'AGENT_NEGOTIATION_REPLIED'>).text }, ctx)
         : stopNegotiation((e as Ev<'AGENT_NEGOTIATION_STOPPED'>).negotiationId, String((e as Ev<'AGENT_NEGOTIATION_STOPPED'>).reason ?? ''), ctx);
   if (!same(rest, want)) refuse('it does not match what the limits and the bids on record allow.');
+}
+
+// ---------- queues on the desk ----------
+
+/** The queues the Counter-offers list can be filtered to (#1886), in the same status meanings
+ *  each talk already shows: ended is every talk no longer open, and needs-a-person picks out
+ *  the ones passed to a person. Filtering changes only what is shown; it never starts, replies
+ *  to, stops or awards anything. */
+export type NegotiationQueue = 'person' | 'open' | 'settled' | 'stopped' | 'ended' | 'all';
+export function filterNegotiations<T extends Pick<NegotiationState, 'status'>>(list: readonly T[], queue: NegotiationQueue): T[] {
+  if (queue === 'all') return [...list];
+  if (queue === 'ended') return list.filter((n) => n.status !== 'open');
+  return list.filter((n) => n.status === queue);
 }
 
 // ---------- how they turned out ----------

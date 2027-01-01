@@ -15,9 +15,11 @@ import {
   STATE_LABEL,
   TEAM_KEY_WARNING,
   daysLeft,
+  filterFeedKeys,
   keyState,
   newKeyErrors,
   type FeedKey,
+  type FeedKeyQueue,
   type FeedKeyScope,
 } from '@/kernel/feedkeys';
 import { Btn, cx, Waiting } from './bits';
@@ -187,6 +189,7 @@ export function FeedKeys() {
   const [keys, setKeys] = useState<FeedKey[] | null>(null);
   const [err, setErr] = useState<string | null>(null);
   const [made, setMade] = useState<{ key: string; name: string; url: string | null } | null>(null);
+  const [queue, setQueue] = useState<FeedKeyQueue>('all');
   const fks = k.feedKeys;
   const show = !!fks && k.isAdmin;
   const load = useCallback(async () => {
@@ -211,6 +214,7 @@ export function FeedKeys() {
   }, [show, fks]);
   if (!show || !fks) return null;
   const teamUrl = fks.feedUrl();
+  const shown = keys ? filterFeedKeys(keys, queue, k.now) : [];
   return (
     <section aria-label="Feed keys" className="mt-5">
       <h2 className="text-[13px] font-semibold">Feed keys for Power BI</h2>
@@ -255,7 +259,31 @@ export function FeedKeys() {
       {err && <p className="mt-1 text-[12px] text-red">{err}</p>}
       {keys ? (
         keys.length ? (
-          <table className="mt-2 w-full text-[12.5px]" aria-label="Feed keys">
+          <>
+            <div className="mt-2 flex flex-wrap items-center gap-1" role="group" aria-label="Feed key queue">
+              {(
+                [
+                  ['working', 'Working', 'Queue: still valid'],
+                  ['expiring', 'Expiring soon', 'Queue: ending within a month'],
+                  ['never', 'Never used', 'Queue: untouched'],
+                  ['expired', 'Expired', 'Queue: lapsed'],
+                  ['revoked', 'Revoked', 'Queue: withdrawn'],
+                  ['all', 'All keys', 'Queue: every entry'],
+                ] as [FeedKeyQueue, string, string][]
+              ).map(([val, label, aria]) => (
+                <button key={val} aria-label={aria} aria-pressed={queue === val} onClick={() => setQueue(val)} className={cx('min-h-[36px] rounded-[4px] px-2.5 text-[12px] sm:min-h-[26px]', queue === val ? 'bg-ink text-bg' : 'hover:bg-hover')}>
+                  {label}
+                </button>
+              ))}
+              <span className="ml-auto text-[12px] text-muted" data-testid="feed-keys-queue-count">
+                {shown.length} of {keys.length} shown
+              </span>
+            </div>
+            {shown.length === 0 ? (
+              <p className="mt-2 text-[12px] text-muted">No feed keys in this queue.</p>
+            ) : (
+              <div className="scroll-x">
+                <table className="mt-2 w-full text-[12.5px]" aria-label="Feed keys">
             <thead>
               <tr className="text-left text-[11.5px] text-muted">
                 <th className="py-1 pr-3 font-normal">Name</th>
@@ -268,11 +296,14 @@ export function FeedKeys() {
               </tr>
             </thead>
             <tbody>
-              {keys.map((fk) => (
+              {shown.map((fk) => (
                 <KeyRow key={fk.id} fk={fk} now={k.now} onChange={load} />
               ))}
             </tbody>
-          </table>
+                </table>
+              </div>
+            )}
+          </>
         ) : (
           <p className="mt-2 text-[12px] text-muted">No feed keys yet.</p>
         )

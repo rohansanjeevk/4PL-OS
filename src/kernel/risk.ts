@@ -128,6 +128,31 @@ export function projectRisk(events: KernelEvent[]): RiskState {
   };
 }
 
+/** The queues the Risk register can be filtered to (#1908). Needs attention is an open
+ *  high or extreme risk, or one whose review is overdue; high with no playbook is the
+ *  narrower uncovered queue the summary already counts. Closed risks appear only in all.
+ *  Filtering changes only what is shown; it never changes a risk, playbook or review. */
+export type RiskQueue = 'attention' | 'high' | 'overdue' | 'uncovered' | 'open' | 'all';
+export function filterRiskEntries<T extends Pick<RiskEntry, 'id' | 'impact' | 'likelihood' | 'reviewAt' | 'status'>>(
+  entries: readonly T[],
+  playbooks: readonly Pick<Playbook, 'riskIds'>[],
+  queue: RiskQueue,
+  now: number,
+): T[] {
+  if (queue === 'all') return [...entries];
+  const covered = new Set(playbooks.flatMap((p) => p.riskIds));
+  return entries.filter((r) => {
+    if (r.status === 'closed') return false;
+    if (queue === 'open') return true;
+    const high = riskScore(r) >= 10;
+    const overdue = r.reviewAt != null && r.reviewAt < now;
+    if (queue === 'attention') return high || overdue;
+    if (queue === 'high') return high;
+    if (queue === 'overdue') return overdue;
+    return high && !covered.has(r.id);
+  });
+}
+
 export interface RegisterFlags {
   overdueReviews: RiskEntry[];
   /** high or extreme risks with no playbook answering them */
@@ -135,13 +160,12 @@ export interface RegisterFlags {
   byBand: Record<RiskBand, number>;
 }
 export function registerFlags(state: RiskState, now: number): RegisterFlags {
-  const open = state.entries.filter((r) => r.status !== 'closed');
-  const covered = new Set(state.playbooks.flatMap((p) => p.riskIds));
+  const open = filterRiskEntries(state.entries, state.playbooks, 'open', now);
   const byBand: Record<RiskBand, number> = { low: 0, medium: 0, high: 0, extreme: 0 };
   for (const r of open) byBand[riskBand(riskScore(r))]++;
   return {
-    overdueReviews: open.filter((r) => r.reviewAt != null && r.reviewAt < now),
-    uncovered: open.filter((r) => riskScore(r) >= 10 && !covered.has(r.id)),
+    overdueReviews: filterRiskEntries(state.entries, state.playbooks, 'overdue', now),
+    uncovered: filterRiskEntries(state.entries, state.playbooks, 'uncovered', now),
     byBand,
   };
 }

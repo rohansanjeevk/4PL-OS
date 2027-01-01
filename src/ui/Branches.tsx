@@ -4,7 +4,7 @@ import { lazy, Suspense, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useKernelActions, useKernelData } from '@/kernel/kernel';
 import * as clock from '@/kernel/clock';
-import { aheadOf, listBranches, makeBranch, openBranch, removeBranch, runForward, type BranchInfo } from '@/kernel/branches';
+import { aheadOf, filterBranches, listBranches, makeBranch, openBranch, removeBranch, runForward, type BranchInfo, type BranchQueue } from '@/kernel/branches';
 import { useViewAt } from '@/kernel/timemachine';
 import { cx, useDialog } from './bits';
 
@@ -51,6 +51,8 @@ function BranchPanel({ onClose, onCompare }: { onClose: () => void; onCompare: (
   const [name, setName] = useState('');
   const [err, setErr] = useState<string | null>(null);
   const [list, setList] = useState(listBranches);
+  const [queue, setQueue] = useState<BranchQueue>('all');
+  const shown = filterBranches(list, queue);
   const make = () => {
     try {
       const b = makeBranch({ name, maker: k.me, from: k.workspace, leftAt: at ?? undefined });
@@ -60,7 +62,7 @@ function BranchPanel({ onClose, onCompare }: { onClose: () => void; onCompare: (
     }
   };
   return (
-    <div ref={ref} role="dialog" aria-label="Branches" className="absolute right-0 top-8 z-50 w-[340px] rounded-[6px] border border-line bg-panel p-3 text-[12.5px] shadow-lg">
+    <div ref={ref} role="dialog" aria-label="Branches" className="absolute right-0 top-8 z-50 w-[min(340px,calc(100vw-16px))] rounded-[6px] border border-line bg-panel p-3 text-[12.5px] shadow-lg">
       <div className="font-medium">Branches</div>
       <p className="mt-1 text-muted">
         A private copy of the operation, kept in this browser. Book, re-plan, approve or change a rate there and move it on to see where it leads. Nothing leaves a branch: no mail, links, webhooks or calls to Claude, and nothing is written back.
@@ -92,8 +94,27 @@ function BranchPanel({ onClose, onCompare }: { onClose: () => void; onCompare: (
         </div>
       )}
       {list.length > 0 && (
-        <ul className="mt-3 space-y-1.5 border-t border-line pt-2" aria-label="Branches in this browser">
-          {list.map((b) => (
+        <div className="mt-3 flex flex-wrap items-center gap-1 border-t border-line pt-2">
+          {(
+            [
+              ['live', 'From Live'],
+              ['sandbox', 'From Sandbox'],
+              ['all', 'All branches'],
+            ] as const
+          ).map(([val, label]) => (
+            <button key={val} aria-pressed={queue === val} onClick={() => setQueue(val)} className={cx('min-h-[36px] rounded-[4px] px-2.5 text-[12px] sm:min-h-[26px]', queue === val ? 'bg-ink text-bg' : 'hover:bg-hover')}>
+              {label}
+            </button>
+          ))}
+          <span className="ml-auto text-[12px] text-muted" data-testid="branch-queue-count">
+            {shown.length} of {list.length} shown
+          </span>
+        </div>
+      )}
+      {list.length > 0 && !shown.length && <p className="mt-2 text-muted">No branches in this queue.</p>}
+      {shown.length > 0 && (
+        <ul className="mt-2 space-y-1.5" aria-label="Branches in this browser">
+          {shown.map((b) => (
             <li key={b.id} className="flex items-center gap-2">
               <span className="h-3 w-3 shrink-0 rounded-full" style={{ background: b.colour }} aria-hidden />
               <span className="min-w-0 flex-1 truncate" title={`${wsName(b)} as it stood ${when(b.leftAt)}, made by ${k.nameOf(b.maker)}`}>

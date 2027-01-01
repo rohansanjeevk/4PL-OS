@@ -23,6 +23,7 @@
 // reason rather than guessed. Rates change with every budget: they are master data with a source and a date, never
 // presented as current law.
 import type { DutyRate, DutyTable } from './landed';
+import { dateFormat } from './intl';
 import { hash } from './ids';
 import type { FamilyId } from './eventfamily';
 
@@ -219,6 +220,34 @@ export function lookupTariff(t: TariffSchedule, hs: string): TariffHit | null {
   return null;
 }
 
+/** The queues the Exemption notifications list can be filtered to (#1882), in the same from/to
+ *  meanings exemptionsFor uses: holding now includes rows with no dates given (they hold at any
+ *  time), and the no-dates queue picks those rows out on their own. Filtering changes only what
+ *  is shown; it never adds, removes or claims an exemption. */
+export type ExemptionQueue = 'now' | 'not-yet' | 'ended' | 'undated' | 'all';
+export function filterExemptions<T extends Pick<Exemption, 'from' | 'to'>>(list: readonly T[], queue: ExemptionQueue, at: number): T[] {
+  if (queue === 'all') return [...list];
+  if (queue === 'now') return list.filter((x) => (x.from == null || at >= x.from) && (x.to == null || at <= x.to));
+  if (queue === 'not-yet') return list.filter((x) => x.from != null && at < x.from);
+  if (queue === 'ended') return list.filter((x) => x.to != null && at > x.to);
+  return list.filter((x) => x.from == null && x.to == null);
+}
+
+/** The queues the Schedules imported list can be filtered to (#2074), in the same sample,
+ *  parts-in and in-use meanings each row states: needs attention is a sample schedule (made-up
+ *  rates) or one with parts still missing, and in use / parts missing / older partition the
+ *  list. A sample schedule can also be in use. Filtering changes only what is shown; the
+ *  schedule in use never changes with the queue. */
+export type ScheduleQueue = 'attention' | 'in-use' | 'sample' | 'parts-missing' | 'older' | 'all';
+export function filterSchedules<T extends Pick<TariffSchedule, 'id' | 'sample' | 'parts' | 'partsIn'>>(list: readonly T[], queue: ScheduleQueue, currentId: string | null): T[] {
+  if (queue === 'all') return [...list];
+  if (queue === 'attention') return list.filter((s) => s.sample || s.partsIn < s.parts);
+  if (queue === 'in-use') return list.filter((s) => s.id === currentId);
+  if (queue === 'sample') return list.filter((s) => s.sample);
+  if (queue === 'parts-missing') return list.filter((s) => s.id !== currentId && s.partsIn < s.parts);
+  return list.filter((s) => s.id !== currentId && s.partsIn >= s.parts);
+}
+
 /** Exemptions on file that cover a code and hold at a time (the shipment may claim them). */
 export function exemptionsFor(book: Pick<TariffBook, 'exemptions'>, hs: string, at: number): Exemption[] {
   const d = digits(hs);
@@ -226,7 +255,7 @@ export function exemptionsFor(book: Pick<TariffBook, 'exemptions'>, hs: string, 
 }
 
 const pct = (f: number) => `${Math.round(f * 10000) / 100}%`;
-const dayText = (ms: number) => new Date(ms).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'Asia/Kolkata' });
+const dayText = (ms: number) => dateFormat('en-GB', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'Asia/Kolkata' }).format(ms);
 export const tariffDate = dayText;
 
 /** A duty table on an imported schedule and the exemptions on file (`sources.tariff`). Imports into India only. */

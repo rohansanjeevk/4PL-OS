@@ -15,6 +15,7 @@
 // Covered here: the agents' everyday work on the common contract (agents/). receiptspend.ts makes the ones for a Carrier desk
 // booking and an ops room move (#1451), in the same format, with `histories` and `finish` from here.
 import type { KernelEvent, ShipmentState } from './types';
+import { numberFormat } from './intl';
 import { canon, chainOrder, isSeal, sha256, verify, type Seal } from './chain';
 import { CLIENT, LOC, MILESTONE_LABEL } from './ref';
 import type { InvoiceState, LegContract } from './audit';
@@ -404,7 +405,7 @@ export function namesBut(clientId: string, refs: string[], shipments: Iterable<S
 
 // ---------- in words, for the page ----------
 const utc = (t: unknown) => (typeof t === 'number' ? `${new Date(t).toISOString().slice(0, 16).replace('T', ' ')} UTC` : '');
-const rs = (v: unknown) => (typeof v === 'number' ? `₹${v.toLocaleString('en-IN', { maximumFractionDigits: 2 })}` : 'not known');
+const rs = (v: unknown) => (typeof v === 'number' ? `₹${numberFormat('en-IN', { maximumFractionDigits: 2 }).format(v)}` : 'not known');
 /** The limits of a booking and of an ops room move, in words: `tools/verify-receipt.mjs` uses the same ones. */
 export const LIMIT_WORDS: [string, string][] = [
   ['perBookingInr', 'for one booking'],

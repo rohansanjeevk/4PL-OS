@@ -17,6 +17,7 @@ import { askPassport, readPassportRef } from '@/kernel/passportlink';
 import { openControlRoom } from './controlroomOpen';
 import { asksFor, DOORS, openDoor, type DoorId } from './useDoor';
 import { currentLook, LOOKS, setLook, setScheme } from './look';
+import { filterKeptPages, projectPages, type KeptPage } from '@/kernel/pages/kept';
 
 interface Item {
   id: string;
@@ -122,7 +123,7 @@ function Preview({ it, open }: { it: Item; open: ExceptionState[] }) {
 
 /** Memoised, and on data+commands rather than the whole kernel, so the 20-second clock does not
  *  rebuild its items while it is open (#675). Shell hands it stable callbacks. */
-export const Palette = memo(function Palette({ onClose, onAsk, onMeaning, onWelcome }: { onClose: () => void; onAsk?: (q: string) => void; onMeaning?: (q: string) => void; onWelcome?: () => void }) {
+export const Palette = memo(function Palette({ onClose, onAsk, onMeaning, onWelcome, onOpenPage }: { onClose: () => void; onAsk?: (q: string) => void; onMeaning?: (q: string) => void; onWelcome?: () => void; onOpenPage?: (p: KeptPage) => void }) {
   const dialog = useDialog(onClose); // focus stays inside, Escape closes, focus returns (#347)
   const k = useKernelData();
   const actions = useKernelActions();
@@ -132,6 +133,7 @@ export const Palette = memo(function Palette({ onClose, onAsk, onMeaning, onWelc
   const [q, setQ] = useState('');
   const deferredQ = useDeferredValue(q); // typing stays instant; the fleet search follows (#675 slice 5)
   const [i, setI] = useState(0);
+  const keptPages = useMemo(() => projectPages(k.events, k.me), [k.events, k.me]);
   const input = useRef<HTMLInputElement>(null);
   useEffect(() => input.current?.focus(), []);
 
@@ -221,13 +223,14 @@ export const Palette = memo(function Palette({ onClose, onAsk, onMeaning, onWelc
       }
     }
     const c = t ? cmds.filter((x) => x.label.toLowerCase().includes(t)) : cmds.filter((x) => !last.some((y) => y.id === x.id));
+    const kept: Item[] = onOpenPage ? filterKeptPages(keptPages, deferredQ).map((p) => ({ id: `kept-${p.id}`, group: 'Pages you kept', label: `Kept page: ${p.question}`, about: 'Your kept page, opened with current workspace data.', run: () => onOpenPage(p) })) : [];
     const question = deferredQ.trim().endsWith('?') || deferredQ.trim().split(/\s+/).length >= 3;
     const ask: Item[] = onAsk ? [{ id: 'ask', group: 'Ask the OS', about: 'An answer from this workspace that names the shipments it rests on.', label: t ? `Ask: “${deferredQ.trim()}”` : 'Ask a question about your shipments', run: () => onAsk(deferredQ.trim()) }] : [];
     // search by meaning (#315): shipments, exceptions and past cases, by what the words mean
     const seek: Item[] = onMeaning ? [{ id: 'meaning', group: 'Search by meaning', about: 'Finds shipments, exceptions and past cases by what the words mean, not only how they are spelled.', label: t ? `Search by meaning: “${deferredQ.trim()}”` : 'Search shipments, exceptions and past cases by meaning', run: () => onMeaning(deferredQ.trim()) }] : [];
-    if (wanted.length) return [...wanted, ...ships, ...c, ...ask, ...seek];
-    return question ? [...ask, ...seek, ...ships, ...c] : [...last, ...ships, ...c, ...ask, ...seek];
-  }, [deferredQ, k.list, k.shipments, k.workspace, k.canWrite, k.canSimulate, k.autoSim, k.teamKind, actions, ui, onAsk, onMeaning, onWelcome, paths, menu, hidden, add, canSet]);
+    if (wanted.length) return [...wanted, ...kept, ...ships, ...c, ...ask, ...seek];
+    return question ? [...kept, ...ask, ...seek, ...ships, ...c] : [...last, ...kept, ...ships, ...c, ...ask, ...seek];
+  }, [deferredQ, keptPages, k.list, k.shipments, k.workspace, k.canWrite, k.canSimulate, k.autoSim, k.teamKind, actions, ui, onAsk, onMeaning, onWelcome, onOpenPage, paths, menu, hidden, add, canSet]);
 
   useEffect(() => setI(0), [q]);
   const at = items[i] as Item | undefined;

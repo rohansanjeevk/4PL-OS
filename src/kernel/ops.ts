@@ -4,6 +4,7 @@
 // until a person approves it, or until it falls inside the limits they set for acting alone.
 // The numbers in a plan come from the twin, never from the language model.
 import * as clock from './clock';
+import { dateFormat } from './intl';
 import { PAYBACK, stillPropose } from './overrides';
 import { exact, fits, greedy, marginal } from './select';
 import { paysAlone, priceSets, SET_MOVES, setItems, whyLeft, withBase, type LeftWhy, type OnTop, type SetPrice } from './jointmoves';
@@ -401,7 +402,7 @@ export interface RoomCtx {
 }
 const inr = (v: number) => `₹${Math.round(v).toLocaleString('en-IN')}`;
 const pct = (p: number) => `${Math.round(p * 100)}%`;
-const dd = (t: number) => new Intl.DateTimeFormat('en-GB', { day: '2-digit', month: 'short' }).format(t);
+const dd = (t: number) => dateFormat('en-GB', { day: '2-digit', month: 'short' }).format(t);
 const clip = (s: unknown, n: number) => String(s ?? '').replace(/\s+/g, ' ').trim().slice(0, n);
 
 /** The ops room's rule for a move: its avoided exposure covers its cost, or it cuts a premium client's late chance by 20 points. Shared with the scenario room (#184). */

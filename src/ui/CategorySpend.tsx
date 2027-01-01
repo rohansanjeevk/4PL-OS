@@ -4,8 +4,8 @@ import { CLIENT, LOC, PARTY } from '@/kernel/ref';
 import { money } from '@/kernel/audit';
 import { spendLines, UNMATCHED } from '@/kernel/spend';
 import {
-  categoryRows, projectCategoryRisk, sourcingCalendar, spendByClient, tenderSavings,
-  QUADRANT_LABEL, type CategoryId, type CategoryRow,
+  categoryRows, filterCalendarRows, filterCategoryRows, projectCategoryRisk, sourcingCalendar, spendByClient, tenderSavings,
+  QUADRANT_LABEL, type CalendarQueue, type CategoryId, type CategoryQueue, type CategoryRow,
 } from '@/kernel/category';
 import { projectRecoveries } from '@/kernel/recovery';
 import { OTHER_DEFINITIONS } from '@/kernel/metrics';
@@ -40,6 +40,10 @@ export function CategorySection() {
     [k.events, k.now],
   );
   const [editing, setEditing] = useState<CategoryId | null>(null);
+  const [queue, setQueue] = useState<CalendarQueue>('all');
+  const [catQueue, setCatQueue] = useState<CategoryQueue>('all');
+  const shownRows = filterCategoryRows(rows, catQueue);
+  const shownCalendar = filterCalendarRows(calendar, queue);
   const maxShare = Math.max(0.01, ...rows.map((r) => r.share));
 
   return (
@@ -74,8 +78,28 @@ export function CategorySection() {
               <p className="mt-1 max-w-[520px] text-[11.5px] text-muted">By carrier and lane are the breakdown above; by category is the table below. Every grouping adds up to the same approved spend.</p>
             </div>
           </div>
+          <div className="mt-4 flex flex-wrap items-center gap-1">
+            {(
+              [
+                ['attention', 'Needs attention', 'Queue: categories needing a look'],
+                ['strategic', 'Strategic', 'Queue: strategic categories'],
+                ['bottleneck', 'Bottleneck', 'Queue: bottleneck categories'],
+                ['leverage', 'Leverage', 'Queue: leverage categories'],
+                ['routine', 'Routine', 'Queue: routine categories'],
+                ['all', 'All categories', 'Queue: every category'],
+              ] as const
+            ).map(([v, label, aria]) => (
+              <button key={v} aria-label={aria} aria-pressed={catQueue === v} onClick={() => setCatQueue(v)} className={cx('min-h-[36px] rounded-[4px] px-2.5 text-[12px] sm:min-h-[26px]', catQueue === v ? 'bg-ink text-bg' : 'hover:bg-hover')}>
+                {label}
+              </button>
+            ))}
+            <span className="ml-auto text-[12px] text-muted" data-testid="category-queue-count">
+              {shownRows.length} of {rows.length} shown
+            </span>
+          </div>
+          {!shownRows.length && <p className="mt-2 text-muted">No categories in this queue.</p>}
           <div className="max-lg:overflow-x-auto">
-          <table className="mt-4 w-full max-w-[1100px]" aria-label="Categories">
+          <table className="mt-2 w-full max-w-[1100px]" aria-label="Categories">
             <thead>
               <tr className="border-b border-line text-left text-muted">
                 <th className="py-1 font-medium">Category</th>
@@ -90,7 +114,7 @@ export function CategorySection() {
               </tr>
             </thead>
             <tbody>
-              {rows.map((r) => (
+              {shownRows.map((r) => (
                 <tr key={r.id} className="tnum border-b border-line2 align-top">
                   <td className="py-1.5">
                     {r.label}
@@ -140,6 +164,27 @@ export function CategorySection() {
       {calendar.length === 0 ? (
         <p className="mt-2 text-muted">No rate cards ending in the next nine months and no lane spending without a contract.</p>
       ) : (
+        <>
+        <div className="mt-2 flex flex-wrap items-center gap-1">
+          {(
+            [
+              ['action', 'Needs action now'],
+              ['due-soon', 'Tender soon'],
+              ['open-tender', 'Tender open'],
+              ['planned', 'Planned'],
+              ['all', 'All lanes'],
+            ] as const
+          ).map(([v, label]) => (
+            <button key={v} aria-pressed={queue === v} onClick={() => setQueue(v)} className={cx('min-h-[36px] rounded-[4px] px-2.5 text-[12px] sm:min-h-[26px]', queue === v ? 'bg-ink text-bg' : 'hover:bg-hover')}>
+              {label}
+            </button>
+          ))}
+          <span className="ml-auto text-[12px] text-muted" data-testid="sourcing-calendar-queue-count">
+            {shownCalendar.length} of {calendar.length} shown
+          </span>
+        </div>
+        {!shownCalendar.length && <p className="mt-2 text-muted">No lanes in this queue.</p>}
+        <div className="overflow-x-auto">
         <table className="mt-2 w-full max-w-[1100px]" aria-label="Sourcing calendar">
           <thead>
             <tr className="border-b border-line text-left text-muted">
@@ -152,7 +197,7 @@ export function CategorySection() {
             </tr>
           </thead>
           <tbody>
-            {calendar.slice(0, 30).map((c) => (
+            {shownCalendar.slice(0, 30).map((c) => (
               <tr key={c.key} className="tnum border-b border-line2">
                 <td className="py-1.5">{day(c.tenderBy)}</td>
                 <td>
@@ -167,8 +212,10 @@ export function CategorySection() {
             ))}
           </tbody>
         </table>
+        </div>
+        </>
       )}
-      {calendar.length > 30 && <p className="mt-1 text-muted">Showing the first 30 of {calendar.length}, soonest first.</p>}
+      {shownCalendar.length > 30 && <p className="mt-1 text-muted">Showing the first 30 of {shownCalendar.length} in this queue, soonest first.</p>}
 
       <h4 className="mt-6 text-[12.5px] font-semibold">
         Negotiated against realised savings

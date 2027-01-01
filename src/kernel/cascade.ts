@@ -238,6 +238,18 @@ export function outAt(c: Cascade, t: number): CascadeNode[] {
   return c.nodes.filter((n) => n.hop > 0 && statusAt(c, n, t) === 'out').sort((x, y) => (x.runsOutDay ?? 1e9) - (y.runsOutDay ?? 1e9) || y.shared - x.shared);
 }
 
+/** The cascade table's queues for the day shown (#2090): needs attention is a node that has run out
+ * or whose cover is not recorded, by the same `statusAt` state each row states. Run out, cover not
+ * recorded, drawing on cover and lost/recovering/back to normal partition the nodes. */
+export type CascadeNodeQueue = 'attention' | 'out' | 'unknown' | 'drawing' | 'other' | 'all';
+export function filterCascadeNodes(c: Cascade, queue: CascadeNodeQueue, t: number): CascadeNode[] {
+  if (queue === 'all') return c.nodes;
+  return c.nodes.filter((n) => {
+    const s = statusAt(c, n, t);
+    return queue === 'attention' ? s === 'out' || s === 'unknown' : queue === 'other' ? s === 'lost' || s === 'recovering' || s === 'recovered' : s === queue;
+  });
+}
+
 /** Days worth stopping the scrubber on: the loss, each run-out, the end of the shock, recovery. */
 export function keyDays(c: Cascade): number[] {
   const s = new Set<number>([0, c.shockDays, c.ttrDays]);

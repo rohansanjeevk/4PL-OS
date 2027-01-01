@@ -3,7 +3,7 @@ import { useKernel } from '@/kernel/kernel';
 import { LOC, PARTY } from '@/kernel/ref';
 import { aboutRate, rateMoney } from '@/kernel/intl';
 import { OTHER_DEFINITIONS } from '@/kernel/metrics';
-import { collectPrices, compareWithCards, ownIndex, OWN_INDEX_SOURCE, SERIES, SERIES_LABEL, THIN_MIN_CARRIERS, THIN_MIN_PRICES, unitText, type IndexCell, type PriceSeries } from '@/kernel/ownindex';
+import { collectPrices, compareWithCards, filterIndexRows, ownIndex, OWN_INDEX_SOURCE, SERIES, SERIES_LABEL, THIN_MIN_CARRIERS, THIN_MIN_PRICES, unitText, type IndexCell, type IndexRowQueue, type PriceSeries } from '@/kernel/ownindex';
 import { cx, Empty, Intro, PageHead } from './bits';
 import { Def } from './Explore';
 
@@ -38,6 +38,7 @@ export function OwnIndexView() {
   const k = useKernel();
   const [series, setSeries] = useState<PriceSeries | 'all'>('all');
   const [weeks, setWeeks] = useState<(typeof WEEKS)[number]>(12);
+  const [queue, setQueue] = useState<IndexRowQueue>('all');
   const points = useMemo(() => collectPrices({ rfqs: k.rfqs.values(), loads: k.loads.values(), invoices: k.invoices, shipments: k.shipments }), [k.rfqs, k.loads, k.invoices, k.shipments]);
   const period = useMemo(() => ({ from: k.now - weeks * 7 * D, to: k.now + D }), [k.now, weeks]);
   const cells = useMemo(() => ownIndex(points, period), [points, period]);
@@ -53,6 +54,7 @@ export function OwnIndexView() {
     }
     return [...m.values()].sort((a, b) => a.lane.localeCompare(b.lane) || a.unit.localeCompare(b.unit) || b.weekStart - a.weekStart);
   }, [cells, shown]);
+  const shownRows = useMemo(() => filterIndexRows(rows, queue, shown), [rows, queue, shown]);
   const thin = cells.filter((c) => shown.includes(c.series) && c.thin).length;
   const compared = useMemo(() => shown.map((s) => ({ s, list: compareWithCards(cells, k.rateCards, k.now, s) })), [cells, k.rateCards, k.now, shown]);
   const sim = k.workspace === 'sandbox';
@@ -84,6 +86,23 @@ export function OwnIndexView() {
           </button>
         ))}
       </div>
+      <div className="mt-2 flex flex-wrap items-center gap-1" role="group" aria-label="Lane weeks by queue">
+        {(
+          [
+            ['attention', 'Needs attention', 'Queue: lane weeks with no usable series'],
+            ['thin', 'Too few prices', 'Queue: lane weeks with a series marked too few prices'],
+            ['usable', 'Usable', 'Queue: lane weeks with a usable series'],
+            ['all', 'All lane weeks', 'Queue: every lane week'],
+          ] as const
+        ).map(([v, label, aria]) => (
+          <button key={v} aria-label={aria} aria-pressed={queue === v} onClick={() => setQueue(v)} className={cx('min-h-[36px] rounded-[4px] px-2.5 text-[12px] sm:min-h-[26px]', queue === v ? 'bg-ink text-bg' : 'hover:bg-hover')}>
+            {label}
+          </button>
+        ))}
+        <span className="ml-auto text-[12px] text-muted" data-testid="ownindex-queue-count">
+          {shownRows.length} of {rows.length} shown
+        </span>
+      </div>
       {rows.length === 0 ? (
         <div className="mt-3">
           <Empty title="No prices in this period">Prices appear here from lane tender bids, load tenders a carrier accepted, and carrier invoices approved in Freight audit.</Empty>
@@ -93,6 +112,8 @@ export function OwnIndexView() {
           <p className="tnum mt-2 text-muted" data-testid="ownindex-summary">
             {rows.length} lane weeks from {points.filter((p) => p.at >= period.from && shown.includes(p.series)).length} prices; {thin} marked too few prices. Figures in INR per unit.
           </p>
+          {!shownRows.length && <p className="mt-2 text-muted">No lane weeks in this queue.</p>}
+          <div className="overflow-x-auto">
           <table className="mt-1 w-full max-w-[1200px]" aria-label="Own index by lane and week">
             <thead>
               <tr className="border-b border-line text-left text-muted">
@@ -107,7 +128,7 @@ export function OwnIndexView() {
               </tr>
             </thead>
             <tbody>
-              {rows.slice(0, MAX_ROWS).map((r) => (
+              {shownRows.slice(0, MAX_ROWS).map((r) => (
                 <tr key={`${r.lane}${r.unit}${r.week}`} className="border-b border-line2 align-top">
                   <td className="py-1 pr-3">
                     {MODE[r.mode] ?? r.mode}: {place(r.from)} → {place(r.to)}
@@ -123,7 +144,8 @@ export function OwnIndexView() {
               ))}
             </tbody>
           </table>
-          {rows.length > MAX_ROWS && <p className="mt-1 text-muted">Showing the first {MAX_ROWS} of {rows.length} lane weeks.</p>}
+          </div>
+          {shownRows.length > MAX_ROWS && <p className="mt-1 text-muted">Showing the first {MAX_ROWS} of {shownRows.length} lane weeks.</p>}
         </>
       )}
       <h2 className="mt-5 text-section font-semibold">Contracted rates against the own index</h2>

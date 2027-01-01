@@ -10,6 +10,7 @@
 // Two people's pages that write in the same moment, before either sees the other's, are beyond a check on the page: that needs the
 // database. Until it has a rule for this event, the live workspace has no shared limit, and nothing there spends alone.
 import type { KernelEvent, ShipmentState } from './types';
+import { numberFormat } from './intl';
 import type { FamilyId } from './eventfamily';
 import { D } from './ids';
 import { spentAlone as roomSpent } from './ops';
@@ -26,7 +27,7 @@ export const SHARED_ON_LIVE = false;
 
 type Log = readonly KernelEvent[];
 const amount = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v) && v >= 0;
-const inr = (v: number) => `₹${v.toLocaleString('en-IN', { maximumFractionDigits: 2 })}`;
+const inr = (v: number) => `₹${numberFormat('en-IN', { maximumFractionDigits: 2 }).format(v)}`;
 
 export interface SharedLimit {
   /** zero: nothing that spends goes ahead alone */

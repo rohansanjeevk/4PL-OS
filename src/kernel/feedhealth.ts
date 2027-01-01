@@ -387,3 +387,15 @@ export function feedHealth(sources: readonly FeedSource[], now: number, ctx: Fee
 export const feedsToCheck = (h: readonly FeedHealth[]) => h.filter((x) => x.issue && !x.aside);
 /** The feeds a screen rests on whose data may be out of date. A problem set aside is still said here. */
 export const staleOn = (h: readonly FeedHealth[], screen: string) => h.filter((x) => STALE_STATES.includes(x.state) && (x.affects.screens as string[]).includes(screen));
+
+/** Queue filter for the Feed health list (#2106): the same issue, aside and state facts each row states. */
+export type FeedHealthQueue = 'attention' | 'aside' | 'usual' | 'other' | 'all';
+export function filterFeedHealth<T extends Pick<FeedHealth, 'state' | 'issue' | 'aside'>>(list: readonly T[], queue: FeedHealthQueue): T[] {
+  if (queue === 'all') return [...list];
+  return list.filter((x) => {
+    if (queue === 'attention') return !!x.issue && !x.aside;
+    if (queue === 'aside') return !!x.issue && !!x.aside;
+    if (queue === 'usual') return !x.issue && x.state === 'fine';
+    return !x.issue && x.state !== 'fine';
+  });
+}

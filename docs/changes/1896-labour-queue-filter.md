@@ -1,0 +1,3 @@
+## Labour plan: filter the shift list by queue (#1896)
+
+The Labour plan shift list now filters to short shifts, those short even at the low end, covered shifts, or all shifts, with an N of M shown count and an empty-queue message; the filter row wraps on a phone with taller buttons there, and the table scrolls sideways there. The rule is defined once in `kernel/labour.ts` (`filterShifts`), using the same short and sure-short meanings the summary line already counts (the summary now counts through it), so queues and summary never disagree. No metrics or README change; no new events; planning, roster/entered people and rates rules are unchanged, and nothing is recorded from the filter.

@@ -5,7 +5,7 @@ import { rateMoney } from '@/kernel/intl';
 import { useKernel } from '@/kernel/kernel';
 import { CLIENT, CLIENTS, LOC, LOCATIONS } from '@/kernel/ref';
 import { OTHER_DEFINITIONS } from '@/kernel/metrics';
-import { DISPOSITION_LABEL, REASON_LABEL, STEP_LABEL, chargeFor, costEstimate, dispositionFor, projectGoodsReturns, rateFor, requestErrors, returnLineId, returnRates, returnSla, sampleReturns, suggestSite, type Condition, type Disposition, type RateRow, type ReturnReason, type ReturnState, type Step } from '@/kernel/returns';
+import { DISPOSITION_LABEL, REASON_LABEL, STEP_LABEL, chargeFor, costEstimate, dispositionFor, filterReturns, projectGoodsReturns, rateFor, requestErrors, returnLineId, returnRates, returnSla, sampleReturns, suggestSite, type Condition, type Disposition, type RateRow, type ReturnQueue, type ReturnReason, type ReturnState, type Step } from '@/kernel/returns';
 import { projectBilling } from '@/kernel/billing';
 import { Btn, cx, Empty, PageHead, Stat, rowOpen } from './bits';
 import { day } from './format';
@@ -67,8 +67,10 @@ export function ReturnsView() {
   const rates = useMemo(() => returnRates(allShips.values(), st, from, now), [allShips, st, from, now]);
   const sla = useMemo(() => returnSla(st, from, now), [st, from, now]);
   const admin = k.can('RETURN_DECIDED');
-  const open = st.returns.filter((r) => r.next);
-  const overdue = open.filter((r) => r.steps.some((s) => s.overdue));
+  const [queue, setQueue] = useState<ReturnQueue>('all');
+  const open = filterReturns(st.returns, 'open');
+  const overdue = filterReturns(st.returns, 'overdue');
+  const shown = filterReturns(st.returns, queue);
   const cur = st.returns.find((r) => r.id === sel) ?? null;
   const ship = form.sid ? allShips.get(form.sid) : undefined;
   const sites = ship ? LOCATIONS.filter((l) => l.id !== ship.plan.destination && l.kind !== 'customer') : [];
@@ -183,6 +185,26 @@ export function ReturnsView() {
           {!st.returns.length ? (
             <Empty title="No returns yet">{k.canSimulate ? 'Add sample returns to practise, or request one below for a delivered shipment.' : 'Request a return below for a delivered shipment.'}</Empty>
           ) : (
+            <>
+            <div className="flex flex-wrap items-center gap-1 px-5 pt-2">
+              {(
+                [
+                  ['open', 'Open'],
+                  ['overdue', 'A step overdue'],
+                  ['finished', 'Finished'],
+                  ['all', 'All returns'],
+                ] as const
+              ).map(([v, label]) => (
+                <button key={v} aria-pressed={queue === v} onClick={() => setQueue(v)} className={cx('min-h-[36px] rounded-[4px] px-2.5 text-[12px] sm:min-h-[26px]', queue === v ? 'bg-ink text-bg' : 'hover:bg-hover')}>
+                  {label}
+                </button>
+              ))}
+              <span className="ml-auto text-[12px] text-muted" data-testid="return-queue-count">
+                {shown.length} of {st.returns.length} shown
+              </span>
+            </div>
+            {!shown.length && <p className="px-5 py-2 text-muted">No returns in this queue.</p>}
+            <div className="max-lg:overflow-x-auto">
             <table className="w-full text-[12.5px]" aria-label="Returns list">
               <thead>
                 <tr className="text-left text-[11.5px] text-muted">
@@ -195,7 +217,7 @@ export function ReturnsView() {
                 </tr>
               </thead>
               <tbody>
-                {st.returns.slice(0, 60).map((r) => {
+                {shown.slice(0, 60).map((r) => {
                   const nx = r.steps.find((s) => s.step === r.next);
                   return (
                     <tr key={r.id} className={cx('cursor-pointer border-t border-line hover:bg-hover', sel === r.id && 'bg-hover')} {...rowOpen(() => setSel(r.id))}>
@@ -212,6 +234,8 @@ export function ReturnsView() {
                 })}
               </tbody>
             </table>
+            </div>
+            </>
           )}
         </div>
 

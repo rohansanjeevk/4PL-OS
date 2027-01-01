@@ -12,6 +12,11 @@ test('demurrage and detention clocks, returns and exceptions', async ({ app }) =
   await sampleRateCards(page);
   await main.getByRole('button', { name: /^Demurrage and detention/ }).click();
   await expect(main.locator('tbody tr').first()).toBeVisible();
+  // A charging clock is marked with a red triangle, a clock with free time left with a circle (#1556).
+  const marks = await main.locator('tbody [data-shape]').evaluateAll((els) => els.map((e) => ({ shape: e.getAttribute('data-shape'), red: e.className.includes('bg-red'), amber: e.className.includes('bg-amber'), clip: getComputedStyle(e).clipPath })));
+  expect(marks.length).toBeGreaterThan(0);
+  for (const m of marks) expect(m.shape, JSON.stringify(m)).toBe(m.red ? 'triangle' : 'circle');
+  expect(marks.filter((m) => m.red).every((m) => m.clip.includes('polygon'))).toBe(true);
   const returns = main.getByRole('button', { name: 'Empty returned' });
   const n = await returns.count();
   if (n > 0) {

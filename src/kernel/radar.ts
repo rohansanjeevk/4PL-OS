@@ -7,6 +7,7 @@ import type { KernelEvent, MilestoneCode, Mode, Severity, ShipmentState } from '
 import type { RuleHit } from './rules';
 import { CLIENT, LOC, PARTY } from './ref';
 import { shipSla } from './sla';
+import { sortedNums } from './stats';
 import { D, H } from './ids';
 import { PROFILES } from './sim';
 import type { Shock, World } from './world';
@@ -58,55 +59,142 @@ interface KeyMeta {
   mode: Mode;
 }
 
+// A shipment’s slots depend only on its events and legs, and the radar re-senses every couple of
+// minutes over the same shipment objects while the page sits idle: at 10,000 shipments rebuilding
+// every slot was the largest shared idle cost (#1472). Slots are cached per shipment object,
+// checked against every event, leg and milestone object they were built from, so a shipment whose
+// log grew, or a same-length log of different events, misses and is rebuilt. Copies go into each
+// index, so a caller changing a slot cannot change the cache or another index.
+interface ShipSlots {
+  events: KernelEvent[];
+  legs: object[]; // each leg followed by its milestones, in order
+  entries: { key: string; meta: KeyMeta; slot: Slot }[];
+}
+const slotCache = new WeakMap<ShipmentState, ShipSlots>();
+const sameSlots = (hit: ShipSlots, s: ShipmentState): boolean => {
+  if (hit.events.length !== s.events.length) return false;
+  for (let i = 0; i < hit.events.length; i++) if (hit.events[i] !== s.events[i]) return false;
+  let n = 0;
+  for (const l of s.legs) {
+    if (hit.legs[n++] !== l) return false;
+    for (const m of l.milestones) if (hit.legs[n++] !== m) return false;
+  }
+  return n === hit.legs.length;
+};
+
 export class ObsIndex {
   byKey = new Map<string, Slot[]>();
   meta = new Map<string, KeyMeta>();
   parties = new Set<string>();
   journeys = 0;
   constructor(ships: Iterable<ShipmentState>) {
+    // plain loops and parallel arrays, no per-shipment maps or flatMap objects:
+    // at 10,000 shipments the allocation was the cost (#1472)
+    // scratch buffers reused across shipments, emptied each time
+    const recLeg: number[] = [];
+    const recCode: string[] = [];
+    const recAct: (number | undefined)[] = [];
+    const recEsts: ({ at: number; t: number }[] | undefined)[] = [];
+    const flatLeg: ShipmentState['legs'][number][] = [];
+    const flatM: ShipmentState['legs'][number]['milestones'][number][] = [];
+    const flatMi: number[] = [];
+    const flatRec: number[] = [];
+    const laterAct: number[] = [];
+    const add = (entries: ShipSlots['entries']) => {
+      for (let i = 0; i < entries.length; i++) {
+        const e = entries[i];
+        let arr = this.byKey.get(e.key);
+        if (!arr) {
+          this.byKey.set(e.key, (arr = []));
+          this.meta.set(e.key, e.meta);
+        }
+        const slot = e.slot;
+        this.parties.add(slot.party);
+        const obs: Obs[] = new Array(slot.obs.length);
+        for (let j = 0; j < obs.length; j++) {
+          const o = slot.obs[j];
+          obs[j] = { t: o.t, until: o.until, added: o.added, est: o.est };
+        }
+        arr.push({ due: slot.due, party: slot.party, obs, readyAt: slot.readyAt, gapAt: slot.gapAt });
+      }
+    };
     for (const s of ships) {
       this.journeys++;
-      const rec = new Map<string, { act?: number; ests: { at: number; t: number }[] }>();
+      const hit = slotCache.get(s);
+      if (hit && sameSlots(hit, s)) {
+        add(hit.entries);
+        continue;
+      }
+      const entries: ShipSlots['entries'] = [];
       let created = 0;
+      // milestone reports by leg and code, few per shipment, found by scan
+      recLeg.length = recCode.length = recAct.length = recEsts.length = 0;
       for (const e of s.events) {
         if (e.type === 'SHIPMENT_CREATED') created = e.recordedAt;
         if (e.type !== 'MILESTONE') continue;
-        const k = `${e.legSeq}|${e.code}`;
-        let r = rec.get(k);
-        if (!r) rec.set(k, (r = { ests: [] }));
-        if (e.classifier === 'ACT') r.act = e.recordedAt;
-        else r.ests.push({ at: e.at, t: e.recordedAt });
+        let ri = -1;
+        for (let i = 0; i < recLeg.length; i++)
+          if (recLeg[i] === e.legSeq && recCode[i] === e.code) { ri = i; break; }
+        if (ri < 0) {
+          ri = recLeg.length;
+          recLeg.push(e.legSeq);
+          recCode.push(e.code);
+          recAct.push(undefined);
+          recEsts.push(undefined);
+        }
+        if (e.classifier === 'ACT') recAct[ri] = e.recordedAt;
+        else (recEsts[ri] ??= []).push({ at: e.at, t: e.recordedAt });
       }
-      const flat = s.legs.flatMap((l) => l.milestones.map((m, mi) => ({ l, m, mi, r: rec.get(`${l.seq}|${m.code}`) })));
+      // flatten legs/milestones into parallel arrays (flatRec: index into rec*, or -1)
+      flatLeg.length = flatM.length = flatMi.length = flatRec.length = 0;
+      for (const l of s.legs)
+        for (let mi = 0; mi < l.milestones.length; mi++) {
+          const m = l.milestones[mi];
+          let ri = -1;
+          for (let i = 0; i < recLeg.length; i++)
+            if (recLeg[i] === l.seq && recCode[i] === m.code) { ri = i; break; }
+          flatLeg.push(l);
+          flatM.push(m);
+          flatMi.push(mi);
+          flatRec.push(ri);
+        }
+      const n = flatM.length;
       // when a later step was reported, scanning from the end
-      const laterAct: number[] = new Array(flat.length).fill(Infinity);
-      for (let i = flat.length - 2; i >= 0; i--) laterAct[i] = Math.min(laterAct[i + 1], flat[i + 1].r?.act ?? Infinity);
+      laterAct.length = n;
+      laterAct.fill(Infinity);
+      for (let i = n - 2; i >= 0; i--) laterAct[i] = Math.min(laterAct[i + 1], (flatRec[i + 1] >= 0 ? recAct[flatRec[i + 1]] : undefined) ?? Infinity);
       let prev = 0; // delay (h) at the last step that has actually happened
-      flat.forEach(({ l, m, mi, r }, i) => {
-        const kd = kindOf(l.mode, m.code, mi === l.milestones.length - 1);
+      for (let i = 0; i < n; i++) {
+        const l = flatLeg[i];
+        const m = flatM[i];
+        const ri = flatRec[i];
+        const kd = kindOf(l.mode, m.code, flatMi[i] === l.milestones.length - 1);
         const delay = m.act != null ? (m.act - m.plannedAt) / H : null;
         if (kd) {
           const key = `${kd}|${m.locationId}|${m.code}`;
-          let arr = this.byKey.get(key);
-          if (!arr) {
-            this.byKey.set(key, (arr = []));
-            this.meta.set(key, { kind: kd, loc: m.locationId, code: m.code, mode: l.mode });
+          const slot: Slot = { due: m.plannedAt + prev * H, party: l.partyId, obs: [], readyAt: i === 0 ? created : (flatRec[i - 1] >= 0 ? recAct[flatRec[i - 1]] : undefined) ?? Infinity, gapAt: laterAct[i] };
+          if (ri >= 0) {
+            const act = recAct[ri];
+            const actT = act ?? Infinity;
+            const ests = (recEsts[ri] ?? []).sort((x, y) => x.t - y.t);
+            for (let j = 0; j < ests.length; j++) {
+              const e = ests[j];
+              if (e.t >= actT) continue;
+              slot.obs.push({ t: e.t, until: Math.min(actT, ests[j + 1]?.t ?? Infinity), added: (e.at - m.plannedAt) / H - prev, est: true });
+            }
+            if (delay != null && act != null) slot.obs.push({ t: act, until: Infinity, added: delay - prev, est: false });
           }
-          this.parties.add(l.partyId);
-          const slot: Slot = { due: m.plannedAt + prev * H, party: l.partyId, obs: [], readyAt: i === 0 ? created : flat[i - 1].r?.act ?? Infinity, gapAt: laterAct[i] };
-          if (r) {
-            const actT = r.act ?? Infinity;
-            r.ests.sort((x, y) => x.t - y.t);
-            r.ests.forEach((e, j) => {
-              if (e.t >= actT) return;
-              slot.obs.push({ t: e.t, until: Math.min(actT, r.ests[j + 1]?.t ?? Infinity), added: (e.at - m.plannedAt) / H - prev, est: true });
-            });
-            if (delay != null && r.act != null) slot.obs.push({ t: r.act, until: Infinity, added: delay - prev, est: false });
-          }
-          arr.push(slot);
+          entries.push({ key, meta: { kind: kd, loc: m.locationId, code: m.code, mode: l.mode }, slot });
         }
         if (delay != null) prev = delay;
-      });
+      }
+      const legs: object[] = [];
+      for (const l of s.legs) {
+        legs.push(l);
+        for (const m of l.milestones) legs.push(m);
+      }
+      slotCache.set(s, { events: s.events.slice(), legs, entries });
+      add(entries);
     }
     for (const a of this.byKey.values()) a.sort((x, y) => x.due - y.due);
   }
@@ -195,6 +283,20 @@ export interface Incident {
   unadvised: number;
   newlyLate: number;
 }
+/** The queues the Radar disruption list can be filtered to (#1928): needs attention
+ *  is a critical disruption, one with a shipment the carrier has not advised, or one
+ *  that would make a shipment late; none of ours has no affected shipment. These are
+ *  the severity, unadvised, newlyLate and affected facts each incident already
+ *  states. Filtering changes only what is shown. */
+export type IncidentQueue = 'attention' | 'critical' | 'unadvised' | 'late' | 'none' | 'all';
+export function filterIncidents<T extends { affected: readonly unknown[]; newlyLate: number; severity: Severity; unadvised: number }>(rows: readonly T[], queue: IncidentQueue): T[] {
+  if (queue === 'all') return [...rows];
+  if (queue === 'attention') return rows.filter((x) => x.severity === 'critical' || x.unadvised > 0 || x.newlyLate > 0);
+  if (queue === 'critical') return rows.filter((x) => x.severity === 'critical');
+  if (queue === 'unadvised') return rows.filter((x) => x.unadvised > 0);
+  if (queue === 'late') return rows.filter((x) => x.newlyLate > 0);
+  return rows.filter((x) => x.affected.length === 0);
+}
 /** what the network is seeing at one place and step right now, flagged or not */
 export interface Level {
   loc: string;
@@ -229,11 +331,17 @@ interface Base {
 }
 const median = (xs: number[]) => {
   if (!xs.length) return 0;
-  const a = [...xs].sort((x, y) => x - y);
+  const a = sortedNums(xs);
   const m = a.length >> 1;
   return a.length % 2 ? a[m] : (a[m - 1] + a[m]) / 2;
 };
-const isSun = (t: number) => new Date(t).getUTCDay() === 0;
+/** robust spread (median absolute deviation, scaled); the centre is worked out once, not per value (#1612) */
+export const robustSd = (res: number[]) => {
+  const centre = median(res);
+  return Math.max(1.5, 1.4826 * median(res.map((x) => Math.abs(x - centre))));
+};
+// UTC Sunday by arithmetic (the epoch was a Thursday), not a fresh Date per slot (#1472)
+const isSun = (t: number) => ((Math.floor(t / D) + 4) % 7 + 7) % 7 === 0;
 const expected = (b: Base, sl: Slot) => (b.byParty.get(sl.party) ?? b.mean) + (isSun(sl.due) ? b.sunday : 0);
 
 function baseline(ix: ObsIndex, key: string, t: number): Base {
@@ -248,11 +356,16 @@ function baseline(ix: ObsIndex, key: string, t: number): Base {
   const sunday = sunRows.length >= 5 ? Math.max(0, median(sunRows.map((r) => r.v)) - median(rows.filter((r) => !isSun(r.sl.due)).map((r) => r.v))) : 0;
   const byParty = new Map<string, number>();
   const groups = new Map<string, number[]>();
-  for (const r of rows) groups.set(r.sl.party, [...(groups.get(r.sl.party) ?? []), r.v - (isSun(r.sl.due) ? sunday : 0)]);
+  for (const r of rows) {
+    const vs = groups.get(r.sl.party);
+    const v = r.v - (isSun(r.sl.due) ? sunday : 0);
+    if (vs) vs.push(v);
+    else groups.set(r.sl.party, [v]);
+  }
   for (const [p, vs] of groups) if (vs.length >= 5) byParty.set(p, median(vs));
   const b: Base = { n: rows.length, mean, sd: 1, bigRate: xs.length ? xs.filter((x) => x >= 100).length / xs.length : 0, byParty, sunday };
   const res = rows.map((r) => r.v - expected(b, r.sl));
-  b.sd = Math.max(1.5, 1.4826 * median(res.map((x) => Math.abs(x - median(res)))));
+  b.sd = robustSd(res);
   return b;
 }
 /** what the network knows at time t about shipments due at this place/step in (from, to] */

@@ -6,6 +6,7 @@ import { AiError, getSample } from '@/kernel/ai';
 import type { Filter } from '@/kernel/analytics';
 import { requestPlan } from '@/kernel/inbox';
 import { useKernel } from '@/kernel/kernel';
+import { eventKey } from '@/kernel/work';
 import { buildRows, type Row } from '@/kernel/metrics';
 import { pageWithClaude } from '@/kernel/pages/claude';
 import { fillPage } from '@/kernel/pages/fill';
@@ -141,12 +142,17 @@ export function AskPage({ question, kept, onAsk, onClose }: { question: string; 
   const filled = useMemo(() => {
     if (!spec) return null;
     const rail = railApps(path.view, path.kind);
+    const log = spec.page.blocks.some((b) => b.kind === 'changes') ? k.logNow() : null;
+    const history = log ? [...new Map([...log.archive, ...log.events].map((e) => [eventKey(e), e])).values()] : undefined;
     return fillPage(spec.page, {
       now,
       me: k.me,
       role: k.role,
       kind: k.teamKind,
       shipments: k.list,
+      events: k.events,
+      history,
+      tenders: k.tenders,
       exceptions: k.exceptions,
       rows,
       needs,
@@ -154,7 +160,7 @@ export function AskPage({ question, kept, onAsk, onClose }: { question: string; 
       costOf: k.lateCost.of!,
       app: (app: AppId, tab?: string) => shown(k.teamKind, app, tab) && (!rail || rail.includes(app)),
     });
-  }, [spec, now, k.me, k.role, k.teamKind, k.list, k.exceptions, k.plans, k.lateCost, rows, needs, path.view, path.kind]);
+  }, [spec, now, k.me, k.role, k.teamKind, k.list, k.events, k.logNow, k.tenders, k.exceptions, k.plans, k.lateCost, rows, needs, path.view, path.kind]);
   const openExc = useMemo(() => new Set(k.exceptions.filter((x) => x.state === 'open' || x.state === 'acknowledged').map((x) => x.shipmentId)), [k.exceptions]);
 
   const mine = useMemo(() => projectPages(k.events, k.me), [k.events, k.me]);

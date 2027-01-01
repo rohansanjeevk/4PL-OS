@@ -5,7 +5,7 @@ import type { Filter } from '@/kernel/analytics';
 import type { ShipmentState } from '@/kernel/types';
 import { CLIENT, LOC, PARTY } from '@/kernel/ref';
 import { MEASURE, OTHER_DEFINITIONS, buildRows } from '@/kernel/metrics';
-import { RANKABLE, rank, type PeerKind, type Ranking } from '@/kernel/peers';
+import { RANKABLE, filterRankings, rank, type PeerKind, type Ranking, type RankingQueue } from '@/kernel/peers';
 import { cx, Empty, PageHead } from './bits';
 import { Def } from './Explore';
 
@@ -29,14 +29,16 @@ export function PeersView({ f, ships }: { f: Filter; ships: Map<string, Shipment
   const [measure, setMeasure] = useState('onTime');
   const [kind, setKind] = useState<PeerKind>('carrier');
   const [carrier, setCarrier] = useState('');
+  const [queue, setQueue] = useState<RankingQueue>('all');
   const m = MEASURE[measure];
   const all = useMemo(() => rank(rows, kind, measure), [rows, kind, measure]);
   const list = kind === 'carrierLane' && carrier ? all.filter((r) => r.key === carrier) : all;
+  const shown = filterRankings(list, queue);
   const groups = useMemo(() => {
     const g = new Map<string, Ranking[]>();
-    for (const r of list) g.set(r.group, [...(g.get(r.group) ?? []), r]);
+    for (const r of shown) g.set(r.group, [...(g.get(r.group) ?? []), r]);
     return [...g.values()];
-  }, [list]);
+  }, [shown]);
   const carriers = [...new Set(all.map((r) => r.key))].sort((a, b) => name('carrier', a).localeCompare(name('carrier', b)));
   return (
     <div className="scroll-y h-full text-body" aria-label="Peers">
@@ -75,10 +77,23 @@ export function PeersView({ f, ships }: { f: Filter; ships: Map<string, Shipment
           </select>
         )}
       </div>
+      <div className="mt-2 flex flex-wrap items-center gap-1" role="group" aria-label="Peers queue">
+        {([['bottom', 'Bottom quarter'], ['middle', 'Middle half'], ['top', 'Top quarter'], ['all', 'All rankings']] as [RankingQueue, string][]).map(([val, label]) => (
+          <button key={val} aria-pressed={queue === val} onClick={() => setQueue(val)} className={cx('min-h-[36px] rounded-[4px] px-2.5 text-[12px] sm:min-h-[26px]', queue === val ? 'bg-ink text-bg' : 'hover:bg-hover')}>
+            {label}
+          </button>
+        ))}
+        <span className="ml-auto text-[12px] text-muted" data-testid="peers-queue-count">
+          {shown.length} of {list.length} shown
+        </span>
+      </div>
+      {!!list.length && !shown.length && <p className="mt-1 text-[12px] text-muted">No rankings in this queue.</p>}
       {groups.length === 0 ? (
+        list.length ? null : (
         <div className="mt-3">
           <Empty title="No peer groups to rank">A group needs at least 3 peers with a value in the period chosen.</Empty>
         </div>
+        )
       ) : (
         groups.map((g) => (
           <div key={g[0].group} className="scroll-x mt-4 max-w-[1000px]">

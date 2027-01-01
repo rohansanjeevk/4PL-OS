@@ -223,8 +223,10 @@ test('road operations: orders, a trip, loading and the driver’s proof of deliv
   await form.locator('select').nth(0).selectOption('KES');
   await form.locator('select').nth(1).selectOption('BHW');
   await form.locator('select').nth(2).selectOption('GGN');
-  await form.getByLabel('Ready (origin local time)').fill('2027-01-04T09:00');
-  await form.getByLabel('Required by (date)').fill('2027-01-08');
+  // days from today, never fixed dates: once they are past, no trip can be approved
+  const inDays = (n: number) => new Date(Date.now() + n * 864e5).toISOString().slice(0, 10);
+  await form.getByLabel('Ready (origin local time)').fill(`${inDays(6)}T09:00`);
+  await form.getByLabel('Required by (date)').fill(inDays(10));
   await form.getByRole('button', { name: 'Create order' }).click();
   await finish(app, 'Client orders');
 

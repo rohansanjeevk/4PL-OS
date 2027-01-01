@@ -1,0 +1,3 @@
+## Customs tariff: filter exemption notifications by queue (#1882)
+
+The Exemption notifications list now filters to holding now, not yet holding, ended, no dates given or all notifications, with an N of M shown count and an empty-queue message; the filter row wraps on a phone and the table scrolls sideways there instead of squeezing. The rule is defined once in `kernel/tariff.ts` (`filterExemptions`), using the same from/to meanings `exemptionsFor` already uses, so a row with no dates holds now and also sits in the no-dates queue. No metrics or README change; no new events; exemption, claim and duty rules are unchanged, and nothing is added, removed or claimed from the filter.

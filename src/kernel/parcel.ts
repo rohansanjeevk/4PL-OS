@@ -1295,6 +1295,27 @@ export function auditInvoice(
     };
   });
 }
+export type ParcelAuditQueue =
+  | "attention"
+  | "above"
+  | "unmatched"
+  | "no-sheet"
+  | "ok"
+  | "all";
+/** The invoice audit lines in one queue, by the same flag and over amount each line states. */
+export function filterParcelAuditLines(
+  lines: readonly AuditLine[],
+  queue: ParcelAuditQueue,
+): AuditLine[] {
+  if (queue === "all") return [...lines];
+  return lines.filter((l) =>
+    queue === "attention"
+      ? l.flag !== "ok"
+      : queue === "above"
+        ? l.over > PARCEL_TOL_INR
+        : l.flag === queue,
+  );
+}
 const FLAG_FINDING: Partial<
   Record<AuditFlag, { type: string; rule: string; title: string }>
 > = {

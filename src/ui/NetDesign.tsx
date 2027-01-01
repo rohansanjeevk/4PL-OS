@@ -6,7 +6,7 @@ import { densityOf } from '@/kernel/product';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useKernel } from '@/kernel/kernel';
 import { OTHER_DEFINITIONS } from '@/kernel/metrics';
-import { buildProblem, FIXED_INR, search, type Layout } from '@/kernel/netdesign';
+import { buildProblem, filterFlows, FIXED_INR, search, type FlowQueue, type Layout } from '@/kernel/netdesign';
 import { Def } from './Explore';
 import { Btn, cx, Empty, PageHead } from './bits';
 import { FirstData } from './FirstData';
@@ -51,6 +51,7 @@ export function NetDesign() {
   const solving = !!hold && !hold.exact;
   const res = useMemo(() => search(built.problem, 3), [built]);
   const [pick, setPick] = useState(0);
+  const [queue, setQueue] = useState<FlowQueue>('all');
   const current = useRef<typeof live | null>(null);
   current.current = hold?.built ?? null;
   const prove = () => {
@@ -78,6 +79,7 @@ export function NetDesign() {
   ];
   if (opt && !cols.some((c) => sameAsOption(c.l))) cols.push({ name: exact!.exact.status === 'optimal' ? 'Optimum (HiGHS)' : 'Solver’s best (HiGHS)', l: opt });
   const chosen = cols[Math.min(pick, cols.length - 1)];
+  const shownFlows = filterFlows(p.flows, chosen.l.choice, queue);
   const fac = (id: string) => p.facilities.find((f) => f.id === id)?.name ?? id;
   const closed = (l: Layout) => res.current.open.filter((x) => !l.open.includes(x));
   const opened = (l: Layout) => l.open.filter((x) => !res.current.open.includes(x));
@@ -234,6 +236,24 @@ export function NetDesign() {
           </div>
           <section aria-label="Routes in the chosen layout">
             <h3 className="mb-1 font-medium">{chosen.name}: route of each flow</h3>
+            <div className="mb-1 flex flex-wrap items-center gap-1">
+              {(
+                [
+                  ['moved', 'New route', 'Queue: flows on a new route in the chosen layout'],
+                  ['same', 'Same route', 'Queue: flows keeping today’s route in the chosen layout'],
+                  ['planned', 'Planned leg', 'Queue: flows with a leg planned from distance'],
+                  ['all', 'All flows', 'Queue: every flow in the chosen layout'],
+                ] as const
+              ).map(([v, label, aria]) => (
+                <button key={v} aria-label={aria} aria-pressed={queue === v} onClick={() => setQueue(v)} className={cx('min-h-[36px] rounded-[4px] px-2.5 text-[12px] sm:min-h-[26px]', queue === v ? 'bg-ink text-bg' : 'hover:bg-hover')}>
+                  {label}
+                </button>
+              ))}
+              <span className="ml-auto text-[12px] text-muted">
+                {shownFlows.length} of {p.flows.length} shown
+              </span>
+            </div>
+            {shownFlows.length === 0 && <p className="mb-1 text-muted">No flow in this queue.</p>}
             <div className="overflow-x-auto">
               <table className="w-full max-w-[1200px] border-collapse" aria-label="Flows and routes">
                 <thead className="text-left text-[11.5px] text-muted">
@@ -247,7 +267,7 @@ export function NetDesign() {
                   </tr>
                 </thead>
                 <tbody>
-                  {p.flows.map((f) => {
+                  {shownFlows.map((f) => {
                     const r = f.routes.find((x) => x.id === chosen.l.choice[f.id]);
                     const moved = r && r.id !== f.current;
                     return (

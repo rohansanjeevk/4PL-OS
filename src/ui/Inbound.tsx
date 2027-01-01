@@ -4,6 +4,7 @@ import { CLIENT, LOC } from '@/kernel/ref';
 import { parseCsv } from '@/kernel/intake';
 import {
   TRANSIT_DAYS,
+  filterInboundPos,
   guessPoMapping,
   lineStatus,
   linkState,
@@ -13,6 +14,7 @@ import {
   samplePoRows,
   updateErrors,
   type InboundPo,
+  type InboundQueue,
   type LineUpdate,
   type PoState,
   type SupplierLinkRow,
@@ -31,6 +33,8 @@ export function Inbound() {
   const k = useKernel();
   const pos = useMemo(() => projectInbound(k.events), [k.events]);
   const list = useMemo(() => [...pos.values()].sort((a, b) => Math.min(...a.lines.map((l) => l.dueAt)) - Math.min(...b.lines.map((l) => l.dueAt))), [pos]);
+  const [queue, setQueue] = useState<InboundQueue>('all');
+  const shown = filterInboundPos(list, queue, k.now);
   const [paste, setPaste] = useState<string | null>(null);
   const [msg, setMsg] = useState<{ ok: boolean; t: string } | null>(null);
   const live = k.workspace === 'live';
@@ -135,12 +139,26 @@ export function Inbound() {
       )}
       {!live && list.length > 0 && <p className="mt-1 text-muted">Links to suppliers are made in the live workspace, with a team database.</p>}
       {live && !k.supplierLinks && list.length > 0 && <p className="mt-1 text-muted">Links need the team database (standalone, signed in).</p>}
+      {list.length > 0 && (
+        <div className="mt-2 flex flex-wrap items-center gap-1">
+          {([['attention', 'Needs attention'], ['late', 'Late line'], ['silent', 'No word yet'], ['moving', 'On track or shipped'], ['all', 'All purchase orders']] as const).map(([v, label]) => (
+            <button key={v} aria-pressed={queue === v} onClick={() => setQueue(v)} className={cx('h-[26px] rounded-[4px] px-2.5 text-[12px]', queue === v ? 'bg-ink text-bg' : 'hover:bg-hover')}>
+              {label}
+            </button>
+          ))}
+          <span className="ml-auto self-center text-[12px] text-muted" data-testid="inbound-queue-count">
+            {shown.length} of {list.length} shown
+          </span>
+        </div>
+      )}
       {list.length === 0 ? (
         <p className="mt-2 text-muted" data-testid="inbound-none">
           No purchase order imported yet.
         </p>
+      ) : !shown.length ? (
+        <p className="mt-2 text-muted">No purchase order in this queue.</p>
       ) : (
-        list.map((p) => <Po key={p.id} p={p} link={linkOf(p.id)} made={made[p.id]} canLink={!!api && k.canWrite} onMake={() => make(p)} onRevoke={() => revoke(p)} />)
+        shown.map((p) => <Po key={p.id} p={p} link={linkOf(p.id)} made={made[p.id]} canLink={!!api && k.canWrite} onMake={() => make(p)} onRevoke={() => revoke(p)} />)
       )}
     </section>
   );

@@ -112,6 +112,17 @@ export interface ReturnsState {
   rates: ReturnRate[];
   hasSample: boolean;
 }
+/** The queues the Returns list can be filtered to (#1892): open still has a next step, in the
+ *  same meaning the header count uses; overdue is an open return with a step overdue, as the
+ *  header sub-line counts; finished has no next step (disposed or refused). Filtering changes
+ *  only what is shown; it never authorises, collects, inspects or disposes of a return. */
+export type ReturnQueue = 'open' | 'overdue' | 'finished' | 'all';
+export function filterReturns<T extends { next: Step | null; steps: readonly Pick<StepState, 'overdue'>[] }>(returns: readonly T[], queue: ReturnQueue): T[] {
+  if (queue === 'all') return [...returns];
+  if (queue === 'finished') return returns.filter((r) => !r.next);
+  if (queue === 'overdue') return returns.filter((r) => r.next && r.steps.some((s) => s.overdue));
+  return returns.filter((r) => r.next);
+}
 
 export function requestErrors(r: ReturnRequest, ship: ShipmentState | undefined, existing: ReturnState[]): string[] {
   const out: string[] = [];

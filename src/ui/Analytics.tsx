@@ -14,7 +14,7 @@ import { FactorsView } from './Factors';
 import { aboutRate } from '@/kernel/intl';
 import { useKernel } from '@/kernel/kernel';
 import { shown } from '@/kernel/teamkind';
-import { compute, onTime, type Analytics as A, type Filter } from '@/kernel/analytics';
+import { analyticsWindow, compute, onTime, type Analytics as A, type Filter } from '@/kernel/analytics';
 import { CLIENTS, CLIENT, LOC, PARTY, MODE_LABEL, MILESTONE_LABEL } from '@/kernel/ref';
 import { RULES, DERIVED_RULES } from '@/kernel/rules';
 import { Btn, cx, Empty, ModeIcon, PageHead } from './bits';
@@ -23,7 +23,7 @@ import { TabNav, usePathTabs } from './paths';
 import { day, dur, signedH } from './format';
 import { money } from '@/kernel/audit';
 import { AiError, createClaudeDoc } from '@/kernel/ai';
-import { reportSummary } from '@/kernel/aitasks';
+import { reportSummary, ruleReportSummary } from '@/kernel/aitasks';
 import type { Mode } from '@/kernel/types';
 
 const IbpCycleView = lazy(() => import('./IbpCycle').then((m) => ({ default: m.IbpCycleView })));
@@ -208,11 +208,8 @@ export function Analytics() {
   const [range, setRange] = useState<Range>('30');
   const [client, setClient] = useState('');
   const [mode, setMode] = useState('');
-  const f: Filter = useMemo(() => {
-    const now = k.now;
-    const from = range === 'mtd' ? new Date(new Date(now).getFullYear(), new Date(now).getMonth(), 1).getTime() : now - Number(range) * 864e5;
-    return { from, to: now, client: client || undefined, mode: (mode || undefined) as Mode | undefined };
-  }, [range, client, mode, k.now]);
+  const coarseNow = Math.floor(k.now / 300_000) * 300_000; // #1665: figures move on the coarse clock, not every 20 s tick
+  const f: Filter = useMemo(() => ({ ...analyticsWindow(range, coarseNow), client: client || undefined, mode: (mode || undefined) as Mode | undefined }), [range, client, mode, coarseNow]);
   const allShips = useMemo(() => (k.archived.size ? new Map([...k.archived, ...k.shipments]) : k.shipments), [k.archived, k.shipments]);
   const a = useMemo(() => compute(f, allShips, k.exceptions, k.invoices, k.contractFor, k.orders, k.loads), [f, allShips, k.exceptions, k.invoices, k.contractFor, k.orders, k.loads]);
   const [tab, setTab] = useState<'dash' | 'changes' | 'dq' | 'fc' | 'targets' | 'peers' | 'providers' | 'tree' | 'digest' | 'sql' | 'explore' | 'explain' | 'factors' | 'process' | 'value' | 'report' | 'gen' | 'co2' | 'month' | 'quality' | 'opps' | 'carriers' | 'tenders' | 'serve' | 'spend' | 'budget' | 'ownindex' | 'board' | 'cbam' | 'demand' | 'supply' | 'contracts' | 'soe' | 'stockpolicy' | 'lifecycle' | 'desk' | 'ibp' | 'horizon' | 'capa' | 'money' | 'ml' | 'apps'>('dash');
@@ -225,7 +222,7 @@ export function Analytics() {
     setExplainM(id);
     setTab('explain');
   };
-  const em = useMemo(() => emissions(allShips.values(), f), [allShips, f, k.events]);
+  const em = useMemo(() => (tab === 'co2' ? emissions(allShips.values(), f) : null), [allShips, f, k.events, tab]);
 
   // the path in view keeps its tabs in front and the rest behind "More" (#729)
   const split = usePathTabs('analytics', ANALYTICS_VIEWS.filter(([v]) => shown(k.teamKind, 'analytics', v)).map(([v]) => v), tab, setTab);
@@ -273,7 +270,7 @@ export function Analytics() {
       <div className="flex min-h-0 flex-1 flex-col xl:flex-row">
         <TabNav app="analytics" name="Analytics views" front={split.front} more={split.more} open={tab} label={(t) => ANALYTICS_VIEWS.find((x) => x[0] === t)?.[1] ?? t} onTab={setTab} />
         <div className="scroll-y min-h-0 min-w-0 flex-1">
-        {tab === 'dash' ? <Dashboard a={a} f={f} onExplain={openExplain} /> : tab === 'changes' ? <ChangesView f={f} ships={allShips} onExplain={openExplain} /> : tab === 'dq' ? <DataQualityView ships={allShips} /> : tab === 'fc' ? <ForecastsView f={f} ships={allShips} /> : tab === 'targets' ? <TargetsView f={f} ships={allShips} /> : tab === 'sql' ? <WorkbenchView /> : tab === 'digest' ? <DigestsView ships={allShips} onOpen={(t) => setTab(t === 'dq' ? 'dq' : t === 'tree' ? 'tree' : t === 'targets' ? 'targets' : 'changes')} /> : tab === 'tree' ? <KpiTreeView f={f} ships={allShips} /> : tab === 'peers' ? <PeersView f={f} ships={allShips} /> : tab === 'providers' ? <ProviderCompareView f={f} ships={allShips} /> : tab === 'value' ? <Value f={f} /> : tab === 'process' ? <ProcessMapView f={f} ships={allShips} /> : tab === 'explain' ? <Explain f={f} ships={allShips} measureId={explainM} setMeasureId={setExplainM} /> : tab === 'explore' ? <Explore f={f} ships={allShips} /> : tab === 'factors' ? <FactorsView f={f} ships={allShips} /> : tab === 'month' ? <MonthEndView f={f} /> : tab === 'quality' ? <QualityView f={f} /> : tab === 'capa' ? <Suspense fallback={<p>Loading quality improvement…</p>}><CapaView /></Suspense> : tab === 'opps' ? <OpportunitiesView f={f} /> : tab === 'carriers' ? <CarriersView f={f} /> : tab === 'tenders' ? <TendersView /> : tab === 'serve' ? <CostServeView f={f} /> : tab === 'spend' ? <SpendView /> : tab === 'budget' ? <FreightBudgetView /> : tab === 'ownindex' ? <OwnIndexView /> : tab === 'board' ? <BoardView /> : tab === 'gen' ? <GeneratedViews /> : tab === 'apps' ? <Loading><YourApps /></Loading> : tab === 'cbam' ? <CbamPack /> : tab === 'demand' ? <Loading><DemandPlanning /></Loading> : tab === 'supply' ? <Loading><SupplyPlanning /></Loading> : tab === 'money' ? <Loading><PlanMoney /></Loading> : tab === 'desk' ? <Loading><PlanningDeskView /></Loading> : tab === 'ibp' ? <Suspense fallback={<p>Loading IBP cycle…</p>}><IbpCycleView /></Suspense> : tab === 'horizon' ? <Suspense fallback={<p>Loading long horizon…</p>}><LongHorizonView /></Suspense> : tab === 'ml' ? <Loading><MlBench ships={allShips} /></Loading> : tab === 'contracts' ? <ContractLife /> : tab === 'soe' ? <SoeWeekly /> : tab === 'stockpolicy' ? <InventoryPolicy /> : tab === 'lifecycle' ? <ClientLife /> : tab === 'co2' ? <EmissionsView em={em} flow={<EmissionsFlow f={f} ships={allShips} simulated={k.workspace === 'sandbox'} />} extra={<><ClientEmissions f={f} ships={allShips} /><DecarbonProgramme ships={allShips} /></>} /> : <Report a={a} f={f} />}
+        {tab === 'dash' ? <Dashboard a={a} f={f} onExplain={openExplain} /> : tab === 'changes' ? <ChangesView f={f} ships={allShips} onExplain={openExplain} /> : tab === 'dq' ? <DataQualityView ships={allShips} /> : tab === 'fc' ? <ForecastsView f={f} ships={allShips} /> : tab === 'targets' ? <TargetsView f={f} ships={allShips} /> : tab === 'sql' ? <WorkbenchView /> : tab === 'digest' ? <DigestsView ships={allShips} onOpen={(t) => setTab(t === 'dq' ? 'dq' : t === 'tree' ? 'tree' : t === 'targets' ? 'targets' : 'changes')} /> : tab === 'tree' ? <KpiTreeView f={f} ships={allShips} /> : tab === 'peers' ? <PeersView f={f} ships={allShips} /> : tab === 'providers' ? <ProviderCompareView f={f} ships={allShips} /> : tab === 'value' ? <Value f={f} /> : tab === 'process' ? <ProcessMapView f={f} ships={allShips} /> : tab === 'explain' ? <Explain f={f} ships={allShips} measureId={explainM} setMeasureId={setExplainM} /> : tab === 'explore' ? <Explore f={f} ships={allShips} /> : tab === 'factors' ? <FactorsView f={f} ships={allShips} /> : tab === 'month' ? <MonthEndView f={f} /> : tab === 'quality' ? <QualityView f={f} /> : tab === 'capa' ? <Suspense fallback={<p>Loading quality improvement…</p>}><CapaView /></Suspense> : tab === 'opps' ? <OpportunitiesView f={f} /> : tab === 'carriers' ? <CarriersView f={f} /> : tab === 'tenders' ? <TendersView /> : tab === 'serve' ? <CostServeView f={f} /> : tab === 'spend' ? <SpendView /> : tab === 'budget' ? <FreightBudgetView /> : tab === 'ownindex' ? <OwnIndexView /> : tab === 'board' ? <BoardView /> : tab === 'gen' ? <GeneratedViews /> : tab === 'apps' ? <Loading><YourApps /></Loading> : tab === 'cbam' ? <CbamPack /> : tab === 'demand' ? <Loading><DemandPlanning /></Loading> : tab === 'supply' ? <Loading><SupplyPlanning /></Loading> : tab === 'money' ? <Loading><PlanMoney /></Loading> : tab === 'desk' ? <Loading><PlanningDeskView /></Loading> : tab === 'ibp' ? <Suspense fallback={<p>Loading IBP cycle…</p>}><IbpCycleView /></Suspense> : tab === 'horizon' ? <Suspense fallback={<p>Loading long horizon…</p>}><LongHorizonView /></Suspense> : tab === 'ml' ? <Loading><MlBench ships={allShips} /></Loading> : tab === 'contracts' ? <ContractLife /> : tab === 'soe' ? <SoeWeekly /> : tab === 'stockpolicy' ? <InventoryPolicy /> : tab === 'lifecycle' ? <ClientLife /> : tab === 'co2' ? <EmissionsView em={em!} flow={<EmissionsFlow f={f} ships={allShips} simulated={k.workspace === 'sandbox'} />} extra={<><ClientEmissions f={f} ships={allShips} /><DecarbonProgramme ships={allShips} /></>} /> : <Report a={a} f={f} />}
         </div>
       </div>
     </div>
@@ -843,6 +840,7 @@ function Report({ a, f }: { a: A; f: Filter }) {
   const k = useKernel();
   const clientId = f.client ?? '';
   const [summary, setSummary] = useState('');
+  const [summaryBy, setSummaryBy] = useState<'claude' | 'rules' | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
   const [msg, setMsg] = useState<{ ok: boolean; t: string; url?: string } | null>(null);
   const model = useTwinModel();
@@ -878,8 +876,14 @@ function Report({ a, f }: { a: A; f: Filter }) {
             setMsg(null);
             try {
               setSummary(await reportSummary(facts));
+              setSummaryBy('claude');
             } catch (e) {
-              setMsg({ ok: false, t: e instanceof AiError ? e.message : 'The summary failed.' });
+              const rule = ruleReportSummary(facts);
+              if (rule) {
+                setSummary(rule);
+                setSummaryBy('rules');
+                setMsg({ ok: false, t: `${e instanceof AiError ? e.message : 'Claude could not write the summary.'} A rule-written summary is shown; edit it before sharing.` });
+              } else setMsg({ ok: false, t: e instanceof AiError ? e.message : 'The summary failed.' });
             } finally {
               setBusy(null);
             }
@@ -887,6 +891,7 @@ function Report({ a, f }: { a: A; f: Filter }) {
         >
           {summary ? 'Rewrite the summary' : 'Add an executive summary with Claude'}
         </Btn>
+        {summary && summaryBy && <div className="text-[12.5px] text-muted">{summaryBy === 'rules' ? 'Rule-written summary (Claude unavailable), from the headline figures only.' : 'Written by Claude from the headline figures.'}</div>}
         {summary && (
           <textarea value={summary} onChange={(e) => setSummary(e.target.value)} rows={6} className="w-full rounded-[4px] border border-line bg-raise p-2 text-[16px] sm:text-[12.5px]" aria-label="Summary" />
         )}

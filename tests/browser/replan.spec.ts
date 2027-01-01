@@ -2,7 +2,15 @@
 // plan as approved with the differences. Turned down, it does not come back until the facts change; a moved pickup
 // changes them, a new proposal is raised, and approving it records the new trip on the load. The Academy's practice
 // case sets the trip up: two orders on a 7 t truck, one of them cancelled since.
-import { test, expect, type App } from './fixtures';
+import { test, expect, movableClock, type App } from './fixtures';
+import type { Locator, Page } from '@playwright/test';
+
+/** Nothing is proposed: the check starts 6 s after the facts settle (the clock is moved past it), then works in a real worker. */
+async function nothingProposed(page: Page, proposals: Locator) {
+  await page.clock.runFor(9_000);
+  await page.waitForTimeout(1_500);
+  await expect(proposals).toHaveCount(0);
+}
 
 async function openLesson(app: App, title: string) {
   const { page } = app;
@@ -20,6 +28,7 @@ async function openLesson(app: App, title: string) {
 test('a changed trip is proposed again, turned down, re-raised when the facts change, and approved', async ({ app }) => {
   test.setTimeout(180_000);
   const { page } = app;
+  await movableClock(page);
   await app.open();
   const { bar, step, ref, main } = await openLesson(app, 'When the facts change: re-planning');
   await page.locator('nav[aria-label="Apps"] button[title^="Orders"]').click();
@@ -30,6 +39,7 @@ test('a changed trip is proposed again, turned down, re-raised when the facts ch
 
   // the background check raises a proposal: one order was cancelled, so a lighter truck carries the rest
   const proposal = view.getByTestId('replan-proposal').filter({ hasText: 'Kestrel' }).first();
+  await page.clock.runFor(7_000);
   await expect(proposal).toBeVisible({ timeout: 60_000 });
   await expect(proposal.getByTestId('replan-why')).toContainText(`Order ${ref}-2 was cancelled`);
   await expect(proposal).toContainText('Tata 407 (2.5 t)');
@@ -41,8 +51,7 @@ test('a changed trip is proposed again, turned down, re-raised when the facts ch
   await proposal.getByRole('button', { name: 'Turn down' }).click();
   await expect(view.getByTestId('replan-decided').first()).toContainText('Turned down');
   await expect(view.getByTestId('replan-decided').first()).toContainText('checking with the client first');
-  await page.waitForTimeout(9_000);
-  await expect(view.getByTestId('replan-proposal')).toHaveCount(0);
+  await nothingProposed(page, view.getByTestId('replan-proposal'));
 
   // a moved pickup changes the facts: the trip is checked again and a new proposal is raised
   const watched = view.getByTestId('replan-watched').filter({ hasText: `${ref}-LD` });
@@ -54,6 +63,7 @@ test('a changed trip is proposed again, turned down, re-raised when the facts ch
   await watched.getByRole('button', { name: 'Record the moved pickup' }).click();
   await expect(watched.getByRole('status')).toContainText(`Pickup of ${ref}-1 recorded`);
   const again = view.getByTestId('replan-proposal').first();
+  await page.clock.runFor(7_000);
   await expect(again).toBeVisible({ timeout: 60_000 });
   await expect(again.getByTestId('replan-why')).toContainText(`The pickup of order ${ref}-1 moved`);
 
@@ -62,8 +72,7 @@ test('a changed trip is proposed again, turned down, re-raised when the facts ch
   await expect(step).toContainText('If you turn a proposal down', { timeout: 20_000 });
   await expect(view.getByTestId('replan-decided').first()).toContainText('Approved');
   await expect(watched).toContainText('No proposal on the current facts');
-  await page.waitForTimeout(9_000);
-  await expect(view.getByTestId('replan-proposal')).toHaveCount(0);
+  await nothingProposed(page, view.getByTestId('replan-proposal'));
   await bar.getByRole('group', { name: 'Choose an answer' }).getByRole('button', { name: 'Only when the facts behind the trip change', exact: true }).click();
   await expect(bar.getByTestId('lesson-complete')).toBeVisible({ timeout: 20_000 });
 

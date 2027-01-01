@@ -1,7 +1,7 @@
 // Ask for a screen (#1411): a page is a checked list of parts that holds no figure and cannot act; the rules read the
 // scored questions; and what a role, a team or a client may not see is left out and said.
 import { ok, done } from './_ok';
-import { TUNE, HELD, FRESH } from './askpagequestions';
+import { TUNE, HELD, FRESH, SECOND } from './askpagequestions';
 import { faults, type Got } from './_askpagescore';
 import { cautionsOf, unusedOf } from '../../src/kernel/pages/used';
 import { pageByRules } from '../../src/kernel/pages/rules';
@@ -31,6 +31,11 @@ ok('the first held-aside questions still give the right page', miss(HELD).length
 // Run once at 571b0756: 6 of 10. Four missed: "anything I should tell Aurum about" (padding), the 4PL-2612-0033 one, CMA CGM
 // and Velo. The last three were fixed after, so this set is used as well.
 ok('the ten later questions: the one miss left is the one known', miss(FRESH).map((x) => x.split(':')[0]).join() === 'anything I should tell Aurum about', miss(FRESH).join(' | '));
+// Written 31 December 2026 by Muse, who did not write the rules. First run: 12 of 24. The twelve misses were the
+// three projection questions in other words, the daily picture and triage in other words, "who is unhappy with us",
+// "greenest carrier" charted by mode, and a client threatening to leave stopped as an unknown name. The rules were
+// changed for them after, so this set is used as well: it guards against going backwards.
+ok('the second fresh set all give the right page', miss(SECOND).length === 0, miss(SECOND).join(' | '));
 const read = (q: string) => pageByRules(q, now);
 ok('“latest” is not late', !JSON.stringify(read('show me the latest shipments')).includes('"late"') && JSON.stringify(read('what is late')).includes('"late"'));
 const sends = (q: string, tab: string) => { const r = read(q); return r.kind === 'cannot' && r.open?.tab === tab && !!APP_TABS[r.open.app]?.includes(tab); };
@@ -49,7 +54,7 @@ ok('“this client” is the one open behind the question', (() => { const r = p
 // `unusedOf` now makes impossible to do quietly: it is what these hold, more than the five sentences.
 const pageOf = (q: string) => { const r = pageByRules(q, now); if (r.kind !== 'page') throw new Error(`${q}: ${r.kind}`); return r.page; };
 const left = (q: string, by: 'rules' | 'claude' = 'rules', p = pageOf(q)) => unusedOf(q, p, by).join();
-ok('nothing in the scored questions is said to be left out when it was used', [...TUNE, ...HELD, ...FRESH].filter((c) => c.want).every((c) => left(c.q) === ''), [...TUNE, ...HELD, ...FRESH].filter((c) => c.want && left(c.q)).map((c) => `${c.q}: ${left(c.q)}`).join(' | '));
+ok('nothing in the scored questions is said to be left out when it was used', [...TUNE, ...HELD, ...FRESH, ...SECOND].filter((c) => c.want).every((c) => left(c.q) === ''), [...TUNE, ...HELD, ...FRESH, ...SECOND].filter((c) => c.want && left(c.q)).map((c) => `${c.q}: ${left(c.q)}`).join(' | '));
 ok('a second name the page does not use is said', left('late shipments for Kestrel and Velo') === 'Velo' && /Rotterdam/.test(left('late shipments from Nhava Sheva to Rotterdam')) && left('Kestrel ocean and air shipments that are late') === 'air');
 ok('so is a period, an amount and a word nobody taught it', left('late shipments since monday').includes('since monday') && left('late shipments over 5 tonnes').includes('over 5 tonnes') && left('which carrier is the smelliest') === 'smelliest' && left('on time rate this quarter').includes('this quarter'));
 ok('so is a topic, whoever laid the page out', unusedOf('why does Kestrel cost so much', { blocks: [{ kind: 'figure', measure: 'onTime', filter: { client: 'KES' } }] }, 'claude').join() === 'cost' && unusedOf('Kestrel and Velo on time', { blocks: [{ kind: 'figure', measure: 'onTime', filter: { client: 'KES' } }] }, 'claude').join() === 'Velo' && unusedOf('on time by client for Kestrel and Velo', { blocks: [{ kind: 'chart', measure: 'onTime', by: 'client', filter: {} }] }, 'claude').join() === '');
@@ -57,10 +62,17 @@ ok('two of a kind stand side by side, in figures of each', ['compare kestrel and
 ok('billing goes to Freight audit; a client bleeding money is about margin', sendsTo('did delhivery overcharge us') === 'invoices' && pageOf('which client is bleeding us').blocks.some((b) => b.kind === 'chart' && b.measure === 'marginPct' && b.by === 'client'));
 ok('yesterday is a day, and what came in is listed', (() => { const h = pageOf('what landed yesterday').blocks[0].filter; return h.when === 'yesterday' && h.states?.join() === 'delivered' && pageOf('deliveries yesterday').blocks[0].filter.when === 'yesterday'; })());
 ok('the worst lane is named, by lane', pageOf('whats our worst lane').blocks.some((b) => b.kind === 'headline' && b.by === 'lane' && b.end === 'worst'));
-ok('declining says what was not understood, and never that nothing was recognised', ['anything on fire', 'what changed since yesterday', 'any carrier turning down loads', 'who should i call first'].every((q) => { const r = pageByRules(q, now); return r.kind === 'cannot' && !/recognised/.test(r.why); }) && /“fire”/.test((pageByRules('anything on fire', now) as { why: string }).why));
+ok('most shipments is a count by client, and the dearest lane is by lane', (() => { const a = pageOf('clients with the most shipments'); const b = pageOf('lane with highest cost'); return a.blocks.some((x) => x.kind === 'chart' && x.measure === 'shipments' && x.by === 'client') && b.blocks.some((x) => x.kind === 'headline' && x.by === 'lane') && left('lane with highest cost') === ''; })());
+ok('an excursion or damage shows exceptions, never weather; reefer is said unused, not a name', pageOf('temperature excursions').blocks.some((x) => x.kind === 'table' && x.of === 'exceptions') && pageOf('shipments with damage reported').blocks.some((x) => x.kind === 'table' && x.of === 'exceptions') && pageByRules('reefer shipments at risk', now).kind === 'page' && left('reefer shipments at risk') === 'reefer');
+ok('missing proof of delivery is refused honestly, with where it sits', (() => { const r = pageByRules('proof of delivery missing', now); return r.kind === 'cannot' && /proof/i.test(r.why); })());
+ok('the three projection-backed questions request their own parts', ['what changed since yesterday', 'any carrier turning down loads', 'how much money is waiting to be recovered'].every((q) => pageByRules(q, now).kind === 'page'));
+const chennai = 'are the kestrel fridges in chennai yet';
+const chennaiRead = pageByRules(chennai, now);
+ok('the Chennai clarification keeps the client in the original question', chennaiRead.kind === 'unknown-name' && chennaiRead.name.toLowerCase() === 'chennai' && chennaiRead.near.includes('Chennai port') && (() => { const q = chennai.replace(/chennai/i, 'Chennai port'); const r = pageByRules(q, now); return r.kind === 'page' && r.page.blocks.every((b) => b.filter.client === 'KES' && b.filter.place === 'INMAA') && unusedOf(q, r.page, 'rules').includes('fridges'); })());
 
 // Twenty more by the lead on f463f860: 17 good enough (right, honestly declined or flagged), 3 not. Changed for them, so used too.
 const cautions = (q: string) => cautionsOf(q, pageOf(q)).join(' ');
+ok('best client says its definition and calls remain a person’s decision', /highest on-time delivery rate/.test(cautions('who is our best client')) && /decide whom to call/.test(cautions('who should I call first')));
 ok('two periods asked about and one shown is said', /does not compare/.test(cautions('are we better than last month')) && cautions('how did we do last month') === '');
 ok('with a carrier named, “their” is the carrier', (() => { const r = pageByRules('did maersk raise their rates', now); return r.kind === 'page' && !!r.overview && r.page.blocks.every((b) => b.filter.carrier === 'MAEU' && !b.filter.client); })() && pageByRules('why do they keep escalating?', now).kind === 'which-client' && pageByRules('is Maersk any good for this client', now).kind === 'which-client');
 ok('a page of costs says it does not say why; a page of late shipments shows why and says nothing', cautions('why did costs go up') === 'This page shows costs, not why they changed.' && cautions('why is air so expensive') === 'This page shows costs, not the reason for them.' && cautions('why did margin drop') === 'This page shows margin, not why it changed.' && cautions('why are air shipments delayed') === '' && cautions('why is Kestrel unhappy?') === '');

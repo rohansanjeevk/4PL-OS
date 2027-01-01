@@ -583,6 +583,16 @@ export function newsLeads(places: PlaceNews[], reviews: Map<string, NewsReview>,
   return out.sort((a, b) => b.story.last - a.story.last);
 }
 
+export type LeadQueue = 'several' | 'one' | 'noted' | 'all';
+
+/** Queue filter for the waiting leads list, by the same source count and free-model note each lead row states;
+ *  several-sources and one-source partition the leads. */
+export function filterLeads<T extends { story: { signals: readonly unknown[] }; note?: string }>(leads: readonly T[], queue: LeadQueue): T[] {
+  if (queue === 'all') return [...leads];
+  if (queue === 'noted') return leads.filter((l) => !!l.note);
+  return leads.filter((l) => (queue === 'several' ? l.story.signals.length > 1 : l.story.signals.length === 1));
+}
+
 /** A story the free model set aside: every one of its matches sorted, none likely to affect freight. A story with any
  *  match unsorted stays a lead, so nothing is dropped on a partial run. */
 export const setAside = (story: Story, triage: Map<string, NewsTriage>) =>

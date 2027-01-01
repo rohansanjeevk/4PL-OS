@@ -12,6 +12,8 @@ import { isLate } from '@/kernel/sla';
 import type { ExceptionState, ShipmentState } from '@/kernel/types';
 import { cx } from './bits';
 import { abs, day, signedH } from './format';
+import { exceptionShape, milestoneShape } from './journeyshapes';
+import { markPath, type MarkShape } from './markshape';
 
 const H = 3600_000;
 const D = 24 * H;
@@ -388,7 +390,7 @@ export function Journey({ s, now, live, exceptions, errs, knownAt, onOpen }: { s
                   <g key={q.key}>
                     <line x1={x(q.planned)} y1={yPlan + 5} x2={x(q.at)} y2={yAct} stroke={on ? 'var(--ai)' : 'var(--axis)'} strokeWidth={on ? 1.5 : 1} strokeOpacity={on ? 1 : 0.55} />
                     {on && <rect x={x(q.planned) - 1.5} y={yPlan - 2} width={3} height={9} rx={1} fill="var(--ai)" />}
-                    <circle cx={x(q.at)} cy={yAct + barH / 2} r={on ? 5 : 3} fill={q.reported ? 'var(--raise)' : 'var(--sel)'} stroke={on ? 'var(--ai)' : q.reported ? 'var(--ink)' : 'var(--muted)'} strokeWidth={on ? 2 : 1.25} />
+                    {milestoneShape(q.reported, q.overdue) === 'triangle' ? <path data-shape="triangle" d={markPath('triangle', on ? 5 : 3)} transform={`translate(${x(q.at)} ${yAct + barH / 2})`} fill="var(--red)" stroke={on ? 'var(--ai)' : 'var(--red)'} strokeWidth={on ? 2 : 1.25} /> : <circle data-shape="circle" cx={x(q.at)} cy={yAct + barH / 2} r={on ? 5 : 3} fill={q.reported ? 'var(--raise)' : 'var(--sel)'} stroke={on ? 'var(--ai)' : q.reported ? 'var(--ink)' : 'var(--muted)'} strokeWidth={on ? 2 : 1.25} />}
                   </g>
                 );
               })}
@@ -418,7 +420,7 @@ export function Journey({ s, now, live, exceptions, errs, knownAt, onOpen }: { s
               {cluster(exceptions.filter((e) => seen(e.openedAt)).map((e) => ({ x: x(e.openedAt), e })), 14).map((c) => {
                 const bad = c.items.some((i) => i.e.severity === 'critical' || i.e.severity === 'high');
                 const colour = bad ? 'var(--red)' : c.items.some((i) => i.e.severity === 'medium') ? 'var(--amber)' : 'var(--muted)';
-                return <Mark key={c.x} x={c.x} y={yExc} n={c.items.length} fill={colour} on={sel?.id === `x${c.items[0].e.id}`} diamond />;
+                return <Mark key={c.x} x={c.x} y={yExc} n={c.items.length} fill={colour} on={sel?.id === `x${c.items[0].e.id}`} shape={exceptionShape(c.items.map((i) => i.e.severity))} />;
               })}
               {cluster(docs.filter((d) => seen(d.t)).map((d) => ({ x: x(d.t), d })), 14).map((c) => (
                 <Mark key={c.x} x={c.x} y={yDoc} n={c.items.length} fill="var(--muted)" on={sel?.id === `d${c.items[0].d.t}${c.items[0].d.name}`} />
@@ -478,6 +480,11 @@ export function Journey({ s, now, live, exceptions, errs, knownAt, onOpen }: { s
             {s.actualDelivery == null && <Key swatch={<rect x={0.5} width={11} height={7} y={2.5} rx={1.5} fill="var(--sel)" stroke="var(--axis)" />}>expected, an estimate</Key>}
             {dots && <Key swatch={<circle cx={6} cy={6} r={3.5} fill="var(--s1)" />}>1 of {DOTS} equally likely arrivals, an estimate</Key>}
             {dots && dots.late > 0 && <Key swatch={<circle cx={6} cy={6} r={3.5} fill="var(--amber)" />}>one that would be late</Key>}
+            {m.steps.some((q) => !q.overdue || q.reported) && <Key swatch={<circle cx={6} cy={6} r={3.5} fill="var(--raise)" stroke="var(--muted)" />}>reported or expected step</Key>}
+            {m.steps.some((q) => q.overdue && !q.reported) && <Key swatch={<path d={markPath('triangle', 3.5)} transform="translate(6 6)" fill="var(--red)" />}>step overdue</Key>}
+            {exceptions.some((e) => e.severity === 'critical') && <Key swatch={<path d={markPath('diamond', 3.5)} transform="translate(6 6)" fill="var(--red)" />}>critical exception</Key>}
+            {exceptions.some((e) => e.severity === 'high') && <Key swatch={<path d={markPath('triangle', 3.5)} transform="translate(6 6)" fill="var(--red)" />}>high exception</Key>}
+            {exceptions.some((e) => e.severity === 'medium') && <Key swatch={<circle cx={6} cy={6} r={3.5} fill="var(--amber)" />}>medium exception</Key>}
           </ul>
         )}
       </div>
@@ -502,17 +509,20 @@ export function Journey({ s, now, live, exceptions, errs, knownAt, onOpen }: { s
   );
 }
 
-function Mark({ x, y, n, fill, on, diamond }: { x: number; y: number; n: number; fill: string; on: boolean; diamond?: boolean }) {
+function Mark({ x, y, n, fill, on, shape }: { x: number; y: number; n: number; fill: string; on: boolean; shape?: MarkShape }) {
   return (
     <g>
       {on && <circle cx={x} cy={y} r={10} fill="none" stroke="var(--ai)" strokeWidth={1.5} />}
-      {n > 1 ? (
+      {shape ? (
+        <>
+          {shape === 'circle' ? <circle data-shape={shape} cx={x} cy={y} r={n > 1 ? 7 : 4} fill={fill} /> : <path data-shape={shape} d={markPath(shape, n > 1 ? 7 : 4)} transform={`translate(${x} ${y})`} fill={fill} />}
+          {n > 1 && <text x={x} y={y + 3.5} textAnchor="middle" fontSize={10} fontWeight={600} fill="var(--raise)">{n}</text>}
+        </>
+      ) : n > 1 ? (
         <>
           <circle cx={x} cy={y} r={7} fill={fill} />
           <text x={x} y={y + 3.5} textAnchor="middle" fontSize={10} fontWeight={600} fill="var(--raise)">{n}</text>
         </>
-      ) : diamond ? (
-        <rect x={x - 4} y={y - 4} width={8} height={8} rx={1} fill={fill} transform={`rotate(45 ${x} ${y})`} />
       ) : (
         <rect x={x - 3.5} y={y - 5} width={7} height={10} rx={1.25} fill={fill} />
       )}

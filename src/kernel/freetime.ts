@@ -1,4 +1,5 @@
 import type { Ccy } from './orders';
+import { dateFormat } from './intl';
 import { LOC } from './ref';
 
 const DAY = 864e5;
@@ -78,7 +79,7 @@ export function measure(start: number, end: number, t: Rate) {
   const elapsed = Math.max(0, Math.ceil((end - start) / DAY));
   let days = elapsed, freeUntil = start + t.freeDays * DAY;
   if ('slabs' in t && (t.skipWeekends || t.holidays.length)) {
-    const fmt = new Intl.DateTimeFormat('sv-SE', { timeZone: LOC[t.port].tz });
+    const fmt = dateFormat('sv-SE', { timeZone: LOC[t.port].tz });
     days = 0;
     let counted = 0;
     for (let i = 0; i < elapsed || counted <= t.freeDays; i++) {

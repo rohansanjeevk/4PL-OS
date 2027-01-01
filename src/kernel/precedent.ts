@@ -98,6 +98,17 @@ export interface Precedents {
   enough: boolean;
   suggestions: Suggestion[];
 }
+
+/** The queues the past-actions list filters by (#1984): the same delivered and saved rate each row states.
+ *  Saved most, saved half or fewer and not yet delivered partition the list; exactly half saved is in the
+ *  half-or-fewer queue, and an action with nothing delivered yet is in neither saved queue. */
+export type SuggestionQueue = 'savedMost' | 'savedHalfOrFewer' | 'notDelivered' | 'all';
+export function filterSuggestions<T extends { delivered: number; rate: number | null }>(suggestions: T[], queue: SuggestionQueue): T[] {
+  if (queue === 'all') return suggestions;
+  if (queue === 'notDelivered') return suggestions.filter((g) => g.delivered === 0);
+  if (queue === 'savedMost') return suggestions.filter((g) => g.rate != null && g.rate > 0.5);
+  return suggestions.filter((g) => g.rate != null && g.rate <= 0.5);
+}
 const med = (a: number[]) => {
   const s = [...a].sort((x, y) => x - y);
   return s.length ? (s.length % 2 ? s[(s.length - 1) / 2] : (s[s.length / 2 - 1] + s[s.length / 2]) / 2) : NaN;

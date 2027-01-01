@@ -69,6 +69,13 @@ export interface InstructionsState {
   ticks: Map<string, { at: number; by: string }>;
   hasSample: boolean;
 }
+/** The scopes the Handling instructions in-force list can be filtered to (#1920): one
+ *  scope kind each, in the same scope meanings each row already states. Filtering
+ *  changes only what is shown. */
+export type InstructionQueue = ScopeKind | 'all';
+export function filterInstructions<T extends Pick<Instruction, 'scope'>>(rows: readonly T[], queue: InstructionQueue): T[] {
+  return queue === 'all' ? [...rows] : rows.filter((x) => x.scope === queue);
+}
 export const tickKey = (sid: string, instructionId: string, legSeq: number) => `${sid}|${instructionId}|${legSeq}`;
 
 export function instructionErrors(i: Instruction): string[] {

@@ -1,6 +1,6 @@
 // Narrated tours for every app (#544): "Start here" remembers the role and orders the tours for it, and every step
 // of every app tour opens its app and finds the control it points at, with no errors.
-import { test, expect, loadDemo } from './fixtures';
+import { test, expect, guideAnswer, loadDemo } from './fixtures';
 
 // Drawing the 3D maps without a graphics card took over 20 s on one step on the test machines (#879). The app has flat
 // versions for browsers without 3D, which is how tests run unless they ask for it, and the tours point at the same parts
@@ -49,8 +49,7 @@ test('start here orders the tours, and every app tour finds what it points at', 
       const head = await bar.locator('span.text-ai').first().innerText();
       const step = await bar.locator('span.text-\\[14px\\]').first().innerText();
       // the guide looks for up to 3 s for each part, so wait for its answer, not a fixed time (#879)
-      await expect(bar).not.toHaveAttribute('data-step', 'looking', { timeout: 20_000 });
-      if ((await bar.getAttribute('data-step')) === 'missing') missing.push(`${head} — ${step}`);
+      if ((await guideAnswer(page)) === 'missing') missing.push(`${head} — ${step}`);
       const nextBtn = bar.getByRole('button', { name: 'Next', exact: true });
       if (!(await nextBtn.count())) break;
       await nextBtn.click();

@@ -3,7 +3,7 @@ import { useKernel } from '@/kernel/kernel';
 import type { ShipmentState } from '@/kernel/types';
 import { CLIENT, PARTY } from '@/kernel/ref';
 import { OTHER_DEFINITIONS } from '@/kernel/metrics';
-import { CHECKS, CHECK_LABEL, POOR, dataQuality, type Score } from '@/kernel/dataquality';
+import { CHECKS, CHECK_LABEL, POOR, dataQuality, filterScores, type Score, type ScoreQueue } from '@/kernel/dataquality';
 import { cx, Empty, Intro, PageHead } from './bits';
 import { Def } from './Explore';
 
@@ -15,10 +15,12 @@ export function DataQualityView({ ships }: { ships: Map<string, ShipmentState> }
   const k = useKernel();
   const dq = useMemo(() => dataQuality(ships.values(), k.now), [ships, k.now]);
   const [by, setBy] = useState<'carrier' | 'source' | 'client'>('carrier');
+  const [queue, setQueue] = useState<ScoreQueue>('all');
   const [open, setOpen] = useState<string | null>(null);
-  const rows = dq[by];
+  const all = dq[by];
+  const rows = filterScores(all, queue);
   const name = (key: string) => (by === 'carrier' ? (PARTY[key]?.name ?? key) : by === 'client' ? (CLIENT[key]?.short ?? key) : (SOURCE_WORD[key] ?? key));
-  const poor = dq.carrier.filter((x) => x.score != null && x.score < POOR);
+  const poor = filterScores(dq.carrier, 'poor');
   const sim = k.workspace === 'sandbox';
   const row = (x: Score) => (
     <Fragment key={x.key}>
@@ -91,12 +93,34 @@ export function DataQualityView({ ships }: { ships: Map<string, ShipmentState> }
           </button>
         ))}
       </div>
-      {rows.length === 0 ? (
+      {all.length > 0 && (
+        <div className="mt-2 flex flex-wrap items-center gap-1">
+          {(
+            [
+              ['poor', `Poor, under ${POOR}`],
+              ['ok', 'Not poor'],
+              ['unscored', 'Not scored yet'],
+              ['all', 'All'],
+            ] as const
+          ).map(([v, label]) => (
+            <button key={v} aria-pressed={queue === v} onClick={() => setQueue(v)} className={cx('min-h-[36px] rounded-[4px] px-2.5 text-[12.5px] sm:min-h-[28px]', queue === v ? 'bg-ink text-bg' : 'hover:bg-hover')}>
+              {label}
+            </button>
+          ))}
+          <span className="ml-auto text-[12px] text-muted" data-testid="dq-queue-count">
+            {rows.length} of {all.length} shown
+          </span>
+        </div>
+      )}
+      {all.length === 0 ? (
         <div className="mt-3">
           <Empty title="Nothing to check yet">No steps or status messages in the last 28 days.</Empty>
         </div>
+      ) : rows.length === 0 ? (
+        <p className="mt-3 text-muted">Nothing in this queue.</p>
       ) : (
-        <table className="mt-2 w-full max-w-[1200px]" aria-label="Scores">
+        <div className="overflow-x-auto">
+        <table className="mt-2 w-full min-w-[720px] max-w-[1200px]" aria-label="Scores">
           <thead>
             <tr className="border-b border-line text-left text-muted">
               <th className="py-1 font-medium">{by === 'carrier' ? 'Carrier' : by === 'source' ? 'Source' : 'Client'}</th>
@@ -112,6 +136,7 @@ export function DataQualityView({ ships }: { ships: Map<string, ShipmentState> }
           </thead>
           <tbody>{rows.map(row)}</tbody>
         </table>
+        </div>
       )}
       <p className="mt-2 text-[12px] text-muted">Click a name for each check as a share with its range.</p>
       </div>

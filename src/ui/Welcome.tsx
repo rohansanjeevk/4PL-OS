@@ -4,6 +4,7 @@ import { useState, type ReactNode } from 'react';
 import { useKernelActions, useKernelData } from '@/kernel/kernel';
 import { Btn, cx } from './bits';
 import { openDoor, type DoorId } from './useDoor';
+import { WelcomeHead } from './WelcomeHead';
 
 const line = { fill: 'none', stroke: 'var(--axis)', strokeWidth: 1.5 };
 const bar = (x: number, y: number, w: number, c = 'var(--line)') => <rect key={`${x}-${y}`} x={x} y={y} width={w} height="6" rx="3" fill={c} />;
@@ -86,12 +87,7 @@ export function Welcome({ onTour, onClose }: { onTour?: () => void; onClose: () 
   };
   const practice = k.canWrite && k.canSimulate; // not while looking at an earlier day, nor for a viewer: nothing can be made then
   return (
-    <div className="scroll-y h-full">
-      <div className="mx-auto flex min-h-full max-w-[1120px] flex-col justify-center px-4 py-8 sm:px-10">
-        <h1 className="max-w-[26ch] text-figure font-semibold tracking-tight sm:text-display">Find what carriers overcharged, and what is running late.</h1>
-        <p className="mt-2 max-w-[62ch] text-section text-muted">
-          {practice ? 'Pick one. Each opens on made-up data, so there is nothing to set up and nothing to break.' : 'No shipments in the network yet.'}
-        </p>
+    <WelcomeHead line={practice ? undefined : 'No shipments in the network yet.'}>
         {practice && <div className="mt-6 grid gap-3 lg:grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)] lg:gap-4">
           <Door id="invoices" first />
           <div className="grid gap-3 lg:gap-4">
@@ -120,7 +116,6 @@ export function Welcome({ onTour, onClose }: { onTour?: () => void; onClose: () 
             )
           )}
         </div>
-      </div>
-    </div>
+    </WelcomeHead>
   );
 }

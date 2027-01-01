@@ -4,7 +4,7 @@
 import { useMemo, useState } from 'react';
 import { useKernel } from '@/kernel/kernel';
 import { CLIENT, CLIENTS, LOC, LOCATIONS, MODE_LABEL } from '@/kernel/ref';
-import { allLanes, isSampleLane, laneById, laneDuration, laneErrors, LANE_MODES, MAX_LEGS, type Lane, type LaneLeg } from '@/kernel/lanes';
+import { allLanes, filterLanes, isSampleLane, laneById, laneDuration, laneErrors, LANE_MODES, MAX_LEGS, type Lane, type LaneLeg, type LaneQueue } from '@/kernel/lanes';
 import type { Mode } from '@/kernel/types';
 import { refId } from '@/kernel/work';
 import { useUi } from './Shell';
@@ -48,7 +48,9 @@ export function LaneBook() {
   const [tried, setTried] = useState(false);
   const [busy, setBusy] = useState(false);
   const [fail, setFail] = useState<string | null>(null);
+  const [queue, setQueue] = useState<LaneQueue>('all');
   const lanes = allLanes();
+  const shown = filterLanes(lanes, queue);
   // weather warned ahead on each lane (#418), from the warnings on the radar screen
   const wx = useMemo(() => laneWarnings(k.weatherWarnings, lanes, Date.now()), [k.weatherWarnings, lanes]);
   const draft: Lane = {
@@ -184,7 +186,21 @@ export function LaneBook() {
       {lanes.length === 0 ? (
         <p className="px-4 py-4 text-[12.5px] text-muted">No lanes yet. Add the first one above; orders, quotes and the client portal use them.</p>
       ) : (
-        <table className="w-full text-[13px]" aria-label="Lanes">
+        <>
+          <div className="flex flex-wrap items-center gap-1 px-4 pt-2" role="group" aria-label="Lanes queue">
+            {([['team', 'Added by the team'], ['sample', 'Sample'], ['client', 'For a client'], ['any', 'Any client'], ['all', 'All lanes']] as [LaneQueue, string][]).map(([val, label]) => (
+              <button key={val} aria-pressed={queue === val} onClick={() => setQueue(val)} className={cx('min-h-[36px] rounded-[4px] px-2.5 text-[12px] sm:min-h-[26px]', queue === val ? 'bg-ink text-bg' : 'hover:bg-hover')}>
+                {label}
+              </button>
+            ))}
+            <span className="ml-auto text-[12px] text-muted" data-testid="lanes-queue-count">
+              {shown.length} of {lanes.length} shown
+            </span>
+          </div>
+          {shown.length === 0 && <p className="px-4 py-3 text-[12.5px] text-muted">No lanes in this queue.</p>}
+          {shown.length > 0 && (
+            <div className="scroll-x">
+              <table className="w-full text-[13px]" aria-label="Lanes">
           <thead>
             <tr>
               <th className={head}>Lane</th>
@@ -196,7 +212,7 @@ export function LaneBook() {
             </tr>
           </thead>
           <tbody>
-            {lanes.map((l) => {
+            {shown.map((l) => {
               const sample = isSampleLane(l.id);
               return (
                 <tr key={l.id}>
@@ -240,8 +256,11 @@ export function LaneBook() {
                 </tr>
               );
             })}
-          </tbody>
-        </table>
+              </tbody>
+              </table>
+            </div>
+          )}
+        </>
       )}
     </div>
   );

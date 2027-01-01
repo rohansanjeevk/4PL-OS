@@ -3,7 +3,7 @@ import { clientWord } from '@/kernel/teamkind';
 import { useKernel } from '@/kernel/kernel';
 import { CLIENT, LOC, LOCATIONS, SAMPLE_SKUS } from '@/kernel/ref';
 import { OTHER_DEFINITIONS } from '@/kernel/metrics';
-import { UNCONFIRMED_D, lineViews, ordersByShipment, stockAtRisk, type Forecast, type LineView, type PlanLine, type SiteRisk } from '@/kernel/stock';
+import { UNCONFIRMED_D, filterSites, lineViews, ordersByShipment, stockAtRisk, type Forecast, type LineView, type PlanLine, type SiteQueue, type SiteRisk } from '@/kernel/stock';
 import { fitSteps, runTwin } from '@/kernel/twin';
 import type { ShipmentState } from '@/kernel/types';
 import { useUi } from './Shell';
@@ -29,6 +29,7 @@ export function StockPanel() {
   const [fc, setFc] = useState<{ map: Forecast; at: number } | null>(null);
   const [busy, setBusy] = useState(false);
   const [open, setOpen] = useState<string | null>(null);
+  const [queue, setQueue] = useState<SiteQueue>('all');
   const byShip = useMemo(() => ordersByShipment(k.orders), [k.orders]);
   const risk = useMemo(() => stockAtRisk(k.shipments.values(), k.now, fc?.map, byShip), [k.shipments, k.now, fc, byShip]);
   const own = useMemo(() => [...k.shipments.values()], [k.shipments]);
@@ -48,6 +49,7 @@ export function StockPanel() {
   const short = risk.lines.filter((l) => l.state === 'short');
   const units = short.reduce((a, l) => a + l.qty, 0);
   const inbound = useMemo(() => lateInboundLines(projectInbound(k.events), k.now), [k.events, k.now]);
+  const shownSites = filterSites(risk.sites, queue);
   const twinReady = own.length >= 20 || (k.radarSource === 'network' && !!k.panel?.ships.length);
   return (
     <section className="border-b border-line bg-bg" aria-label="Stock at risk">
@@ -92,7 +94,21 @@ export function StockPanel() {
         </p>
       )}
       {risk.sites.length > 0 && (
-        <table className="w-full border-collapse text-[12.5px]">
+        <div className="flex flex-wrap items-center gap-1 px-5 pb-1.5" role="group" aria-label="Stock at risk queue">
+          {([['short', 'Short'], ['at-risk-only', 'At risk only'], ['all', 'All sites']] as [SiteQueue, string][]).map(([val, label]) => (
+            <button key={val} aria-pressed={queue === val} onClick={() => setQueue(val)} className={cx('min-h-[36px] rounded-[4px] px-2.5 text-[12px] sm:min-h-[26px]', queue === val ? 'bg-ink text-bg' : 'hover:bg-hover')}>
+              {label}
+            </button>
+          ))}
+          <span className="ml-auto text-[12px] text-muted" data-testid="stock-site-queue-count">
+            {shownSites.length} of {risk.sites.length} shown
+          </span>
+        </div>
+      )}
+      {!!risk.sites.length && !shownSites.length && <p className="px-5 pb-1.5 text-[12px] text-muted">No sites in this queue.</p>}
+      {shownSites.length > 0 && (
+        <div className="overflow-x-auto">
+        <table className="w-full min-w-[720px] border-collapse text-[12.5px]">
           <thead>
             <tr className="text-[11.5px] text-muted">
               <th className="border-y border-line px-5 py-1.5 text-left font-medium">{clientWord(k.teamKind, { capital: true })} and site</th>
@@ -105,13 +121,14 @@ export function StockPanel() {
             </tr>
           </thead>
           <tbody>
-            {risk.sites.slice(0, 8).map((s) => (
+            {shownSites.slice(0, 8).map((s) => (
               <SiteRow key={s.key} s={s} open={open === s.key} onToggle={() => setOpen(open === s.key ? null : s.key)} onShip={(id) => ui.select(id)} />
             ))}
           </tbody>
         </table>
+        </div>
       )}
-      {risk.sites.length > 8 && <p className="px-5 py-1.5 text-[12px] text-muted">The 8 most urgent of {risk.sites.length} client sites.</p>}
+      {shownSites.length > 8 && <p className="px-5 py-1.5 text-[12px] text-muted">The 8 most urgent of {shownSites.length} shown client sites.</p>}
     </section>
   );
 }

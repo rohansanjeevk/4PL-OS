@@ -76,6 +76,18 @@ const SAMPLE: Lane[] = PROFILES;
 export const LANES: Lane[] = [...SAMPLE];
 const LANE: Record<string, Lane> = Object.fromEntries(SAMPLE.map((l) => [l.id, l]));
 let teamIds = new Set<string>();
+// lanes by their two ends, in book order (#1472): a screen asking per order (Trips) must not scan the whole book each time
+let byEnds = new Map<string, Lane[]>();
+const indexLanes = () => {
+  byEnds = new Map();
+  for (const l of LANES) {
+    const key = `${l.legs[0].from} ${l.legs[l.legs.length - 1].to}`;
+    const held = byEnds.get(key);
+    if (held) held.push(l);
+    else byEnds.set(key, [l]);
+  }
+};
+indexLanes();
 
 /**
  * Rebuild the book for a workspace: the sample lanes in the sandbox, none in live, then the team's own on top.
@@ -99,19 +111,29 @@ export function applyLanes(team: (Lane & { removed?: boolean })[], sandbox: bool
       teamIds.add(lane.id);
     }
   }
+  indexLanes();
 }
 
 export const allLanes = (): Lane[] => LANES;
 export const laneById = (id: string): Lane | undefined => LANE[id];
 /** A lane the simulator ships with, rather than one the team defined. */
 export const isSampleLane = (id: string) => SAMPLE.some((l) => l.id === id) && !teamIds.has(id);
+/** The queues the lane list filters by (#1964): the same source and client-scope facts each row states. */
+export type LaneQueue = 'team' | 'sample' | 'client' | 'any' | 'all';
+export function filterLanes(lanes: Lane[], queue: LaneQueue): Lane[] {
+  if (queue === 'all') return lanes;
+  if (queue === 'sample') return lanes.filter((l) => isSampleLane(l.id));
+  if (queue === 'team') return lanes.filter((l) => !isSampleLane(l.id));
+  if (queue === 'client') return lanes.filter((l) => l.clients?.length);
+  return lanes.filter((l) => !l.clients?.length);
+}
 export const laneFrom = (l: Lane) => l.legs[0].from;
 export const laneTo = (l: Lane) => l.legs[l.legs.length - 1].to;
 /** Whether a client may ship on a lane (a lane with no clients named is open to all). */
 export const laneServes = (l: Lane, clientId?: string) => !clientId || !l.clients?.length || l.clients.includes(clientId);
 /** The lanes from one place to another, optionally only those a client ships on. */
 export function lanesFor(origin: string, destination: string, clientId?: string): Lane[] {
-  return LANES.filter((l) => laneFrom(l) === origin && laneTo(l) === destination && laneServes(l, clientId));
+  return (byEnds.get(`${origin} ${destination}`) ?? []).filter((l) => laneServes(l, clientId));
 }
 export function laneLegTemplates(id: string) {
   return (LANE[id]?.legs ?? []).map((l, i) => ({ seq: i + 1, mode: l.mode, from: l.from, to: l.to, transitH: l.transitH }));

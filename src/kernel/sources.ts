@@ -22,8 +22,8 @@ import type { WeatherWarning } from './weather';
 import type { SharingBatch } from './datasharing';
 import { noFeedServer, type FeedServer } from './datafeeds';
 import { readTallyXml, writeTallyXml } from './tally';
-import { readSapOrders, readSapDeliveries, sapPracticeSamples } from './sappractice';
-import { practiceEway, practiceEinvoice } from './gstpractice/payload';
+import { readSapDeliveries, readSapOrders, readSapPurchaseOrders, sapPracticeSamples } from './sappractice';
+import { practiceEway, practiceEwayCancel, practiceEwayExtend, practiceEwayUpdateVehicle, practiceEinvoice, practiceEinvoiceCancel } from './gstpractice/payload';
 import { readRfidPractice, rfidPracticeSamples } from './tracking/rfidpractice';
 import { roadDocumentPracticeSamples, readPracticeVehicles, readPracticeLicences, checkPracticeRoadDocuments } from './roaddocpractice';
 import { readPracticeRoadTracking, roadTrackingSamples } from './tracking/practice';
@@ -34,7 +34,7 @@ import { overhaulPracticeSample, readOverhaulPractice } from './overhaulpractice
 import { railPracticeSamples, readRailPractice } from './railpractice';
 import { practiceEdi990Sample, practiceEdiSample, readPracticeEdi } from './edi/practice';
 import { readDynamicsOrders, dynamicsPracticeSample } from './dynamicspractice';
-import { readZohoOrders, zohoPracticeSample } from './zohopractice';
+import { readZohoOrders, readZohoPurchaseOrders, zohoPracticeSample } from './zohopractice';
 import { latestPyJobRun, type PyJobRunView } from './pyjobs';
 
 /** Journeys from the wider network (beyond the shipments tracked in this store), as known at a moment. */
@@ -123,7 +123,7 @@ export const sources: {
   practiceRail: { enabled: false; samples: typeof railPracticeSamples; read: typeof readRailPractice };
   practiceNetSuite: { live: false; sample: typeof netSuitePracticeSample; orders: typeof readNetSuiteOrders };
   /** Illustrative sandbox GST drafts only; no provider is connected. */
-  practiceGst: { enabled: false; eway: typeof practiceEway; einvoice: typeof practiceEinvoice };
+  practiceGst: { enabled: false; eway: typeof practiceEway; ewayCancel: typeof practiceEwayCancel; ewayExtend: typeof practiceEwayExtend; ewayUpdateVehicle: typeof practiceEwayUpdateVehicle; einvoice: typeof practiceEinvoice; einvoiceCancel: typeof practiceEinvoiceCancel };
   /** Offline sample messages only; no provider is connected or polls without a key. */
   practiceRfid: { enabled: false; samples: typeof rfidPracticeSamples; read: typeof readRfidPractice };
   practiceRoadDocuments: { enabled: false; samples: typeof roadDocumentPracticeSamples; vehicles: typeof readPracticeVehicles; licences: typeof readPracticeLicences; check: typeof checkPracticeRoadDocuments };
@@ -140,7 +140,7 @@ export const sources: {
   practiceOndcStatus: { sample: typeof ondcStatusPracticeSample; read: typeof readOndcStatusPractice };
   practiceOverhaul: { sample: typeof overhaulPracticeSample; read: typeof readOverhaulPractice };
   practiceSapTm: { sample: typeof sapTmPracticeSample; read: typeof readSapTmPractice };
-  practiceSap: { live: false; sample: typeof sapPracticeSamples; orders: typeof readSapOrders; deliveries: typeof readSapDeliveries };
+  practiceSap: { live: false; sample: typeof sapPracticeSamples; orders: typeof readSapOrders; deliveries: typeof readSapDeliveries; purchases: typeof readSapPurchaseOrders };
   /** Recorded VDA 5050 robot messages replayed in the sandbox's 3D warehouse (#281): a file, or the sample. No broker is
    *  connected (live: false); loaded on demand so the first screen does not carry it. Throws outside the sandbox */
   practiceRobots: {
@@ -156,7 +156,7 @@ export const sources: {
   practiceFourKites: { sample: typeof fourKitesPracticeSample; read: typeof readFourKitesPractice };
   practiceDynamics: { live: false; sample: typeof dynamicsPracticeSample; orders: typeof readDynamicsOrders };
   /** Synthetic Zoho Books sales orders, offline and sandbox only. */
-  practiceZoho: { live: false; sample: typeof zohoPracticeSample; orders: typeof readZohoOrders };
+  practiceZoho: { live: false; sample: typeof zohoPracticeSample; orders: typeof readZohoOrders; purchases: typeof readZohoPurchaseOrders };
   /** the simulator's hidden world: an answer key for scoring the radar and the twin. Null in production. */
   truth: World | null;
   /** customs duty and tax rates by HS code (#103). The built-in table holds sample rates; live shipments get no duty estimate from it */
@@ -186,7 +186,7 @@ export const sources: {
   practiceAir: { enabled: false, samples: airPracticeSamples, read: readAirPractice },
   practiceRail: { enabled: false, samples: railPracticeSamples, read: readRailPractice },
   practiceNetSuite: { live: false, sample: netSuitePracticeSample, orders: readNetSuiteOrders },
-  practiceGst: { enabled: false, eway: practiceEway, einvoice: practiceEinvoice },
+  practiceGst: { enabled: false, eway: practiceEway, ewayCancel: practiceEwayCancel, ewayExtend: practiceEwayExtend, ewayUpdateVehicle: practiceEwayUpdateVehicle, einvoice: practiceEinvoice, einvoiceCancel: practiceEinvoiceCancel },
   practiceRfid: { enabled: false, samples: rfidPracticeSamples, read: readRfidPractice },
   practiceRoadDocuments: { enabled: false, samples: roadDocumentPracticeSamples, vehicles: readPracticeVehicles, licences: readPracticeLicences, check: checkPracticeRoadDocuments },
   practiceRoadTracking: { enabled: false, samples: roadTrackingSamples, read: readPracticeRoadTracking },
@@ -199,7 +199,7 @@ export const sources: {
   practiceOndcStatus: { sample: ondcStatusPracticeSample, read: readOndcStatusPractice },
   practiceOverhaul: { sample: overhaulPracticeSample, read: readOverhaulPractice },
   practiceSapTm: { sample: sapTmPracticeSample, read: readSapTmPractice },
-  practiceSap: { live: false, sample: sapPracticeSamples, orders: readSapOrders, deliveries: readSapDeliveries },
+  practiceSap: { live: false, sample: sapPracticeSamples, orders: readSapOrders, deliveries: readSapDeliveries, purchases: readSapPurchaseOrders },
   practiceRobots: {
     live: false,
     read: async (ws, name, text) => (await import('./robotreplay')).readRecording(ws, name, text),
@@ -212,7 +212,7 @@ export const sources: {
   lenders: { live: false, load: async (ws) => (ws === 'sandbox' ? [(await import('./lenders/simulated')).simulatedLender] : []) },
   practiceFourKites: { sample: fourKitesPracticeSample, read: readFourKitesPractice },
   practiceDynamics: { live: false, sample: dynamicsPracticeSample, orders: readDynamicsOrders },
-  practiceZoho: { live: false, sample: zohoPracticeSample, orders: readZohoOrders },
+  practiceZoho: { live: false, sample: zohoPracticeSample, orders: readZohoOrders, purchases: readZohoPurchaseOrders },
   truth: LIVE_WORLD,
   duty: sampleDutyTable,
   tariff: logTariff,

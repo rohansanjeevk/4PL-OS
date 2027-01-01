@@ -1,0 +1,4 @@
+---
+section: session-log
+---
+- Incremental projector appends (#1472): profiling the fold’s neighbouring paths offline at 10,000 (seed 1472, 105,332 events) put a full projection and `flatten` at about 100 ms each, a one-event append through `makeProjector` at about 45 ms (about 33 ms of it regrouping and re-fingerprinting the whole log), snapshot reuse at about 45 ms, `eventVersions` at about 25 ms, the analytics compute at about 20 ms and an unchanged-array tick at about 6 ms. The projector now validates that the kept events stand identical at the head of the new array and groups/fingerprints only the appended tail (a touched shipment’s entry is copied first; a shorter, replaced or middle-inserted log regroups in full), taking the append to about 9 ms; seeded hash at 2,000 unchanged and every step checked against a full replay (`scale1472incrementaltest`).

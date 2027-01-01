@@ -25,7 +25,7 @@ import { ExportXlsx } from './xlsx';
 import { fmtKg, partsText } from '@/kernel/carbon';
 import { CLIENT, MODE_LABEL } from '@/kernel/ref';
 import { MEASURE } from '@/kernel/metrics';
-import type { TrackRow } from '@/kernel/client';
+import { nextStepTimeNote, type TrackRow } from '@/kernel/client';
 import { Btn, cx, Empty, ModeIcon, Stat, Waiting } from './bits';
 import { abs, day, signedH } from './format';
 
@@ -311,7 +311,7 @@ function Shipments({ view, now, tracking, custody }: { view: PortalView; now: nu
                   </td>
                   <td className={cx('tnum pr-2 text-right', r.lateH >= 24 && 'font-semibold text-red')}>{signedH(r.lateH)}</td>
                   <td className="pr-2">{r.last ? `${r.last.what}, ${r.last.where}, ${abs(r.last.at)}` : <span className="text-muted">none yet</span>}</td>
-                  <td className="pr-2">{r.next ? `${r.next.what}, ${r.next.where}, ${abs(r.next.at)}` : <span className="text-muted">{r.delivered ? 'delivered' : 'none planned'}</span>}</td>
+                  <td className="pr-2">{r.next ? `${r.next.what}, ${r.next.where}, ${abs(r.next.at)} (${nextStepTimeNote(r.next, now)})` : <span className="text-muted">{r.delivered ? 'delivered' : 'none planned'}</span>}</td>
                   <td className="tnum pr-2 text-right">{r.co2MeasuredKg > 0 ? partsText({ estimatedKg: r.co2Kg, measuredKg: r.co2MeasuredKg }) : fmtKg(r.co2Kg)}</td>
                   <td className="mono text-[11.5px] text-muted">
                     {Object.entries(r.refs)
@@ -560,6 +560,7 @@ function Quotes({ clientId, quotes, now, lanesError, onRequest, onAnswer }: { cl
         <div className="mb-4 rounded-[6px] border border-line bg-raise p-3">
           <QuoteRequestForm
             clientId={clientId}
+            audience="client"
             submitLabel="Send the request"
             onCancel={() => setAsking(false)}
             onSubmit={async (r) => {

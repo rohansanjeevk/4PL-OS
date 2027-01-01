@@ -1,0 +1,3 @@
+## Weather warned ahead: filter the warning list by queue (#1926)
+
+The Weather warned ahead list now filters to warnings on our lanes, with shipments due, touching none, under way, to come, or all warnings, with an N of M shown count and an empty-queue message; the filter row wraps on a phone with taller buttons there, and the detail beside it follows the filtered list. The rule is defined once in `kernel/weather.ts` (`filterWarnings`), using the idle, due and started facts each row already states, so filter and rows never disagree. No metrics or README change; no new events; warning entry, matching and delay-assumption rules are unchanged, and nothing is recorded from the filter.

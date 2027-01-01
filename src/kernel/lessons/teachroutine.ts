@@ -58,5 +58,5 @@ export const TEACH_LESSON: Lesson = {
       { show: { ...ON_TAB, target: 'Teach a routine' } },
     ),
   ],
-  wrap: 'Say what you do, see it on past cases, and let it prove itself unseen. If you change its steps, it is a new routine and starts in shadow mode again.',
+  wrap: 'Say what you do, see it on past cases, and let it prove itself unseen. If your own handling shows a pattern, a routine may be offered from it: only a suggestion, and nothing runs until you teach, test and switch it on. If you change its steps, it is a new routine and starts in shadow mode again.',
 };

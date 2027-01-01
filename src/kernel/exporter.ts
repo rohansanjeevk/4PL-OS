@@ -48,6 +48,21 @@ export function compareDocumentSet(docs: readonly Doc[]): DocumentDifference[] {
   return out;
 }
 
+export type DifferenceQueue = 'quantity' | 'terms' | 'parties' | 'hs' | 'all';
+
+const QUEUE_FIELDS: Record<Exclude<DifferenceQueue, 'all'>, readonly FieldKey[]> = {
+  quantity: ['pieces', 'grossWeightKg'],
+  terms: ['value', 'incoterm'],
+  parties: ['shipper', 'consignee'],
+  hs: ['hsCodes'],
+};
+
+/** Queue filter for the differences list, by the same field each difference row states; the four queues partition the differences. */
+export function filterDifferences<T extends { field: FieldKey }>(differences: readonly T[], queue: DifferenceQueue): T[] {
+  if (queue === 'all') return [...differences];
+  return differences.filter((d) => QUEUE_FIELDS[queue].includes(d.field));
+}
+
 export interface HsSuggestion { code: string; description: string; terms: string[]; confidence: 'strong' | 'partial' }
 const STOP = new Set(['and', 'the', 'for', 'with', 'other', 'parts', 'products', 'product', 'goods', 'articles', 'including', 'excluding', 'made', 'from']);
 const terms = (s: string) => [...new Set((s.toLowerCase().match(/[a-z0-9]{3,}/g) ?? []).filter((w) => !STOP.has(w)))];

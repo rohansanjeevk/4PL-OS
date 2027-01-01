@@ -70,6 +70,25 @@ export interface Driver {
   mix: number; // the group's share of the book changed
   total: number;
 }
+export type DriverQueue = 'raised' | 'lowered' | 'none' | 'new' | 'gone' | 'all';
+/** Queue filter for the driver table, by the same total effect and before/now presence each row states;
+ *  raised, lowered and no effect partition the groups, at the same threshold the row shows as no effect. */
+export function filterDrivers<T extends Pick<Driver, 'total' | 'valueBefore' | 'valueNow'>>(drivers: readonly T[], queue: DriverQueue): T[] {
+  switch (queue) {
+    case 'raised':
+      return drivers.filter((d) => d.total >= 1e-12);
+    case 'lowered':
+      return drivers.filter((d) => d.total <= -1e-12);
+    case 'none':
+      return drivers.filter((d) => Math.abs(d.total) < 1e-12);
+    case 'new':
+      return drivers.filter((d) => d.valueBefore == null);
+    case 'gone':
+      return drivers.filter((d) => d.valueNow == null);
+    case 'all':
+      return [...drivers];
+  }
+}
 export interface Explanation {
   measure: Measure;
   dim: Dimension;

@@ -72,3 +72,15 @@ things and must enforce deletion before any real document is collected or shared
 
 No wording, retention period or legal basis has been approved by this code. No live collection, sharing,
 training or model promotion is enabled.
+
+## Replacing a reader: the promotion gate
+
+`kernel/readerpromotion.ts` (`readerPromotion`, #1370 part 3) decides from supplied scores only whether a
+candidate reader may replace the current one. Both runs must name the same held-out made-up set, cover the
+same document types with the same pages and expected rows, and add up from type to overall. The candidate
+must be no worse on any document type or measure (amounts right, rows missed, rows invented, totals
+right) and strictly better overall on at least one measure with none worse. A missing type, a different
+set, real-document scores, or counts that do not add up are refused with reasons, and every decision
+carries the caveat that made-up pages flatter every reader. The gate runs no reader, calls no model,
+collects nothing and deploys nothing (`deploys: false`); a person still decides whether to replace a
+reader, and a pass here does not prove performance on real documents.

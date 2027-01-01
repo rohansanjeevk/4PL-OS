@@ -4,7 +4,7 @@ import { useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { CHARGE_LABEL } from '@/kernel/audit';
 import { exactMoney } from '@/kernel/intl';
-import { SIM_NOTE, packManifest, when, type DisputePack, type PackLine } from '@/kernel/dispute';
+import { SIM_NOTE, filterPackLines, packManifest, when, type DisputePack, type PackLine, type PackLineQueue } from '@/kernel/dispute';
 import { useKernel } from '@/kernel/kernel';
 import { Picture } from './DriverPod';
 import { saveFile } from './Integrity';
@@ -65,14 +65,35 @@ function LineEvidence({ l, ccy, print }: { l: PackLine; ccy: DisputePack['ccy'];
 
 /** The evidence, on screen. */
 export function PackEvidence({ pack }: { pack: DisputePack }) {
+  const [queue, setQueue] = useState<PackLineQueue>('all');
+  const shown = filterPackLines(pack.lines, queue);
   return (
     <details className="rounded-[4px] border border-line bg-panel px-3 py-2 text-[12.5px]" data-testid="dispute-pack" open>
       <summary className="cursor-pointer font-medium">
         Evidence for {pack.lines.length} line{pack.lines.length === 1 ? '' : 's'}: {pack.attached.length} item{pack.attached.length === 1 ? '' : 's'} to attach, {pack.missing.length} not held
       </summary>
       {pack.simulated && <p className="mt-2 text-amber">{SIM_NOTE}</p>}
+      <div className="mt-2 flex flex-wrap items-center gap-1">
+        {(
+          [
+            ['attention', 'Not held', 'Queue: dispute lines with evidence not held'],
+            ['complete', 'Complete', 'Queue: dispute lines with nothing missing'],
+            ['pod', 'Proof of delivery', 'Queue: dispute lines with proof of delivery held'],
+            ['passage', 'Contract passage', 'Queue: dispute lines with a contract passage held'],
+            ['all', 'All lines', 'Queue: every dispute line in the pack'],
+          ] as const
+        ).map(([v, label, aria]) => (
+          <button key={v} aria-label={aria} aria-pressed={queue === v} onClick={() => setQueue(v)} className={cx('min-h-[36px] rounded-[4px] px-2.5 text-[12px] sm:min-h-[26px]', queue === v ? 'bg-ink text-bg' : 'hover:bg-hover')}>
+            {label}
+          </button>
+        ))}
+        <span className="ml-auto text-[12px] text-muted">
+          {shown.length} of {pack.lines.length} shown
+        </span>
+      </div>
+      {shown.length === 0 && <p className="mt-2 text-muted">No line in this queue.</p>}
       <ul className="mt-2 space-y-2">
-        {pack.lines.map((l) => (
+        {shown.map((l) => (
           <LineEvidence key={l.n} l={l} ccy={pack.ccy} />
         ))}
       </ul>
