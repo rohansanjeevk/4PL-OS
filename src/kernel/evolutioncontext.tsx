@@ -23,19 +23,40 @@ const autoSaved = () => {
 };
 
 let loading: Promise<unknown> | null = null;
-/** Ask for the controller now (a screen that uses it is opening); once only. */
-export const loadEvolution = () => (loading ??= import('./evolution'));
+const asked: (() => void)[] = [];
+/** Ask for the controller now (a screen that uses it is opening); once only. Asking also mounts it:
+ *  EvolutionHost hears the ask and mounts as soon as the module arrives, not at the next idle moment. */
+export const loadEvolution = () => {
+  if (!loading) {
+    loading = import('./evolution');
+    for (const f of asked.splice(0)) f();
+  }
+  return loading;
+};
 
-/** Mounts the controller beside the shell once the browser is idle, so its bench and autonomous
- *  effects run as before, only starting after the first paint instead of before it (#2123). */
+let registered: (() => void) | null = null;
+const whenRegistered = () => new Promise<void>((resolve) => (registered = resolve));
+
+/** Mounts the controller beside the shell: at idle in the background, so its bench and autonomous
+ *  effects run as before, only starting after the first paint instead of before it (#2123) — or at
+ *  once when a screen asks for it through loadEvolution, whichever comes first. */
 export function EvolutionHost() {
   const [Host, setHost] = useState<React.ComponentType | null>(null);
   useEffect(() => {
     let live = true;
-    const start = () => void loadEvolution().then((m) => live && setHost(() => (m as typeof import('./evolution')).EvolutionController));
-    const idle = (window as unknown as { requestIdleCallback?: (cb: () => void, opts: { timeout: number }) => void }).requestIdleCallback;
-    if (idle) idle(start, { timeout: 2000 });
-    else setTimeout(start, 1000);
+    let started = false;
+    const start = () => {
+      if (started) return;
+      started = true;
+      void loadEvolution().then((m) => live && setHost(() => (m as typeof import('./evolution')).EvolutionController));
+    };
+    if (loading) start();
+    else {
+      asked.push(start);
+      const idle = (window as unknown as { requestIdleCallback?: (cb: () => void, opts: { timeout: number }) => void }).requestIdleCallback;
+      if (idle) idle(start, { timeout: 2000 });
+      else setTimeout(start, 1000);
+    }
     return () => {
       live = false;
     };
@@ -53,6 +74,8 @@ export function EvolutionLightProvider({ children }: { children: React.ReactNode
       setApi(next);
     }
     setAutonomous((v) => (v === next.autonomous ? v : next.autonomous));
+    registered?.();
+    registered = null;
   }, []);
   return <Ctx.Provider value={{ autonomous, api, register }}>{children}</Ctx.Provider>;
 }
@@ -69,7 +92,7 @@ export const useEvolutionLight = () => useLight().autonomous;
 /** For screens that use the controller: waits for it (Suspense), asking for it at once. */
 export const useEvolution = (): EvolutionApi => {
   const { api } = useLight();
-  if (!api) throw loadEvolution();
+  if (!api) throw Promise.all([loadEvolution(), whenRegistered()]);
   return api;
 };
 
