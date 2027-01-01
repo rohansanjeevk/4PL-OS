@@ -19,7 +19,7 @@ import { Btn, cx, Stat, Waiting } from './bits';
 import { loadXlsx, readFileRows, saveFile } from './xlsx';
 import { day } from './format';
 import { prospectErrorText } from './prospectErrorText';
-import { askHeadline, asking, looked, nothingFound, testedOn, testedShort, withoutRates, askKinds, askLines, askSheets, askTitle } from './asking';
+import { askHeadline, asking, looked, nothingFound, tested, testedOn, testedShort, withoutRates, askKinds, askLines, askSheets, askTitle } from './asking';
 import { ColumnsNeeded, ColumnSelect, GaveWayNote, Held, ListsAllQuestion, oneAmount, ReadAsLine, sentTwice, withoutRefusal, type ListsAll } from './checkreads';
 import { chooseColumn, type GaveWay } from './columnchoice';
 import { FILE_HELP, labelOf, plainly, termsIn } from './freightwords';
@@ -812,7 +812,7 @@ function Report({ r, who, from, words, rates, page: public_, next }: { page: boo
             {testedOn(r).map((x) => (
               <tr key={x.what} className="tnum border-b border-line2">
                 <td className={td}>{x.what}</td>
-                <td className={cx(td, 'text-right')}>{x.n === r.tested.bills ? `${x.n === 1 ? 'the' : 'all'} ${looked(r).replace(/^1 /, '')}` : `${x.n.toLocaleString('en-IN')} of ${looked(r)}`}</td>
+                <td className={cx(td, 'text-right')}>{x.n === tested(r).bills ? `${x.n === 1 ? 'the' : 'all'} ${looked(r).replace(/^1 /, '')}` : `${x.n.toLocaleString('en-IN')} of ${looked(r)}`}</td>
               </tr>
             ))}
           </tbody>

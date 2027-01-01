@@ -50,11 +50,12 @@ const n = (x: number) => x.toLocaleString('en-IN');
 /** "2 of 3 lines have something to ask about": a count, not a rate, because it is about this person's own few files. */
 export const askLines = (r: ProspectReport) => (!r.lineErrors.n ? { count: 'None', what: 'of the lines could be checked' } : { count: `${n(r.lineErrors.k)} of ${n(r.lineErrors.n)}`, what: `${r.unchecked.length ? 'checked lines' : 'lines'} ${r.lineErrors.k === 1 ? 'has' : 'have'} something to ask about` });
 
+export const tested = (r: ProspectReport) => r.tested ?? { bills: r.counts.invoices, prices: 0, tax: 0, totals: 0, sums: 0 };
 const bills = (x: number) => `${n(x)} bill${x === 1 ? '' : 's'}`;
-export const looked = (r: ProspectReport) => bills(r.tested.bills);
+export const looked = (r: ProspectReport) => bills(tested(r).bills);
 /** What was really tested, and on how many bills: nothing is named that the file did not let the check look at. */
 export function testedOn(r: ProspectReport): { what: string; short: string; n: number }[] {
-  const t = r.tested;
+  const t = tested(r);
   return [
     { what: 'Billed twice', short: 'repeats', n: t.bills },
     { what: 'Price against the agreed rate', short: 'prices', n: t.prices },
@@ -65,7 +66,7 @@ export function testedOn(r: ProspectReport): { what: string; short: string; n: n
 }
 const and = (xs: string[]) => (xs.length > 1 ? `${xs.slice(0, -1).join(', ')} and ${xs[xs.length - 1]}` : xs[0] ?? '');
 export const testedShort = (r: ProspectReport) => `for ${and(testedOn(r).map((x) => x.short))}`;
-const wasTested = (r: ProspectReport) => `${looked(r)} ${r.tested.bills === 1 ? 'was' : 'were'} looked at for ${and(testedOn(r).map((x) => (x.n === r.tested.bills ? x.short : `${x.short} (on ${n(x.n)})`)))}`;
+const wasTested = (r: ProspectReport) => `${looked(r)} ${tested(r).bills === 1 ? 'was' : 'were'} looked at for ${and(testedOn(r).map((x) => (x.n === tested(r).bills ? x.short : `${x.short} (on ${n(x.n)})`)))}`;
 /** What was found, in two or three words, when there is no amount to ask about. The audit says in `cannotSay` when that is no clean bill of health. */
 export const nothingFound = (r: ProspectReport, rates: boolean) => (r.queries.length || !rates ? 'No clear mistake' : r.cannotSay ? 'No price checked' : 'Nothing to ask about');
 
@@ -117,7 +118,7 @@ export function askSheets(r: ProspectReport, who: string, from?: Record<number, 
   const lines = rates ? askLines(r) : { count: looked(r), what: `looked at ${testedShort(r)}` };
   // without rates no price was compared, so no row may say that lines were checked against them
   const named = (row: Record<string, unknown>) => (rates ? row : row.item === 'Not checked (see that sheet)' ? { ...row, item: 'Prices not compared (see that sheet)' } : row);
-  const mine = { ...r, byKind: askKinds(r.findings), assumptions: [...testedOn(r).map((x) => `Checked, ${x.what.toLowerCase().replace(/^gst/, 'GST')}: ${n(x.n)} of ${bills(r.tested.bills)}`), ...r.assumptions, ...limits.map((l) => `Not looked at: ${l}`)] };
+  const mine = { ...r, byKind: askKinds(r.findings), assumptions: [...testedOn(r).map((x) => `Checked, ${x.what.toLowerCase().replace(/^gst/, 'GST')}: ${n(x.n)} of ${bills(tested(r).bills)}`), ...r.assumptions, ...limits.map((l) => `Not looked at: ${l}`)] };
   const own = (s: SheetSpec): SheetSpec => {
     if (rates) return s;
     // the page shows no agreed amount and compares no price, and neither does the file
