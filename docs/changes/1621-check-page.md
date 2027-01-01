@@ -7,3 +7,6 @@
 - The check is one component, used by the page and by Freight audit → Prospect audit in the app.
 - **Fixed, in the app too:** choosing your own file after opening the sample prospect kept the sample's rates, so real invoices could be checked against made-up ones. The sample's files are now cleared first.
 - **In the app too:** when many rows are read from PDFs, only those in doubt are shown at first, the confirm button stays in reach, and freight terms have plainer names.
+- The report opens on its answer, then what to do next, then the findings. It lists what was checked, by kind, and on how many bills. Finding nothing is never said as if the bills were right when no price was checked.
+- The page asks only for the columns it could not find. A file that looks like a ledger or an estimate is called one, and the visitor has the last word. Where a column the page had guessed is chosen for something else, the visitor's choice wins, and the page says so.
+- **In the app too:** the report's heading gives full dates, with the year.

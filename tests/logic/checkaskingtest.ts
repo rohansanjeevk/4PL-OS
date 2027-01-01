@@ -3,6 +3,7 @@ import * as React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { ok, done } from './_ok';
 import { askHeadline, asking, askKinds, askLines, askSheets, askTitle, nothingFound, withoutRates } from '../../src/ui/asking';
+import { plainly } from '../../src/ui/freightwords';
 import { chooseColumn } from '../../src/ui/columnchoice';
 import { Held, ListsAllQuestion, oneAmount, ReadAsLine, sentTwice, withoutRefusal } from '../../src/ui/checkreads';
 import { auditProspect, guessProspect, type ProspectReport } from '../../src/kernel/prospect';
@@ -42,6 +43,7 @@ ok('no rates: the lines left over are counted once, whole', own.uncheckedByReaso
 ok('no rates: what else the audit says of the file is kept', withoutRates({ ...alone, coverage: [...alone.coverage, 'One entry was reversed in the file.'] }).coverage.at(-1) === 'One entry was reversed in the file.');
 const ownSummary = askSheets(own, '', undefined, [], false)[0];
 ok('no rates: nor does the Excel file', !!ownSummary.note?.includes(bills) && ownSummary.rows.some((x) => String(x.item).startsWith('Prices not compared')) && !ownSummary.rows.some((x) => /checked against|your rates/i.test(String(x.item))), ownSummary.rows.map((x) => x.item).join(' | '));
+ok('a count of none not checked is left out', plainly(asking('11 lines were checked against the contract; 0 could not be, listed with the reason.')) === '11 lines were checked against the rates you gave.' && /; 3 could not be/.test(plainly('11 lines were checked; 3 could not be, listed with the reason.')));
 const ownBook = askSheets(own, '', undefined, [], false);
 const ownCells = ownBook.flatMap((s) => [s.title, s.note ?? '', ...s.columns.map((c) => c.label), ...s.rows.flatMap((x) => s.columns.map((c) => x[c.key])).filter((v): v is string => typeof v === 'string')]);
 ok('no rates: no sheet, heading or cell speaks of an agreed rate or amount, or of lines not checked', own.findings.length > 0 && !ownCells.some((c) => /agreed amount|the agreed rates or|^not checked|why not checked|worked out from the rate/i.test(c)), ownCells.filter((c) => /agreed|not checked/i.test(c)).slice(0, 4).join(' | '));
