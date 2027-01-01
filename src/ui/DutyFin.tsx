@@ -9,6 +9,7 @@ import { dutyFinSummary } from '@/kernel/metrics';
 import { Btn } from './bits';
 import { QueueFilter, queueShown, type QueueOption } from './QueueFilter';
 import { day } from './format';
+import { PracticeDutyFeeRate } from './PracticeDutyFeeRate';
 
 const inr = (v: number) => `₹${Math.round(v).toLocaleString('en-IN')}`;
 
@@ -102,6 +103,7 @@ export function DutyFinPanel() {
           })}
         </tbody>
       </table>
+      <PracticeDutyFeeRate assessments={shown} requests={st} />
       {!shown.length && <p className="mt-1 text-[12px] text-muted">No simulated assessments in this queue.</p>}
     </section>
   );

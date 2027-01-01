@@ -1593,3 +1593,6 @@ export function turnedOut(chosen: { good: number; n: number }, other: { good: nu
   const m = { id: 'turned-out', kind: 'rate', better: 'high', calc: (rs: Row[]) => ({ value: rs.length ? rs.filter((r) => r.onTime).length / rs.length : null, n: rs.length }) } as unknown as Measure;
   return change(m, rows(chosen), rows(other)).verdict;
 }
+
+export { practiceDutyFeeRate } from './dutyfinpracticerate';
+export const PRACTICE_DUTY_FEE_RATE_DEFINITION = 'The illustrative full fee divided by the practice amount, multiplied by 365 over the term in days and by 100. This is simple annualisation, not APR or a loan.';
