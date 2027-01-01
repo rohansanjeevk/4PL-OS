@@ -1,6 +1,6 @@
 // What the audit's readers say about a file beside its rows (#1628), and the questions that follow.
 import { useMemo, type ReactNode } from 'react';
-import { PROSPECT_FIELDS, prospectTable, type ProspectFile, type ProspectPack, type ProspectRead, type ProspectReport } from '@/kernel/prospect';
+import { PROSPECT_FIELDS, prospectColumns, prospectMissing, type ProspectFile, type ProspectPack, type ProspectRead, type ProspectReport } from '@/kernel/prospect';
 import type { Field, RowError, SheetMapping } from '@/kernel/sheets';
 import { Btn, cx } from './bits';
 import type { GaveWay } from './columnchoice';
@@ -40,6 +40,7 @@ export function ReadAsLine({ r }: { r: ReadAs }) {
         {part('Tax', r.tax)}
         {r.total && part('Bill total', [r.total])}
         {part('Left out', r.leftOut)}
+        {r.notes?.map((x) => <li key={x}>{x}</li>)}
       </ul>
     </div>
   );
@@ -79,12 +80,13 @@ export function GaveWayNote({ f, gave }: { f: ProspectFile; gave?: GaveWay[] }) 
 }
 const listed = (xs: string[]) => (xs.length > 1 ? `${xs.slice(0, -1).join(', ')} and ${xs.at(-1)}` : xs[0]);
 /** What was looked for in the headings and not found, and only the choices that are needed; the rest wait under "More columns". */
-export function ColumnsNeeded({ f, name, rows, map, keys, gave, refused, another, onMap }: { gave?: GaveWay[]; /** the button for another file, where not one heading was known */ another?: ReactNode; f: ProspectFile; name: string; rows: string[][]; map: SheetMapping; keys: string[]; refused?: ProspectRead<unknown>['refused']; onMap: (m: SheetMapping) => void }) {
+export function ColumnsNeeded({ f, name, rows, map, keys, gave, not, refused, another, onMap }: { gave?: GaveWay[]; /** it is something else than a list of bills */ not?: ProspectRead<unknown>['notBills']; /** the button for another file, where not one heading was known */ another?: ReactNode; f: ProspectFile; name: string; rows: string[][]; map: SheetMapping; keys: string[]; refused?: ProspectRead<unknown>['refused']; onMap: (m: SheetMapping) => void }) {
   const fields = PROSPECT_FIELDS[f].fields;
-  const headers = useMemo(() => prospectTable(rows, f).headers.filter(Boolean), [rows, f]);
+  const headers = useMemo(() => prospectColumns(rows, f).headers, [rows, f]);
   const label = (x: Field) => labelOf(x.label).toLowerCase();
-  const missing = fields.filter((x) => x.required && !map[x.key]);
-  const select = (x: Field) => <ColumnSelect key={x.key} field={x} headers={headers} map={map} wrong={(x.required && !map[x.key]) || refused?.field === x.key || (!!refused && map[x.key] === refused.column)} onMap={onMap} />;
+  const lacks = prospectMissing(rows, f, map);
+  const missing = fields.filter((x) => lacks.includes(x.label));
+  const select = (x: Field) => <ColumnSelect key={x.key} field={x} headers={headers} map={map} wrong={missing.includes(x) || refused?.field === x.key || (!!refused && map[x.key] === refused.column)} onMap={onMap} />;
   const wrong = refused && fields.find((x) => x.key === refused.field);
   // one column chosen for two things: either may be the one to change, so both are shown and the reason already says what to do
   const both = !!refused && fields.filter((x) => map[x.key] === refused.column).length > 1;
@@ -92,7 +94,8 @@ export function ColumnsNeeded({ f, name, rows, map, keys, gave, refused, another
     <div className="space-y-3" data-testid={`columns-${f}`}>
       {another && (
         <>
-          <p className="text-body font-medium">This does not look like a list of {f === 'shipments' ? 'shipments' : f}.</p>
+          <p className="text-body font-medium">{not ? `This looks like ${not.looksLike}.` : `This does not look like a list of ${f}.`}</p>
+          {not && <p className="max-w-[70ch] text-body">{not.why} {not.bring}</p>}
           {another}
         </>
       )}
@@ -102,17 +105,17 @@ export function ColumnsNeeded({ f, name, rows, map, keys, gave, refused, another
           {refused.why.replace(/\bEquipment\b/, labelOf('Equipment'))}
           {!both && ` Choose another column for ${labelOf(wrong?.label ?? refused.field)}, below.`}
         </p>
-      ) : missing.length > 0 ? (
+      ) : not ? null : missing.length > 0 ? (
         <p className="max-w-[70ch] text-body" role="status">
           We looked for {listed(missing.map(label))} in the headings of {name} and did not find {missing.length === 1 ? 'it' : 'them'}. Choose the column that holds {missing.length === 1 ? 'it' : 'each'}{another ? ' if this is the right file' : ', or choose another file'}.
         </p>
       ) : (
         <p className="max-w-[70ch] text-body" role="status">No row of {name} could be read with these columns. Check each one, or choose another file.</p>
       )}
-      <div className="grid gap-x-3 gap-y-2 sm:grid-cols-2">{fields.filter((x) => keys.includes(x.key)).map(select)}</div>
+      {!not && <div className="grid gap-x-3 gap-y-2 sm:grid-cols-2">{fields.filter((x) => keys.includes(x.key)).map(select)}</div>}
       <details>
-        <summary className="cursor-pointer text-[12px] text-muted">More columns</summary>
-        <div className="mt-2 grid gap-x-3 gap-y-2 sm:grid-cols-2">{fields.filter((x) => !keys.includes(x.key)).map(select)}</div>
+        <summary className="cursor-pointer text-[12px] text-muted">{not ? 'It is a list of bills: choose its columns' : 'More columns'}</summary>
+        <div className="mt-2 grid gap-x-3 gap-y-2 sm:grid-cols-2">{fields.filter((x) => not || !keys.includes(x.key)).map(select)}</div>
       </details>
     </div>
   );

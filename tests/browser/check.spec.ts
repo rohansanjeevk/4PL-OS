@@ -110,7 +110,7 @@ test('own files are checked here: no request carries them and nothing keeps them
   await expect(report(page)).toContainText(/Invoices dated 5 Dec 2026 to 9 Dec 2026 · prepared \d+ \w+ \d{4}/);
   // the first line, the four figures and the notes say the same: three bills looked at, and no price compared
   await expect(page.getByTestId('prospect-headline')).toContainText('The 3 bills were looked at for repeats');
-  await expect(page.getByTestId('prospect-figures')).toContainText(/Looked at3 billsfor repeats, sums and taxNot comparedPricesno agreed rates were given/);
+  await expect(page.getByTestId('prospect-figures')).toContainText(/Looked at3 billsfor repeats, and for sums and tax where shownNot comparedPricesno agreed rates were given/);
   await expect(report(page)).not.toContainText(/was not checked|lines? not checked|could be checked|checked against|the rates you gave/i);
   if (shots) await page.screenshot({ path: `${shots}/norates-1440.png` });
   // the made-up example does not stand above a real result
@@ -253,6 +253,30 @@ test('a file with columns missing: one sentence, and only the choices that are n
   await expect(page.getByTestId('understood-1')).toContainText('Repeated column heading "Amount"; rename the columns so each has a distinct name.');
   await expect(page.getByTestId('understood-1')).not.toContainText('left out');
   await expect(needs).toHaveCount(0);
+  expect(seen.errors).toEqual([]);
+});
+
+test('a ledger is called one, with what to bring; a two-row heading is read, and the file’s own headings are the choices', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  const seen = await open(page);
+  const file = page.getByLabel('Carrier invoices file');
+  const needs = page.getByTestId('columns-invoices');
+  await file.setInputFiles(csv('ledger.csv', 'Heronsgate Haulage\nLedger account\nDate,Particulars,Debit,Credit,Balance\n03/11/2026,Freight for the month,,500,500'));
+  await expect(needs.locator('p').first()).toHaveText('This looks like a ledger.');
+  await expect(needs).toContainText('export the Purchase Register');
+  await expect(needs.getByText('Choose another file', { exact: true })).toBeInViewport({ ratio: 1 });
+  await expect(needs.locator('select:visible')).toHaveCount(0);
+  await expect(step(page, 2)).toBeDisabled();
+  if (shots) await page.screenshot({ path: `${shots}/ledger-390.png` });
+  // a heading over two rows, with a column for each charge
+  await file.setInputFiles(csv('two.csv', 'Bill,Bill,Transporter,LR,Route,Route,Charges,Charges,Bill\nNo,Date,Name,No,From,To,Freight,Loading,Total\nT/1,03/11/2026,Heronsgate Haulage,LR1,Pune,Delhi,45000,500,45500\nT/2,05/11/2026,Heronsgate Haulage,LR2,Pune,Delhi,45000,500,45500'));
+  await expect(page.getByTestId('understood-1')).toContainText('2 invoices from 1 carrier, November 2026');
+  await step(page, 1).click();
+  await page.locator('#step-1').getByText('Columns', { exact: true }).click();
+  const choices = await page.getByLabel('Column for Carrier').locator('option').allTextContents();
+  console.log(`choices: ${choices.join(' | ')}`);
+  expect(choices.join(), 'no name of our own, and no hidden mark').not.toMatch(/\u200b|Column it came from|Difference from the total/);
+  await expect(page.getByLabel('Column for Carrier')).not.toHaveValue('');
   expect(seen.errors).toEqual([]);
 });
 

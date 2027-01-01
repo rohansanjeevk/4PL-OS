@@ -53,13 +53,8 @@ export const askLines = (r: ProspectReport) => (!r.lineErrors.n ? { count: 'None
 /** What a report on the invoices alone went through: a bill with no total or no tax on it has none to check. */
 export const looked = (r: ProspectReport) => `${n(r.counts.invoices)} bill${r.counts.invoices === 1 ? '' : 's'}`;
 const LOOKED = 'looked at for repeats, and for sums and tax where the bill shows them';
-/** Why finding nothing is no clean bill of health: said in place of "Nothing to ask about". */
-export function cannotSay(r: ProspectReport, rates: boolean): string | undefined {
-  if (!rates) return 'This does not say the prices are right.';
-  return r.lineErrors.n ? undefined : 'No line could be compared with the rates you gave, so this does not say the bills are right.';
-}
-/** What was found, in two or three words, when there is no amount to ask about. */
-export const nothingFound = (r: ProspectReport, rates: boolean) => (rates && !r.lineErrors.n ? 'Could not be checked' : r.queries.length ? 'No clear mistake' : rates ? 'Nothing to ask about' : 'No repeat or wrong sum');
+/** What was found, in two or three words, when there is no amount to ask about. The audit says in `cannotSay` when that is no clean bill of health. */
+export const nothingFound = (r: ProspectReport, rates: boolean) => (r.queries.length || !rates ? 'No clear mistake' : r.cannotSay ? 'No price checked' : 'Nothing to ask about');
 
 /** With no rates given, no line was held to a price, and the notes say what was done instead. */
 export function withoutRates(r: ProspectReport): ProspectReport {
@@ -86,10 +81,10 @@ export function askHeadline(r: ProspectReport, rates: boolean): string {
   const look = r.queries.length;
   const also = look ? ` ${n(look)} thing${look === 1 ? ' is' : 's are'} also worth a look, below.` : '';
   const found = r.recoverableInr > 0 ? `${money(Math.round(r.recoverableInr), 'INR')} to ask about, out of ${billed} billed` : '';
-  if (!rates) return `${found || `${look ? 'No clear mistake' : 'No repeat, wrong sum or wrong tax'} was found in the ${billed} billed`}. The ${looked(r)} ${r.counts.invoices === 1 ? 'was' : 'were'} ${LOOKED}. No agreed rates were given, so no price was compared.${found ? '' : ` ${cannotSay(r, rates)}`}${also}`;
+  const none = 'No agreed rates were given, so no price was compared.';
+  if (!rates) return found ? `${found}. The ${looked(r)} ${r.counts.invoices === 1 ? 'was' : 'were'} ${LOOKED}. ${none}${also}` : `No clear mistake was found in the ${billed} billed. ${none} ${r.cannotSay ?? 'This doesn’t say the prices are right.'}${also}`;
   const not = r.uncheckedInr > 0 ? ` ${money(Math.round(r.uncheckedInr), 'INR')} was not checked.` : '';
-  const why = cannotSay(r, rates);
-  if (!found && why) return `${why}${not}${also}`;
+  if (!found && r.cannotSay) return `${r.cannotSay}${not}${also}`;
   return `${found || `${look ? 'No clear mistake' : 'Nothing to ask about'} was found in the ${billed} billed`}, compared with the rates you gave.${not}${also}`;
 }
 

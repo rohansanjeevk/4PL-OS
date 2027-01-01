@@ -9,9 +9,9 @@
 // page into rows (kernel/prospectpdf.ts) that a person confirms (ProspectPdf.tsx) before they count as the invoice file.
 // It takes no kernel and no store, so it cannot write to them.
 import { lazy, Suspense, useEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from 'react';
-import { auditProspect, FINDING_LABEL, headline, PROSPECT_FIELDS, prospectTable, readProspectInvoices, readProspectRates, readProspectShipments, reportSheets, type ProspectFile, type ProspectLeg, type ProspectLine, type ProspectPack, type ProspectRate, type ProspectRead, type ProspectReport } from '@/kernel/prospect';
+import { auditProspect, FINDING_LABEL, headline, PROSPECT_FIELDS, prospectColumns, prospectMissing, readProspectInvoices, readProspectRates, readProspectShipments, reportSheets, type ProspectFile, type ProspectLeg, type ProspectLine, type ProspectPack, type ProspectRate, type ProspectRead, type ProspectReport } from '@/kernel/prospect';
 import { SAMPLE_PROSPECT, sampleProspect } from '@/kernel/prospectsample';
-import { guessMapping, missingFields, toWorkbook, type SheetMapping } from '@/kernel/sheets';
+import { toWorkbook, type SheetMapping } from '@/kernel/sheets';
 import { money } from '@/kernel/audit';
 import type { PdfFile } from '@/kernel/prospectpdf';
 import type { PdfAgreement } from '@/kernel/prospectratespdf';
@@ -19,7 +19,7 @@ import { Btn, cx, Stat, Waiting } from './bits';
 import { loadXlsx, readFileRows, saveFile } from './xlsx';
 import { day } from './format';
 import { prospectErrorText } from './prospectErrorText';
-import { askHeadline, asking, cannotSay, looked, nothingFound, withoutRates, askKinds, askLines, askSheets, askTitle } from './asking';
+import { askHeadline, asking, looked, nothingFound, withoutRates, askKinds, askLines, askSheets, askTitle } from './asking';
 import { ColumnsNeeded, ColumnSelect, GaveWayNote, Held, ListsAllQuestion, oneAmount, ReadAsLine, sentTwice, withoutRefusal, type ListsAll } from './checkreads';
 import { chooseColumn, type GaveWay } from './columnchoice';
 import { FILE_HELP, labelOf, plainly, termsIn } from './freightwords';
@@ -244,14 +244,14 @@ export function InvoiceCheck({ now, samples, ratesOptional = false, words, runSa
       const rows = all.map((x) => (EXAMPLE.test(x[0] ?? '') ? [] : x));
       const examples = all.filter((x) => EXAMPLE.test(x[0] ?? '')).length;
       own();
-      set({ ...kept, files: { ...kept.files, [f]: { name: file.name, ...(examples ? { examples } : {}), rows, map: guessMapping(prospectTable(rows, f).headers, PROSPECT_FIELDS[f].fields) } }, simulated: false, report: null, ...(f === 'invoices' ? { review: undefined } : f === 'rates' ? { rateReview: undefined, listsAll: undefined } : {}) });
+      set({ ...kept, files: { ...kept.files, [f]: { name: file.name, ...(examples ? { examples } : {}), rows, map: prospectColumns(rows, f).map } }, simulated: false, report: null, ...(f === 'invoices' ? { review: undefined } : f === 'rates' ? { rateReview: undefined, listsAll: undefined } : {}) });
     } catch {
       setErr('This file could not be read. Save it as an Excel (.xlsx) or CSV file, then choose it again.');
     }
   };
   const sample = () => {
     const p = sampleProspect(now);
-    const slot = (name: string, rows: string[][], f: ProspectFile): Slot => ({ name, rows, map: guessMapping(prospectTable(rows, f).headers, PROSPECT_FIELDS[f].fields) });
+    const slot = (name: string, rows: string[][], f: ProspectFile): Slot => ({ name, rows, map: prospectColumns(rows, f).map });
     set({ who: SAMPLE_PROSPECT, files: { invoices: slot('sample-invoices.xlsx', p.invoices, 'invoices'), rates: slot('sample-rate-sheet.xlsx', p.rates, 'rates'), shipments: slot('sample-shipments.xlsx', p.shipments, 'shipments') }, simulated: true, report: null });
   };
   // the made-up company in one press: its files are chosen, and the audit runs once they have been read
@@ -280,7 +280,7 @@ export function InvoiceCheck({ now, samples, ratesOptional = false, words, runSa
     const bad = new Set(p.planted.filter((x) => ['base_overcharge', 'no_basis', 'total_mismatch', 'duplicate_line'].includes(x.kind)).map((x) => x.invoice));
     const pick = samplePdfInvoices(now).filter((x) => bad.has(x.invoice));
     const one = ['BHL', 'SAC', 'KRW'].flatMap((c) => pick.filter((x) => x.invoice.startsWith(c)).slice(0, c === 'KRW' ? 1 : 2));
-    const slot = (name: string, rows: string[][], f: ProspectFile): Slot => ({ name, rows, map: guessMapping(prospectTable(rows, f).headers, PROSPECT_FIELDS[f].fields) });
+    const slot = (name: string, rows: string[][], f: ProspectFile): Slot => ({ name, rows, map: prospectColumns(rows, f).map });
     set({ who: SAMPLE_PROSPECT, files: { rates: slot('sample-rate-sheet.xlsx', p.rates, 'rates'), shipments: slot('sample-shipments.xlsx', p.shipments, 'shipments') }, simulated: true, report: null });
     await openPdfs(one.map((x) => ({ name: x.name, blob: new Blob([x.bytes as BlobPart], { type: 'application/pdf' }) })), true);
   };
@@ -290,7 +290,7 @@ export function InvoiceCheck({ now, samples, ratesOptional = false, words, runSa
     setStep('Making the sample PDFs…');
     const { sampleRatePdfs } = await import('@/kernel/prospectratespdfsample');
     const p = sampleProspect(now);
-    const slot = (name: string, rows: string[][], f: ProspectFile): Slot => ({ name, rows, map: guessMapping(prospectTable(rows, f).headers, PROSPECT_FIELDS[f].fields) });
+    const slot = (name: string, rows: string[][], f: ProspectFile): Slot => ({ name, rows, map: prospectColumns(rows, f).map });
     set({ who: SAMPLE_PROSPECT, files: { invoices: slot('sample-invoices.xlsx', p.invoices, 'invoices'), shipments: slot('sample-shipments.xlsx', p.shipments, 'shipments') }, simulated: true, report: null });
     await openPdfs(sampleRatePdfs(now).map((x) => ({ name: x.name, blob: new Blob([x.bytes as BlobPart], { type: 'application/pdf' }) })), true, 'rates');
   };
@@ -343,9 +343,10 @@ export function InvoiceCheck({ now, samples, ratesOptional = false, words, runSa
     const keys = new Set(before?.rows === file.rows ? before.keys : []);
     // two heading rows, or one heading twice, are put right in the file and not by choosing
     if (read.errors.some((e) => /^(More than one possible header|Repeated column heading)/.test(e.msg))) return [];
-    for (const x of PROSPECT_FIELDS[f].fields) if ((x.required && !file.map[x.key]) || (read.refused && (read.refused.field === x.key || file.map[x.key] === read.refused.column))) keys.add(x.key);
+    const missing = prospectMissing(file.rows, f, file.map);
+    for (const x of PROSPECT_FIELDS[f].fields) if (missing.includes(x.label) || (read.refused && (read.refused.field === x.key || file.map[x.key] === read.refused.column))) keys.add(x.key);
     // not one heading was known when the file came: it is likely the wrong file
-    const strange = before?.rows === file.rows ? before.strange : !Object.values(file.map).some(Boolean);
+    const strange = before?.rows === file.rows ? before.strange : !!read.notBills || !Object.values(file.map).some(Boolean);
     columnsAsked.current[f] = { rows: file.rows, keys: [...keys], strange };
     return [...keys];
   };
@@ -355,7 +356,7 @@ export function InvoiceCheck({ now, samples, ratesOptional = false, words, runSa
   const need: CheckParts['need'] = (f) => {
     const keys = columnsFor(f);
     const file = st.files[f];
-    if (file && keys.length) return { open: true, columns: true, body: <ColumnsNeeded key={file.name} f={f} name={file.name} rows={file.rows} map={file.map} keys={keys} gave={file.gave} refused={reads[f]?.refused} onMap={onMap(f)} another={columnsAsked.current[f]?.strange && <ChooseFile f={f} bare chosen fromPdf={false} busy={!!step} onOpen={(files) => openAll(f, files)} onRemove={() => onRemove(f)} />} /> };
+    if (file && (keys.length || reads[f]?.notBills)) return { open: true, columns: true, body: <ColumnsNeeded key={file.name} f={f} name={file.name} rows={file.rows} map={file.map} keys={keys} gave={file.gave} not={reads[f]?.notBills} refused={reads[f]?.refused} onMap={onMap(f)} another={columnsAsked.current[f]?.strange && <ChooseFile f={f} bare chosen fromPdf={false} busy={!!step} onOpen={(files) => openAll(f, files)} onRemove={() => onRemove(f)} />} /> };
     if (f === 'rates' && asksAll && !reads.rates?.refused) return { open: !st.listsAll, columns: false, body: <ListsAllQuestion value={st.listsAll} onAnswer={onListsAll} /> };
     return null;
   };
@@ -498,8 +499,8 @@ function ChooseFile({ f, bare, chosen, fromPdf, busy, onOpen, onRemove }: { f: P
 }
 function FileSlot({ f, bare, asked, help, slot, result: read, asksAll, listsAll, onListsAll, busy, onOpen, onReview, onMap, onRemove }: { /** the page asks for its columns itself, above */ asked: boolean; asksAll: boolean; listsAll?: ListsAll; onListsAll: (a: ListsAll) => void; f: ProspectFile; bare?: boolean; help?: string; slot?: Slot; result: ProspectRead<unknown> | null; busy: boolean; onOpen: (files: File[]) => void; onReview: () => void; onMap: (m: SheetMapping) => void; onRemove: () => void }) {
   const spec = PROSPECT_FIELDS[f];
-  const headers = useMemo(() => (slot ? prospectTable(slot.rows, f).headers.filter(Boolean) : []), [slot, f]);
-  const missing = slot ? missingFields(slot.map, spec.fields) : [];
+  const headers = useMemo(() => (slot ? prospectColumns(slot.rows, f).headers : []), [slot, f]);
+  const missing = slot ? prospectMissing(slot.rows, f, slot.map) : [];
   const fromPdf = !!slot?.pdf || !!slot?.agreements;
   const refused = read?.refused;
   const readAs = read?.readAs;
@@ -667,14 +668,14 @@ function Report({ r, who, from, words, rates, page: public_, next }: { page: boo
 
         <div className={cx('my-3 grid rounded-[4px] border border-line md:grid-cols-4', public_ ? 'grid-cols-2 print:!grid-cols-2' : 'grid-cols-1 min-[480px]:grid-cols-2')} data-testid="prospect-figures">
           {ask && !r.recoverableInr ? (
-            <Stat label="What was found" value={nothingFound(r, rates)} sub={r.queries.length ? 'see what is also worth a look, below' : !rates ? 'in the bills themselves' : r.lineErrors.n ? 'in the lines that could be checked' : 'the reasons are below'} />
+            <Stat label="What was found" value={nothingFound(r, rates)} sub={r.queries.length ? 'see what is also worth a look, below' : !rates ? 'in the bills themselves' : r.cannotSay ? 'the reasons are below' : 'in the lines that could be checked'} />
           ) : ask ? (
             <Stat label="To ask about" value={inr(r.recoverableInr)} sub={r.recoverableRateSheetInr ? `${inr(r.recoverableRateSheetInr)} of it holds only if your rates list every charge you agreed` : rates ? 'from the rates you gave and the invoices themselves' : 'from the invoices themselves'} tone={r.recoverableInr ? 'red' : undefined} />
           ) : (
             <Stat label={rates ? 'Recoverable on the contract' : 'Recoverable from the invoices alone'} value={inr(r.recoverableInr)} sub={r.recoverableRateSheetInr ? `${inr(r.recoverableRateSheetInr)} of it rests on the rate sheet listing every allowed charge` : 'from the rate cards and the invoices themselves'} tone={r.recoverableInr ? 'red' : 'ok'} />
           )}
           <Stat label="Billed" value={inr(r.billedInr)} sub={`${r.counts.lines.toLocaleString('en-IN')} invoice line${r.counts.lines === 1 ? '' : 's'}`} />
-          {ask && !rates ? <Stat label="Looked at" value={looked(r)} sub="for repeats, sums and tax" /> : ask ? <Stat label="Lines" value={askLines(r).count} sub={askLines(r).what} /> : (
+          {ask && !rates ? <Stat label="Looked at" value={looked(r)} sub="for repeats, and for sums and tax where shown" /> : ask ? <Stat label="Lines" value={askLines(r).count} sub={askLines(r).what} /> : (
             <Stat label="Lines with a finding" value={r.lineErrors.n ? `${Math.round((r.lineErrors.k / r.lineErrors.n) * 1000) / 10}%` : '–'} sub={r.lineErrors.text} />
           )}
           {ask && !rates ? <Stat label="Not compared" value="Prices" sub="no agreed rates were given" /> : <Stat label="Not checked" value={inr(r.uncheckedInr)} sub={ask && !r.unchecked.length ? 'every line was checked' : `${r.unchecked.length.toLocaleString('en-IN')} line${r.unchecked.length === 1 ? '' : 's'}; the reasons are below`} tone={r.uncheckedInr ? 'amber' : undefined} />}
@@ -703,7 +704,7 @@ function Report({ r, who, from, words, rates, page: public_, next }: { page: boo
             </tbody>
           </table>
         ) : (
-          <p className="text-[12.5px] text-muted">{ask ? cannotSay(r, rates) ? `${rates ? '' : 'No repeat, wrong sum or wrong tax to ask about was found. '}${cannotSay(r, rates)}` : `${r.queries.length ? 'No clear mistake' : 'Nothing to ask about'} was found in the lines that could be checked.` : 'Nothing billed above what the contract supports was found in the lines that could be checked.'}</p>
+          <p className="text-[12.5px] text-muted">{ask ? r.cannotSay ? r.cannotSay : `${r.queries.length ? 'No clear mistake' : 'Nothing to ask about'} was found in the lines that could be checked.` : 'Nothing billed above what the contract supports was found in the lines that could be checked.'}</p>
         )}
 
         {r.findings.length > 0 && (
