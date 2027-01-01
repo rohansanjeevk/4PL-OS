@@ -8,6 +8,7 @@ import { filterPins, moved, type Board as BoardT, type Pin, type PinQueue } from
 import { questionView } from '@/kernel/boardquestion';
 import { ViewRender } from './Evolution';
 import { Btn, cx, Empty, PageHead, Waiting } from './bits';
+import { QueueFilter, queueShown, type QueueOption } from './QueueFilter';
 
 /** Personal board: ask for a chart in plain words, pin it, arrange it, share it read-only. */
 export function BoardView() {
@@ -23,7 +24,15 @@ export function BoardView() {
   const shared = [...k.boards.values()].filter((b) => b.owner !== k.me && b.shared && b.pins.length);
   const board = viewing === k.me ? mine : (k.boards.get(viewing) ?? mine);
   const own = board.owner === k.me;
-  const shown = filterPins(board.pins, queue);
+  const queueOptions: QueueOption<PinQueue>[] = (
+    [
+      ['question', 'By rule', 'Queue: pinned charts built by rule'],
+      ['query', 'Saved queries', 'Queue: pinned charts from saved queries'],
+      ['module', 'Written by Claude', 'Queue: pinned charts written in the sandbox'],
+      ['all', 'All pins', 'Queue: every pinned chart'],
+    ] as const
+  ).map(([v, label, aria]) => [v, label, aria, filterPins(board.pins, v).length]);
+  const shown = queueShown(board.pins, filterPins(board.pins, queue), queueOptions.map((o) => o[3]));
   const byRules = () => {
     const v = questionView(q.trim(), k.list, k.exceptions, k.now);
     setDraft({ spec: v, title: v.title, q: q.trim() });
@@ -113,23 +122,7 @@ export function BoardView() {
         <Empty title="Nothing pinned yet">Ask for a chart above and pin it. It will be here, up to date, every time.</Empty>
       ) : (
         <>
-          <div className="flex flex-wrap items-center gap-1 border-b border-line px-5 py-2" role="group" aria-label="Pinned chart queue">
-            {(
-              [
-                ['question', 'By rule', 'Queue: pinned charts built by rule'],
-                ['query', 'Saved queries', 'Queue: pinned charts from saved queries'],
-                ['module', 'Written by Claude', 'Queue: pinned charts written in the sandbox'],
-                ['all', 'All pins', 'Queue: every pinned chart'],
-              ] as const
-            ).map(([val, label, aria]) => (
-              <button key={val} aria-label={aria} aria-pressed={queue === val} onClick={() => setQueue(val)} className={cx('min-h-[36px] rounded-[4px] px-2.5 text-[12px] sm:min-h-[26px]', queue === val ? 'bg-ink text-bg' : 'hover:bg-hover')}>
-                {label}
-              </button>
-            ))}
-            <span className="ml-auto text-[12px] text-muted">
-              {shown.length} of {board.pins.length} shown
-            </span>
-          </div>
+          <QueueFilter options={queueOptions} value={queue} onChange={setQueue} total={board.pins.length} shown={shown.length} groupLabel="Pinned chart queue" className="border-b border-line px-5 py-2" />
           {!shown.length ? (
             <p className="px-5 py-3 text-[12.5px] text-muted">No pinned charts in this queue.</p>
           ) : (
