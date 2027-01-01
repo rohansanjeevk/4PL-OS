@@ -37,9 +37,8 @@ export async function prepare(page: Page, url: string): Promise<App> {
   await page.route(/^https?:\/\//, (route) => {
     const u = route.request().url();
     if (u.startsWith(own + '/')) return route.continue();
+    outside.push(u);
     const host = new URL(u).hostname;
-    // the web fonts come once the page is idle (#2165), so at any moment of a test; they say nothing about what a screen sends
-    if (host !== 'fonts.googleapis.com') outside.push(u);
     if (ALLOWED_HOSTS.includes(host)) {
       const type = route.request().resourceType();
       return route.fulfill({ status: 200, contentType: type === 'stylesheet' ? 'text/css' : 'text/plain', body: '' });
