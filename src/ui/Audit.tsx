@@ -467,6 +467,7 @@ function InvoicePanel({ inv, sodBlocked }: { inv: InvoiceState; sodBlocked: bool
             </span>
           )}
         </div>
+        {inv.repeatOf && <p className="mt-1.5 rounded-[3px] bg-redbg px-2 py-1 text-[12.5px] text-red">{inv.matches[0]?.why}: every line is the same. The whole bill, with its tax, is treated as a duplicate.</p>}
         {inv.duplicateOf && <p className="mt-1.5 rounded-[3px] bg-redbg px-2 py-1 text-[12.5px] text-red">This invoice number was already received. Every line is treated as a duplicate.</p>}
         {inv.holds.map((h) => (
           <p key={h} className="mt-1.5 rounded-[3px] bg-amberbg px-2 py-1 text-[12.5px] text-amber">

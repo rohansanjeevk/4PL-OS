@@ -62,6 +62,11 @@ test('a PDF invoice is read, confirmed by a person and audited; a row left out i
   await expect(report.getByRole('table', { name: 'Not checked' })).toContainText('₹900');
   await expect(report.getByText('Charges the contract does not allow', { exact: true })).toHaveCount(0);
 
+  // the rates are for freight only: the toll is a finding once a person says that is all that was agreed
+  await p.getByTestId('lists-all').getByRole('button', { name: 'Yes', exact: true }).click();
+  await run.click();
+  await expect(report.getByText('Charges the contract does not allow', { exact: true })).toHaveCount(1);
+
   // against a file that lists other charges too, the toll is a finding
   await p.getByLabel('Rate cards and contracts file').setInputFiles({ name: 'rates-listed.csv', mimeType: 'text/csv', buffer: Buffer.from(RATES_LISTED) });
   await expect(p.getByTestId('prospect-rates-read')).toContainText('rates-listed.csv: 2 of 2 rows read');

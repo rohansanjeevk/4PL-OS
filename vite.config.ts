@@ -41,8 +41,9 @@ function backendConfig(): Plugin {
         res.end(script());
       });
     },
-    transformIndexHtml() {
-      if (!on) return;
+    transformIndexHtml(_html, ctx) {
+      // the public invoice check (#1621) talks to no backend, so it is not told where one is
+      if (!on || ctx.path.endsWith("/check.html")) return;
       return [{ tag: "script", attrs: { src: "/backend-config.js" }, injectTo: "head-prepend" }];
     },
     generateBundle() {
@@ -96,8 +97,8 @@ function securityHeaders(): Plugin {
 export default defineConfig({
   plugins: [react(), backendConfig(), shareTags(), securityHeaders()],
   // act.html: the page behind alert links (issue #104), pod.html: proof of delivery from the driver's phone (#135),
-  // tender.html: a carrier answers a tender (#381); rates.html: a transporter quotes a weekly rate request (#406); supplier.html: a supplier updates its purchase order lines (#497); supplier-plan.html: a supplier confirms or proposes the quantities a supply plan asks of it (#760); track.html: a consignee follows one shipment (#382); all get the same backend settings as index.html
-  build: { rollupOptions: { input: { main: path.resolve(import.meta.dirname, "index.html"), act: path.resolve(import.meta.dirname, "act.html"), pod: path.resolve(import.meta.dirname, "pod.html"), tender: path.resolve(import.meta.dirname, "tender.html"), rates: path.resolve(import.meta.dirname, "rates.html"), supplier: path.resolve(import.meta.dirname, "supplier.html"), supplierPlan: path.resolve(import.meta.dirname, "supplier-plan.html"), track: path.resolve(import.meta.dirname, "track.html"), consent: path.resolve(import.meta.dirname, "oauth-consent.html") } } },
+  // tender.html: a carrier answers a tender (#381); rates.html: a transporter quotes a weekly rate request (#406); supplier.html: a supplier updates its purchase order lines (#497); supplier-plan.html: a supplier confirms or proposes the quantities a supply plan asks of it (#760); track.html: a consignee follows one shipment (#382); all get the same backend settings as index.html. check.html: anyone checks a freight invoice in their own browser (#1621); it gets no backend settings
+  build: { rollupOptions: { input: { main: path.resolve(import.meta.dirname, "index.html"), act: path.resolve(import.meta.dirname, "act.html"), pod: path.resolve(import.meta.dirname, "pod.html"), tender: path.resolve(import.meta.dirname, "tender.html"), rates: path.resolve(import.meta.dirname, "rates.html"), supplier: path.resolve(import.meta.dirname, "supplier.html"), supplierPlan: path.resolve(import.meta.dirname, "supplier-plan.html"), track: path.resolve(import.meta.dirname, "track.html"), consent: path.resolve(import.meta.dirname, "oauth-consent.html"), check: path.resolve(import.meta.dirname, "check.html") } } },
   resolve: {
     alias: {
       "@": path.resolve(import.meta.dirname, "./src"),
