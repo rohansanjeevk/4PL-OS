@@ -106,3 +106,8 @@ ok('the market sources arrive with their screens', ['src/kernel/market.ts', 'src
 // The should-cost inputs (#2123): sources.costInputs is a load() seam, so no static import may
 // reach shouldcost.ts from the entry.
 ok('the should-cost inputs arrive on demand', reaches('src/kernel/shouldcost.ts') === '', reaches('src/kernel/shouldcost.ts'));
+
+// The landed-cost projection (#2123) is only shown on customs and landed-cost screens: sources reads the
+// sample duty table from kernel/dutytable.ts, so landed.ts itself must not be reached by a static import
+// from the entry (once compliance is off the first screen, #2212).
+ok('the landed-cost projection arrives with its screens', reaches('src/kernel/landed.ts') === '', reaches('src/kernel/landed.ts'));
