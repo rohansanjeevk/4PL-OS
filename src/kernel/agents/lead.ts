@@ -169,6 +169,9 @@ function propose(f: AgentFacts, now: number): Draft[] {
 function proposeChanged(f: AgentFacts, now: number, changed: ChangedTargets): Draft[] | null {
   if (!lastCalls || lastCalls.key !== callsKey(f)) return null;
   if ([...changed.types].some((t) => LEAD_GLOBAL.test(t))) return null;
+  // its reasons and evidence say how long ago ("no news for 16 hours"), so every call reads the moment: kept calls are
+  // right only at the moment they were made (#2128)
+  if (changed.timeChanged) return null;
   const open = f.exceptions.filter((x) => !SKIP.has(x.rule));
   const ships = new Set(changed.shipmentIds);
   for (const x of open) if (changed.ids.has(x.id)) ships.add(x.shipmentId);
