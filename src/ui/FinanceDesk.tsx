@@ -12,6 +12,7 @@ import { aloneToday, comparedCases, isStopped, limitsOf, modeOf, projectAgents, 
 import { DUTIES } from '@/kernel/agents/registry';
 import { MODE_LABEL } from '@/kernel/agents/contract';
 import { Btn, cx, Empty, Intro, PageHead, SectionHead, Stat } from './bits';
+import { QueueFilter, queueShown, type QueueOption } from './QueueFilter';
 import { day, rel } from './format';
 
 const DUTY = 'finance.audit' as const;
@@ -40,8 +41,16 @@ export function FinanceDesk() {
     if (window.innerWidth < 768) requestAnimationFrame(() => detail.current?.scrollIntoView({ block: 'start' }));
   };
   const partyOf = (p: BookedProposal) => nameOf(k.invoices.find((i) => i.id === p.target.id)?.partyId ?? '');
+  const queueOptions: readonly QueueOption<FinanceStepQueue>[] = [
+    ['attention', 'Needs attention', 'Queue: finance steps needing a look', filterFinanceSteps(waiting.map((p) => ({ id: p.id, step: stepOf(p) })), 'attention').length],
+    ['judgement', 'Needs judgement', 'Queue: finance steps needing judgement', filterFinanceSteps(waiting.map((p) => ({ id: p.id, step: stepOf(p) })), 'judgement').length],
+    ['credit', 'Credit coming back', 'Queue: finance steps following a credit back', filterFinanceSteps(waiting.map((p) => ({ id: p.id, step: stepOf(p) })), 'credit').length],
+    ['asking', 'Asking the carrier', 'Queue: finance steps asking or chasing the carrier', filterFinanceSteps(waiting.map((p) => ({ id: p.id, step: stepOf(p) })), 'asking').length],
+    ['approve', 'Approve to pay', 'Queue: finance steps approving an invoice to pay', filterFinanceSteps(waiting.map((p) => ({ id: p.id, step: stepOf(p) })), 'approve').length],
+    ['all', 'All steps', 'Queue: every finance step waiting', filterFinanceSteps(waiting.map((p) => ({ id: p.id, step: stepOf(p) })), 'all').length],
+  ];
   const shownIds = new Set(filterFinanceSteps(waiting.map((p) => ({ id: p.id, step: stepOf(p) })), queue).map((x) => x.id));
-  const shown = waiting.filter((p) => shownIds.has(p.id));
+  const shown = queueShown(waiting, waiting.filter((p) => shownIds.has(p.id)), queueOptions.map((o) => o[3]));
   const cur = shown.find((p) => p.id === sel) ?? shown[0];
   const followedInvoices = k.invoices.filter((i) => i.dispute || st.threads.get(i.id)?.asked.length).sort((a, b) => Number(isDone(a)) - Number(isDone(b)) || (b.dispute?.at ?? 0) - (a.dispute?.at ?? 0));
   const open = followedInvoices.filter((i) => !isDone(i)).length;
@@ -110,25 +119,7 @@ export function FinanceDesk() {
         </section>
       ) : waiting.length ? (
         <>
-        <div className="flex flex-wrap items-center gap-1 px-5 pt-3">
-          {(
-            [
-              ['attention', 'Needs attention', 'Queue: finance steps needing a look'],
-              ['judgement', 'Needs judgement', 'Queue: finance steps needing judgement'],
-              ['credit', 'Credit coming back', 'Queue: finance steps following a credit back'],
-              ['asking', 'Asking the carrier', 'Queue: finance steps asking or chasing the carrier'],
-              ['approve', 'Approve to pay', 'Queue: finance steps approving an invoice to pay'],
-              ['all', 'All steps', 'Queue: every finance step waiting'],
-            ] as const
-          ).map(([v, label, aria]) => (
-            <button key={v} aria-label={aria} aria-pressed={queue === v} onClick={() => setQueue(v)} className={cx('min-h-[36px] rounded-[4px] px-2.5 text-[12px] sm:min-h-[26px]', queue === v ? 'bg-ink text-bg' : 'hover:bg-hover')}>
-              {label}
-            </button>
-          ))}
-          <span className="ml-auto text-[12px] text-muted" data-testid="finance-queue-count">
-            {shown.length} of {waiting.length} shown
-          </span>
-        </div>
+        <QueueFilter options={queueOptions} value={queue} onChange={setQueue} total={waiting.length} shown={shown.length} groupLabel="Finance steps queue" countTestId="finance-queue-count" className="px-5 pt-3" />
         {!shown.length && <p className="px-5 py-2 text-[12.5px] text-muted">No steps in this queue.</p>}
         <section className="mt-3 grid grid-cols-1 border-t border-line md:grid-cols-[minmax(0,1fr)_minmax(0,1.3fr)]">
           <ul className="scroll-y max-h-[320px] border-b border-line md:max-h-[560px] md:border-b-0 md:border-r" aria-label="Steps waiting">

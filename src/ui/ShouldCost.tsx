@@ -10,6 +10,7 @@ import { allLanes } from '@/kernel/lanes';
 import { weekLabel, weekStart } from '@/kernel/surcharges';
 import { DEFAULT_INPUTS, DEFAULT_TRUCK, INPUT_LABEL, TRUCK_LABEL, TRUCKS, filterTolls, gapToRate, inputErrors, isTruck, shouldCost, tollErrors, type CostLeg, type Estimate, type ShouldCostInputs, type TollEntry, type TollQueue, type TruckInputs } from '@/kernel/shouldcost';
 import { Btn, cx, Intro, PageHead } from './bits';
+import { QueueFilter, queueShown, type QueueOption } from './QueueFilter';
 import { NumberBox } from './NumberBox';
 import { abs } from './format';
 import { Later, SheetImport } from './screens';
@@ -281,7 +282,13 @@ function Tolls({ admin }: { admin: boolean }) {
   const [importing, setImporting] = useState(false);
   const rows = useMemo(() => [...st.tolls.values()].sort((a, b) => a.from.localeCompare(b.from) || a.to.localeCompare(b.to) || a.truck.localeCompare(b.truck)), [st.tolls]);
   const [queue, setQueue] = useState<TollQueue>('all');
-  const shown = filterTolls(rows, queue, k.now);
+  const queueOptions: readonly QueueOption<TollQueue>[] = [
+    ['stale', 'Checked before the revision', 'Queue: tolls checked before the revision', filterTolls(rows, 'stale', k.now).length],
+    ['fresh', 'Checked since', 'Queue: tolls checked since the revision', filterTolls(rows, 'fresh', k.now).length],
+    ['noPlazas', 'Plazas not recorded', 'Queue: tolls with plazas not recorded', filterTolls(rows, 'noPlazas', k.now).length],
+    ['all', 'All tolls', 'Queue: every toll', filterTolls(rows, 'all', k.now).length],
+  ];
+  const shown = queueShown(rows, filterTolls(rows, queue, k.now), queueOptions.map((o) => o[3]));
   return (
     <section aria-label="Tolls" className="space-y-2">
       <h2 className="text-section font-semibold">Tolls</h2>
@@ -356,23 +363,7 @@ function Tolls({ admin }: { admin: boolean }) {
         </div>
       )}
       {rows.length > 0 && (
-        <div className="flex flex-wrap items-center gap-1">
-          {(
-            [
-              ['stale', 'Checked before the revision', 'Queue: tolls checked before the revision'],
-              ['fresh', 'Checked since', 'Queue: tolls checked since the revision'],
-              ['noPlazas', 'Plazas not recorded', 'Queue: tolls with plazas not recorded'],
-              ['all', 'All tolls', 'Queue: every toll'],
-            ] as const
-          ).map(([v, label, aria]) => (
-            <button key={v} aria-label={aria} aria-pressed={queue === v} onClick={() => setQueue(v)} className={cx('min-h-[36px] rounded-[4px] px-2.5 text-[12px] sm:min-h-[26px]', queue === v ? 'bg-ink text-bg' : 'hover:bg-hover')}>
-              {label}
-            </button>
-          ))}
-          <span className="ml-auto text-[12px] text-muted">
-            {shown.length} of {rows.length} shown
-          </span>
-        </div>
+        <QueueFilter options={queueOptions} value={queue} onChange={setQueue} total={rows.length} shown={shown.length} groupLabel="Tolls queue" className="" />
       )}
       {rows.length > 0 && shown.length === 0 && <p className="text-[12.5px] text-muted">No tolls in this queue.</p>}
       {shown.length > 0 ? (
