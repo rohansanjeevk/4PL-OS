@@ -394,3 +394,13 @@ export function packManifest(p: DisputePack): string {
   );
 }
 
+
+/** The dispute-pack evidence queues (#2018): by the missing, proof-of-delivery and passage facts each line states. */
+export type PackLineQueue = 'attention' | 'complete' | 'pod' | 'passage' | 'all';
+export function filterPackLines<T extends Pick<PackLine, 'missing' | 'passage' | 'pod'>>(rows: readonly T[], queue: PackLineQueue): T[] {
+  if (queue === 'all') return [...rows];
+  if (queue === 'attention') return rows.filter((l) => l.missing.length > 0);
+  if (queue === 'complete') return rows.filter((l) => l.missing.length === 0);
+  if (queue === 'pod') return rows.filter((l) => !!l.pod);
+  return rows.filter((l) => !!l.passage);
+}
