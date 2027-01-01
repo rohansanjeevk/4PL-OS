@@ -8,9 +8,9 @@ import { projectOutreach } from '../outreach';
 import { projectReplan } from '../replan';
 import { projectTriage } from '../triage';
 import type { DutyId, ExistingId } from './contract';
-import { DUTIES, SPENDS } from './registry';
+import { DUTIES } from './registry';
 import { sharedLimit } from '../sharedlimit';
-import { aloneToday, comparedCases, isStopped, limitsOf, modeOf, type AgentBook, type BookedProposal } from './book';
+import { aloneToday, comparedCases, type AgentBook, type BookedProposal } from './book';
 
 const DAY = 864e5;
 export const FIGURE_DAYS = 30;
@@ -54,10 +54,8 @@ export function dutyFigures(b: AgentBook, duty: DutyId, now: number): DutyFigure
     aiCalls: b.ai.filter((x) => x.duty === duty && recent(x.at)).reduce((s, x) => s + x.calls, 0),
   };
 }
-/** Duties that may do something with nobody approving, as the settings stand. One whose every such action spends money may not
- *  while the limit all agents share (`sharedInr`, #1459) is unset. */
-export const actingAlone = (b: AgentBook, sharedInr: number): DutyId[] =>
-  (Object.keys(b.modes) as DutyId[]).filter((d) => modeOf(b, d) === 'alone' && limitsOf(b, d).perDay > 0 && !isStopped(b, d) && (sharedInr > 0 || Object.values(DUTIES[d].actions).some((a) => a.alone && !a.effects.some((t) => SPENDS.has(t)))));
+/** Moved to actingalone.ts (#2123) so the header chip does not pull these figures into the first screen. */
+export { actingAlone } from './actingalone';
 
 /** Work that existed before the contract, read from its own record. */
 export interface ExistingStatus {
