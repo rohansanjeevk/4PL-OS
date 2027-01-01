@@ -14,6 +14,7 @@ import { ExposureLine } from './Exposure';
 import { SharedUnset } from './ActingAloneBanner';
 import { Rehearsed } from './Rehearsed';
 import { Btn, cx, Empty, Intro, ModeIcon, PageHead, SectionHead, Stat } from './bits';
+import { QueueFilter, queueShown, type QueueOption } from './QueueFilter';
 import { Def } from './Explore';
 import { Negotiations } from './Negotiations';
 import { ReceiptButton } from './ReceiptButton';
@@ -50,7 +51,16 @@ export function BookingAgentView({ onOpenLoad }: { onOpenLoad: (id: string) => v
 
   const all = [...book.proposals.values()].sort((a, b) => b.at - a.at);
   const waiting = all.filter((p) => p.status === 'waiting');
-  const shown = filterWaitingBookings(waiting, queue);
+  const queueOptions: QueueOption<WaitingBookingQueue>[] = (
+    [
+      ['attention', 'Needs attention', 'Queue: waiting bookings needing a look'],
+      ['late', 'Planned late', 'Queue: waiting bookings planned after the required date'],
+      ['nocarrier', 'No carrier on a leg', 'Queue: waiting bookings with a leg nobody can carry'],
+      ['ready', 'Ready and on time', 'Queue: waiting bookings ready and on time'],
+      ['all', 'All waiting', 'Queue: every waiting booking'],
+    ] as const
+  ).map(([v, label, aria]) => [v, label, aria, filterWaitingBookings(waiting, v).length]);
+  const shown = queueShown(waiting, filterWaitingBookings(waiting, queue), queueOptions.map((o) => o[3]));
   const shipOf = (id: string) => k.shipments.get(id) ?? k.archived.get(id);
   const made = all.filter((p) => p.made);
   const outcome = (p: BookingState) => bookingOutcome(p, k.loads, shipOf);
@@ -117,24 +127,7 @@ export function BookingAgentView({ onOpenLoad }: { onOpenLoad: (id: string) => v
         <SectionHead title="To decide" />
         <div className="space-y-3 px-5 pb-2">
           {waiting.length > 0 && (
-            <div className="flex flex-wrap items-center gap-1.5">
-              {(
-                [
-                  ['attention', 'Needs attention', 'Queue: waiting bookings needing a look'],
-                  ['late', 'Planned late', 'Queue: waiting bookings planned after the required date'],
-                  ['nocarrier', 'No carrier on a leg', 'Queue: waiting bookings with a leg nobody can carry'],
-                  ['ready', 'Ready and on time', 'Queue: waiting bookings ready and on time'],
-                  ['all', 'All waiting', 'Queue: every waiting booking'],
-                ] as [WaitingBookingQueue, string, string][]
-              ).map(([q, label, aria]) => (
-                <button key={q} aria-label={aria} aria-pressed={queue === q} onClick={() => setQueue(q)} className={cx('min-h-[44px] rounded-[4px] border px-2.5 py-1 text-[12px] sm:min-h-0', queue === q ? 'border-ink bg-ink text-bg' : 'border-line bg-raise text-muted hover:bg-hover')}>
-                  {label}
-                </button>
-              ))}
-              <span className="text-[12px] text-muted">
-                {shown.length} of {waiting.length} shown
-              </span>
-            </div>
+            <QueueFilter options={queueOptions} value={queue} onChange={setQueue} total={waiting.length} shown={shown.length} groupLabel="Waiting bookings by queue" className="" />
           )}
           {shown.map((p) => (
             <Proposal key={p.id} p={p} scores={scores} onOpenLoad={onOpenLoad} />

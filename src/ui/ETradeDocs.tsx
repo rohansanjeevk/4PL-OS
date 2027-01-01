@@ -52,28 +52,20 @@ function Source({ std }: { std: Standard }) {
 
 function Fields({ fields }: { fields: BillField[] }) {
   const [queue, setQueue] = useState<BillFieldQueue>('all');
-  const shown = filterBillFields(fields, queue);
+  const queueOptions: QueueOption<BillFieldQueue>[] = (
+    [
+      ['missing', 'Still missing', 'Queue: bill fields still missing'],
+      ['held', 'Held', 'Queue: bill fields held'],
+      ['all', 'All fields', 'Queue: every bill field'],
+    ] as const
+  ).map(([v, label, aria]) => [v, label, aria, filterBillFields(fields, v).length]);
+  const shown = queueShown(fields, filterBillFields(fields, queue), queueOptions.map((o) => o[3]));
   return (
     <details className="text-small">
       <summary className="cursor-pointer">
         {filterBillFields(fields, 'held').length} of {fields.length} fields, with DCSA’s name for each
       </summary>
-      <div className="mt-1.5 flex flex-wrap items-center gap-1">
-        {(
-          [
-            ['missing', 'Still missing', 'Queue: bill fields still missing'],
-            ['held', 'Held', 'Queue: bill fields held'],
-            ['all', 'All fields', 'Queue: every bill field'],
-          ] as const
-        ).map(([v, label, aria]) => (
-          <button key={v} aria-label={aria} aria-pressed={queue === v} onClick={() => setQueue(v)} className={cx('min-h-[36px] rounded-[4px] px-2.5 text-[12px] sm:min-h-[26px]', queue === v ? 'bg-ink text-bg' : 'hover:bg-hover')}>
-            {label}
-          </button>
-        ))}
-        <span className="ml-auto text-[12px] text-muted">
-          {shown.length} of {fields.length} shown
-        </span>
-      </div>
+      <QueueFilter options={queueOptions} value={queue} onChange={setQueue} total={fields.length} shown={shown.length} groupLabel="Filter bill fields by queue" className="mt-1.5" />
       {shown.length === 0 && <p className="mt-1.5 text-muted">No fields in this queue.</p>}
       <dl className="mt-1 divide-y divide-line2" data-testid="bill-fields">
         {shown.map((f) => (

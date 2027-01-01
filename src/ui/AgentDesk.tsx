@@ -23,6 +23,7 @@ import { ReceiptButton } from './ReceiptButton';
 import { lastRun, stampRun } from './AgentRuns';
 import { Def } from './Explore';
 import { Btn, Chevron, cx, Intro, PageHead, SectionHead, Stat } from './bits';
+import { QueueFilter, queueShown, type QueueOption } from './QueueFilter';
 import { dur, rel } from './format';
 import { wholeInr as inr } from './numberwords';
 
@@ -97,7 +98,16 @@ export function AgentDesk() {
   const act = useDo();
   const [all, setAll] = useState(false);
   const [queue, setQueue] = useState<WaitingProposalQueue>('all');
-  const shown = filterWaitingProposals(inOrder, queue);
+  const queueOptions: QueueOption<WaitingProposalQueue>[] = (
+    [
+      ['attention', 'Needs attention', 'Queue: waiting proposals needing a look'],
+      ['spends', 'Spends money', 'Queue: waiting proposals that spend money'],
+      ['contacts', 'Contacts someone', 'Queue: waiting proposals that contact someone'],
+      ['quiet', 'Spends nothing, contacts nobody', 'Queue: waiting proposals that spend nothing and contact nobody'],
+      ['all', 'All waiting', 'Queue: every waiting proposal'],
+    ] as const
+  ).map(([v, label, aria]) => [v, label, aria, filterWaitingProposals(inOrder, v).length]);
+  const shown = queueShown(inOrder, filterWaitingProposals(inOrder, queue), queueOptions.map((o) => o[3]));
   const [found, setFound] = useState<string | null>(null);
   const last = lastRun(k.workspace);
   const catchUp = last?.gap && now - last.gap.at < 864e5 ? last.gap : null;
@@ -141,24 +151,7 @@ export function AgentDesk() {
         <SectionHead title="Waiting for a person" note={waiting.length > 0 ? (inOrder === waiting ? 'Most money first' : 'Most money first, after that the kinds you usually refuse') : undefined} />
         {!waiting.length && <p className="px-5 text-body text-muted">Nothing. Agents in shadow mode record their answers without showing them.</p>}
         {waiting.length > 0 && (
-          <div className="flex flex-wrap items-center gap-1.5 px-5 pb-2">
-            {(
-              [
-                ['attention', 'Needs attention', 'Queue: waiting proposals needing a look'],
-                ['spends', 'Spends money', 'Queue: waiting proposals that spend money'],
-                ['contacts', 'Contacts someone', 'Queue: waiting proposals that contact someone'],
-                ['quiet', 'Spends nothing, contacts nobody', 'Queue: waiting proposals that spend nothing and contact nobody'],
-                ['all', 'All waiting', 'Queue: every waiting proposal'],
-              ] as [WaitingProposalQueue, string, string][]
-            ).map(([q, label, aria]) => (
-              <button key={q} aria-label={aria} aria-pressed={queue === q} onClick={() => setQueue(q)} className={cx('min-h-[44px] rounded-[4px] border px-2.5 py-1 text-[12px] sm:min-h-0', queue === q ? 'border-ink bg-ink text-bg' : 'border-line bg-raise text-muted hover:bg-hover')}>
-                {label}
-              </button>
-            ))}
-            <span className="text-[12px] text-muted">
-              {shown.length} of {waiting.length} shown
-            </span>
-          </div>
+          <QueueFilter options={queueOptions} value={queue} onChange={setQueue} total={waiting.length} shown={shown.length} groupLabel="Waiting proposals by queue" className="px-5 pb-2" />
         )}
         {!habits.late && lines}
         <ul className="space-y-2 px-5">
