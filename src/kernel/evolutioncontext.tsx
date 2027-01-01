@@ -2,7 +2,7 @@
 // badge — without downloading the controller itself, which loads after the first paint at idle (or at
 // once when a screen that uses it opens). The heavy half is src/kernel/evolution.tsx; it registers its
 // API here, and screens read it through useEvolution, waiting (Suspense) until it arrives.
-import React, { createContext, Suspense, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
+import React, { createContext, Suspense, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { EvolutionApi } from './evolution';
 
 interface Light {
@@ -110,9 +110,11 @@ export const useEvolution = (): EvolutionApi => {
   return api;
 };
 
-/** The controller registers itself here on every render, so screens always read its latest state. */
+/** The controller registers itself here on every render, so screens always read its latest state.
+ *  A layout effect, synchronous with the render commit: a passive effect registers after paint, so a
+ *  controlled control reading the API (the autonomous checkbox) snaps back before the click lands. */
 export const useRegisterEvolution = (api: EvolutionApi) => {
   const register = useContext(RegisterCtx);
   if (!register) throw new Error('evolution missing');
-  useEffect(() => register(api));
+  useLayoutEffect(() => register(api));
 };
