@@ -91,10 +91,9 @@ ok('the feed list arrives with its screens', reaches('src/kernel/datafeeds.ts') 
 // must not be reached by a static import from the entry.
 ok('the taught-routine lists arrive with their screens', reaches('src/kernel/agents/taughtlist.ts') === '', reaches('src/kernel/agents/taughtlist.ts'));
 
+done();
 
 // The team workload projection (#2123) is only shown on the Workload screen: the kernel's sandbox seeding
 // credits simulator steps from kernel/workloadseam.ts, so workload.ts itself must not be reached by a
 // static import from the entry.
 ok('the workload projection arrives with its screen', reaches('src/kernel/workload.ts') === '', reaches('src/kernel/workload.ts'));
-
-done();
