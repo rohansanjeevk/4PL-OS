@@ -1,9 +1,10 @@
 import { ok, done } from './_ok';
 import { sources } from '../../src/kernel/sources';
+const practiceRfid = await sources.practiceRfid.load(); // on demand, so the first screen does not carry it (#2123)
 import type { ShipmentState } from '../../src/kernel/types';
-const now = Date.UTC(2026, 11, 16, 7), sample = sources.practiceRfid.samples('sandbox')[0];
+const now = Date.UTC(2026, 11, 16, 7), sample = practiceRfid.rfidPracticeSamples('sandbox')[0];
 const ship = { id: 'S1', plan: { sim: { seed: 1, profile: 'practice' } }, events: [{ type: 'SHIPMENT_CREATED' }], legs: [{ seq: 1, mode: 'ocean', details: { container: 'SIMU1234567' }, milestones: [{ code: 'ARRIVED', locationId: 'INNSA', act: null }, { code: 'DEPARTED', locationId: 'INNSA', act: null }] }] } as unknown as ShipmentState;
-const read = (rs = [sample], ships = [ship]) => sources.practiceRfid.read('sandbox', rs, ships, now);
+const read = (rs = [sample], ships = [ship]) => practiceRfid.readRfidPractice('sandbox', rs, ships, now);
 const r = read(), e = r.events[0];
 ok('gate-in matches an arrived milestone in the sandbox', e?.type === 'MILESTONE' && e.code === 'ARRIVED' && e.locationId === 'INNSA' && e.source === 'sim' && !e.ws && r.simulated);
 ok('same fact gets same ID', !!e && read().events[0]?.id === e.id);
@@ -16,5 +17,5 @@ ok('other shipment and ambiguous container refused', !read([{ ...sample, contain
 ok('non-simulated shipment and live history refused', !read([sample], [{ ...ship, plan: { ...ship.plan, sim: undefined } }]).events.length && !read([sample], [{ ...ship, events: [{ type: 'SHIPMENT_CREATED', ws: 'live' } as ShipmentState['events'][number]] }]).events.length);
 ok('identical replay deduplicates', read([sample, sample]).events.length === 1 && read([sample, sample]).known === 1);
 const conflict = read([sample, { ...sample, eventId: 'later', at: '2026-12-16T06:30:00Z' }]); ok('conflicting sightings refuse both candidates', !conflict.events.length && conflict.review.length === 2);
-let denied = 0; try { sources.practiceRfid.samples('live'); } catch { denied++; } try { sources.practiceRfid.read('live', [sample], [ship], now); } catch { denied++; } ok('live workspace refused', denied === 2);
+let denied = 0; try { practiceRfid.rfidPracticeSamples('live'); } catch { denied++; } try { practiceRfid.readRfidPractice('live', [sample], [ship], now); } catch { denied++; } ok('live workspace refused', denied === 2);
 done();

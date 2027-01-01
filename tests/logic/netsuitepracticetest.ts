@@ -1,8 +1,9 @@
 import { ok, done } from './_ok';
 import { sources } from '../../src/kernel/sources';
+const practiceNetSuite = await sources.practiceNetSuite.load(); // on demand, so the first screen does not carry it (#2123)
 import type { NetSuitePracticeMapping } from '../../src/kernel/netsuitepractice';
-const s = sources.practiceNetSuite.sample('sandbox');
-const read = (text = s.text, mapping: NetSuitePracticeMapping = s.mapping) => sources.practiceNetSuite.orders('sandbox', text, mapping);
+const s = practiceNetSuite.netSuitePracticeSample('sandbox');
+const read = (text = s.text, mapping: NetSuitePracticeMapping = s.mapping) => practiceNetSuite.readNetSuiteOrders('sandbox', text, mapping);
 const r = read();
 ok('sample maps the order, customer and item as a simulated review candidate', !sources.practiceNetSuite.live && r.simulated && r.records.length === 1 && r.refused.length === 0 && r.records[0].order.clientId === 'KES' && r.records[0].order.lines[0].sku === 'SIM-SKU-1' && r.records[0].order.lines[0].qty === 2);
 ok('physical and planning fields come from the explicit mapping', r.records[0].mappingSupplied && r.records[0].order.weightKg === 10 && r.records[0].order.volumeCbm === 0.2 && r.records[0].order.readyAt === s.mapping.orders['SIM-NS-1'].readyAt);
@@ -16,5 +17,5 @@ ok('incomplete item pages are refused', denied(read(change(x => x.item.hasMore =
 const collection = { hasMore: false, totalResults: 2, items: [raw, structuredClone(raw)] };
 ok('duplicate order identities are refused rather than silently overwritten', (() => { const x = read(JSON.stringify(collection)); return !x.records.length && x.refused.length === 2; })());
 ok('incomplete top-level pages, invalid JSON and oversized files are refused', !!read(JSON.stringify({ ...collection, hasMore: true })).error && !!read('{').error && !!read('x'.repeat(2_000_001)).error);
-ok('live access is inert for reader and sample', !!sources.practiceNetSuite.orders('live', s.text, s.mapping).error && (() => { try { sources.practiceNetSuite.sample('live'); return false; } catch { return true; } })());
+ok('live access is inert for reader and sample', !!practiceNetSuite.readNetSuiteOrders('live', s.text, s.mapping).error && (() => { try { practiceNetSuite.netSuitePracticeSample('live'); return false; } catch { return true; } })());
 done();

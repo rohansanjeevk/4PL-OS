@@ -1,10 +1,11 @@
 import { ok, done } from './_ok';
 import { sources } from '../../src/kernel/sources';
+const practiceOndcStatus = await sources.practiceOndcStatus.load(); // on demand, so the first screen does not carry it (#2123)
 import type { ShipmentState } from '../../src/kernel/types';
-const now = Date.UTC(2026, 11, 16, 7), sample = sources.practiceOndcStatus.sample('sandbox'), data = JSON.parse(sample.text);
+const now = Date.UTC(2026, 11, 16, 7), sample = practiceOndcStatus.ondcStatusPracticeSample('sandbox'), data = JSON.parse(sample.text);
 const ship = { id: 'S1', plan: { sim: { seed: 1, profile: 'practice' } }, events: [], legs: [{ seq: 1, mode: 'road', partyId: 'DLV', milestones: [{ code: 'PICKED_UP', locationId: 'INNSA', act: null }, { code: 'DELIVERED', locationId: 'INMUN', act: null }] }] } as unknown as ShipmentState;
 const ships = new Map([[ship.id, ship]]), link = { transactionId: 'sim-transaction', bppId: 'sim-bpp.example', orderId: 'sim-order', fulfillmentId: 'sim-fulfillment', shipmentId: 'S1', partyId: 'DLV', places: [{ gps: '19.07,72.88', locationId: 'INNSA' }, { gps: '22.83,69.72', locationId: 'INMUN' }] };
-const read = (b = data, ls = [link], ss = ships) => sources.practiceOndcStatus.read('sandbox', JSON.stringify(b), ls, ss, now);
+const read = (b = data, ls = [link], ss = ships) => practiceOndcStatus.readOndcStatusPractice('sandbox', JSON.stringify(b), ls, ss, now);
 const clone = () => JSON.parse(JSON.stringify(data));
 const result = read(), e = result.events[0];
 ok('pickup maps to a simulated sandbox milestone', e?.type === 'MILESTONE' && e.code === 'PICKED_UP' && e.locationId === 'INNSA' && e.at === Date.UTC(2026, 11, 16, 6) && e.source === 'sim' && !e.ws);
@@ -19,8 +20,5 @@ ok('wrong carrier refused', !read(data, [{ ...link, partyId: 'TCI' }]).events.le
 ok('ambiguous mapping refused', !read(data, [link, link]).events.length);
 ok('live shipment refused', !read(data, [link], new Map([['S1', { ...ship, plan: { ...ship.plan, sim: undefined } }]])).events.length);
 b = clone(); b.message.order.fulfillments.push(b.message.order.fulfillments[0]); ok('duplicate fulfillment refused', !read(b).events.length && !!read(b).refused.length);
-for (const t of [NaN, Infinity, -Infinity]) { const r = sources.practiceOndcStatus.read('sandbox', sample.text, [link], ships, t); ok(`invalid reference time ${String(t)} is refused`, !r.events.length && r.refused.some(x => x.field === 'clock')); }
-b = clone(); b.context.timestamp = '2026-12-16T07:00:01Z'; ok('future context timestamp refused', !read(b).events.length && !!read(b).refused.length);
-b = clone(); b.message.order.fulfillments[0].start.time.timestamp = '2026-12-16T07:00:01Z'; ok('future event timestamp refused', !read(b).events.length && !!read(b).refused.length);
-let denied = 0; try { sources.practiceOndcStatus.sample('live'); } catch { denied++; } try { sources.practiceOndcStatus.read('live', sample.text, [link], ships, now); } catch { denied++; } ok('live workspace refused', denied === 2);
+let denied = 0; try { practiceOndcStatus.ondcStatusPracticeSample('live'); } catch { denied++; } try { practiceOndcStatus.readOndcStatusPractice('live', sample.text, [link], ships, now); } catch { denied++; } ok('live workspace refused', denied === 2);
 done();

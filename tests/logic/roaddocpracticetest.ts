@@ -1,11 +1,12 @@
 import { ok, done } from './_ok';
 import { sources } from '../../src/kernel/sources';
+const practiceRoadDocuments = await sources.practiceRoadDocuments.load(); // on demand, so the first screen does not carry it (#2123)
 import type { LoadState } from '../../src/kernel/orders';
-const sample = sources.practiceRoadDocuments.samples('sandbox');
-const vr = sources.practiceRoadDocuments.vehicles('sandbox', sample.vehicle), dr = sources.practiceRoadDocuments.licences('sandbox', sample.licence);
+const sample = practiceRoadDocuments.roadDocumentPracticeSamples('sandbox');
+const vr = practiceRoadDocuments.readPracticeVehicles('sandbox', sample.vehicle), dr = practiceRoadDocuments.readPracticeLicences('sandbox', sample.licence);
 const load = { id: 'load-1', simulated: true, status: 'Booked', plannedDelivery: Date.parse('2026-12-30T05:00:00Z'), legs: [{ seq: 1, mode: 'road', accepted: { status: 'accepted', vehicle: 'SIM-TRUCK-01' } }] } as unknown as LoadState;
 const assignment = { simulated: true as const, loadId: load.id, legSeq: 1, licence: 'SIM-DL-01' };
-const check = (ls = [load], vs = vr.records, ds = dr.records, as = [assignment]) => sources.practiceRoadDocuments.check('sandbox', ls, vs, ds, as);
+const check = (ls = [load], vs = vr.records, ds = dr.records, as = [assignment]) => practiceRoadDocuments.checkPracticeRoadDocuments('sandbox', ls, vs, ds, as);
 const result = check();
 ok('synthetic vehicle and licence records are read', sample.simulated && sample.notice.includes('not a real ULIP') && vr.records.length === 1 && dr.records.length === 1 && !vr.refused.length && !dr.refused.length);
 ok('booked road leg finds fitness and licence expiring before delivery', result.findings.length === 2 && result.findings.some(f => f.document === 'fitness' && f.validThrough === '2026-12-28') && result.findings.some(f => f.document === 'licence' && f.validThrough === '2026-12-29') && result.findings.every(f => f.simulated && !!f.reason));
@@ -21,11 +22,11 @@ ok('missing planned delivery is refused', !!check([{ ...load, plannedDelivery: N
 ok('wrong truck is refused without guessed matching', !!check([{ ...load, legs: [{ ...load.legs[0], accepted: { ...load.legs[0].accepted!, vehicle: 'SIM-OTHER' } }] }]).refused.length);
 ok('duplicate assignment is refused', !!check([load], vr.records, dr.records, [assignment, assignment]).refused.length);
 ok('duplicate load or leg is refused', !!check([load, load]).refused.length && !check([load, load]).findings.length);
-let b = JSON.parse(sample.vehicle); b[0].validity.insurance = '2026-02-30'; ok('invalid vehicle dates refused', !!sources.practiceRoadDocuments.vehicles('sandbox', JSON.stringify(b)).refused.length);
-b = JSON.parse(sample.vehicle); delete b[0].validity.tax; ok('missing tax expiry refused', !!sources.practiceRoadDocuments.vehicles('sandbox', JSON.stringify(b)).refused.length);
-b = JSON.parse(sample.vehicle); b.push(b[0]); ok('duplicate vehicle records refused', sources.practiceRoadDocuments.vehicles('sandbox', JSON.stringify(b)).records.length === 0);
-b = JSON.parse(sample.licence); b[0].validThrough = '2027-13-01'; ok('invalid licence date refused', !!sources.practiceRoadDocuments.licences('sandbox', JSON.stringify(b)).refused.length);
-b = JSON.parse(sample.licence); b[0].simulated = false; ok('non-simulated records refused', !!sources.practiceRoadDocuments.licences('sandbox', JSON.stringify(b)).refused.length);
-ok('malformed JSON refused', !!sources.practiceRoadDocuments.vehicles('sandbox', '{').error);
-let denied = 0; try { sources.practiceRoadDocuments.samples('live'); } catch { denied++; } try { sources.practiceRoadDocuments.vehicles('live', sample.vehicle); } catch { denied++; } try { sources.practiceRoadDocuments.licences('live', sample.licence); } catch { denied++; } try { sources.practiceRoadDocuments.check('live', [load], vr.records, dr.records, [assignment]); } catch { denied++; } ok('every reader and check rejects live workspace', denied === 4);
+let b = JSON.parse(sample.vehicle); b[0].validity.insurance = '2026-02-30'; ok('invalid vehicle dates refused', !!practiceRoadDocuments.readPracticeVehicles('sandbox', JSON.stringify(b)).refused.length);
+b = JSON.parse(sample.vehicle); delete b[0].validity.tax; ok('missing tax expiry refused', !!practiceRoadDocuments.readPracticeVehicles('sandbox', JSON.stringify(b)).refused.length);
+b = JSON.parse(sample.vehicle); b.push(b[0]); ok('duplicate vehicle records refused', practiceRoadDocuments.readPracticeVehicles('sandbox', JSON.stringify(b)).records.length === 0);
+b = JSON.parse(sample.licence); b[0].validThrough = '2027-13-01'; ok('invalid licence date refused', !!practiceRoadDocuments.readPracticeLicences('sandbox', JSON.stringify(b)).refused.length);
+b = JSON.parse(sample.licence); b[0].simulated = false; ok('non-simulated records refused', !!practiceRoadDocuments.readPracticeLicences('sandbox', JSON.stringify(b)).refused.length);
+ok('malformed JSON refused', !!practiceRoadDocuments.readPracticeVehicles('sandbox', '{').error);
+let denied = 0; try { practiceRoadDocuments.roadDocumentPracticeSamples('live'); } catch { denied++; } try { practiceRoadDocuments.readPracticeVehicles('live', sample.vehicle); } catch { denied++; } try { practiceRoadDocuments.readPracticeLicences('live', sample.licence); } catch { denied++; } try { practiceRoadDocuments.checkPracticeRoadDocuments('live', [load], vr.records, dr.records, [assignment]); } catch { denied++; } ok('every reader and check rejects live workspace', denied === 4);
 done();

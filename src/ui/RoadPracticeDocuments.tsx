@@ -1,15 +1,30 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { sources } from '@/kernel/sources';
 import { roadPracticeView } from '@/kernel/roadpracticeview';
 import type { LoadState } from '@/kernel/orders';
 
 /** Mounted only for a booked simulated load in the sandbox. No records are saved. */
 export function RoadPracticeDocuments({ load }: { load: LoadState }) {
-  const [sample] = useState(() => sources.practiceRoadDocuments.samples('sandbox'));
-  const [vehicles, setVehicles] = useState(sample.vehicle);
-  const [licences, setLicences] = useState(sample.licence);
+  const [vehicles, setVehicles] = useState('');
+  const [licences, setLicences] = useState('');
   const [drivers, setDrivers] = useState<Record<number, string>>({});
-  const view = roadPracticeView('sandbox', load, vehicles, licences, drivers);
+  const [view, setView] = useState<Awaited<ReturnType<typeof roadPracticeView>>>({ legs: [], errors: [] });
+  // the practice reader loads on demand (#2123), so the sample arrives after this section mounts
+  useEffect(() => {
+    let live = true;
+    void sources.practiceRoadDocuments.load().then((m) => {
+      if (!live) return;
+      const sample = m.roadDocumentPracticeSamples('sandbox');
+      setVehicles((v) => v || sample.vehicle);
+      setLicences((v) => v || sample.licence);
+    });
+    return () => { live = false; };
+  }, []);
+  useEffect(() => {
+    let live = true;
+    void roadPracticeView('sandbox', load, vehicles, licences, drivers).then((v) => { if (live) setView(v); });
+    return () => { live = false; };
+  }, [load, vehicles, licences, drivers]);
   return (
     <section className="border-b border-line bg-bg px-4 py-3" aria-label="Practice road document check">
       <h3 className="text-section font-semibold">Road documents (simulated)</h3>
