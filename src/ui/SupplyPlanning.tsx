@@ -18,6 +18,7 @@ import { OTHER_DEFINITIONS } from '@/kernel/metrics';
 import { LOC } from '@/kernel/ref';
 import { Btn, cx, Empty, Intro, PageHead } from './bits';
 import { Def } from './Explore';
+import { QueueFilter, queueShown, type QueueOption } from './QueueFilter';
 import { SupplyGapSurface } from './SupplyGapSurface';
 
 const field = 'h-7 rounded-[4px] border border-line bg-raise px-1.5 text-[16px] sm:text-[12.5px]';
@@ -323,7 +324,16 @@ function PlanGrid({ lines, periods, sites, P }: { lines: FlowLine[]; periods: st
 function Gaps({ gaps, cycle, grain, canWrite, record, P, simulated, nameOf, unmet }: { gaps: Gap[]; cycle: string; grain: Grain; canWrite: boolean; record: (e: Rec[]) => Promise<void>; P: (p: string) => string; simulated: boolean; nameOf: (id?: string) => string; unmet: number }) {
   const [open, setOpen] = useState<string | null>(null);
   const [queue, setQueue] = useState<SupplyGapQueue>('all');
-  const shown = filterSupplyGaps(gaps, queue);
+  const queueOptions: QueueOption<SupplyGapQueue>[] = (
+    [
+      ['attention', 'Needs attention', 'Queue: supply gaps needing a look'],
+      ['unchosen', 'No option chosen', 'Queue: supply gaps with no option chosen'],
+      ['chosen', 'Option chosen', 'Queue: supply gaps with an option chosen'],
+      ['high', 'Only at the high end', 'Queue: supply gaps only at the high end of the range'],
+      ['all', 'All gaps', 'Queue: every supply gap'],
+    ] as const
+  ).map(([v, label, aria]) => [v, label, aria, filterSupplyGaps(gaps, v).length]);
+  const shown = queueShown(gaps, filterSupplyGaps(gaps, queue), queueOptions.map((o) => o[3]));
   const real = gaps.filter((g) => g.size > 0);
   const lo = real.reduce((a, g) => a + g.lo, 0);
   const hi = gaps.reduce((a, g) => a + g.hi, 0);
@@ -346,24 +356,7 @@ function Gaps({ gaps, cycle, grain, canWrite, record, P, simulated, nameOf, unme
             : 'No gaps: the plan fits within the capacity on record.'}
       </p>
       {gaps.length > 0 && (
-        <div className="mt-1 flex flex-wrap items-center gap-1.5">
-          {(
-            [
-              ['attention', 'Needs attention', 'Queue: supply gaps needing a look'],
-              ['unchosen', 'No option chosen', 'Queue: supply gaps with no option chosen'],
-              ['chosen', 'Option chosen', 'Queue: supply gaps with an option chosen'],
-              ['high', 'Only at the high end', 'Queue: supply gaps only at the high end of the range'],
-              ['all', 'All gaps', 'Queue: every supply gap'],
-            ] as [SupplyGapQueue, string, string][]
-          ).map(([q, label, aria]) => (
-            <button key={q} aria-label={aria} aria-pressed={queue === q} onClick={() => setQueue(q)} className={cx('min-h-[44px] rounded-[4px] border px-2.5 py-1 text-[12px] sm:min-h-0', queue === q ? 'border-ink bg-ink text-bg' : 'border-line bg-raise text-muted hover:bg-hover')}>
-              {label}
-            </button>
-          ))}
-          <span className="ml-auto self-center text-[12px] text-muted">
-            {Math.min(shown.length, 80)} of {gaps.length} shown
-          </span>
-        </div>
+        <QueueFilter options={queueOptions} value={queue} onChange={setQueue} total={gaps.length} shown={Math.min(shown.length, 80)} groupLabel="Filter supply gaps by queue" className="mt-1" />
       )}
       {gaps.length > 0 && !shown.length && <p className="mt-1 text-muted">No gaps in this queue.</p>}
       {shown.length > 0 && (

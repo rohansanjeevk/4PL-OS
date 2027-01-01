@@ -7,6 +7,7 @@ import { useKernel } from '@/kernel/kernel';
 import { PACK_KINDS, categoryErrors, filterProducts, hasSize, mergedSkuNote, productErrors, type Category, type Product, type ProductQueue } from '@/kernel/product';
 import { PACKAGING, type Pack } from '@/kernel/loading';
 import { Btn, cx } from './bits';
+import { QueueFilter, queueShown, type QueueOption } from './QueueFilter';
 import { Loading, SheetImport } from './screens';
 import { useProductMaster } from './usePacks';
 
@@ -48,7 +49,19 @@ export function ProductMasterView() {
     for (const [from, to] of master.merged ?? []) m.set(to, [...(m.get(to) ?? []), from]);
     return m;
   }, [master]);
-  const shown = useMemo(() => filterProducts(items, queue).filter((p) => !q || `${p.sku} ${(mergedInto.get(p.sku) ?? []).join(' ')} ${p.description ?? ''} ${p.clientId ?? ''}`.toLowerCase().includes(q.toLowerCase())).slice(0, 300), [items, q, queue, mergedInto]);
+  const queueOptions: QueueOption<ProductQueue>[] = (
+    [
+      ['attention', 'Needs attention', 'Queue: items with no size or no weight on file'],
+      ['nosize', 'No size', 'Queue: items packed on a guessed size'],
+      ['noweight', 'No weight', 'Queue: items with no gross weight on file'],
+      ['handling', 'Handling marked', 'Queue: items marked fragile, this side up or not for stacking'],
+      ['complete', 'Size and weight on file', 'Queue: items with size and weight on file'],
+      ['all', 'All items', 'Queue: every item on file'],
+    ] as const
+  ).map(([v, label, aria]) => [v, label, aria, filterProducts(items, v).length]);
+  const shown = queueShown(items, filterProducts(items, queue), queueOptions.map((o) => o[3]))
+    .filter((p) => !q || `${p.sku} ${(mergedInto.get(p.sku) ?? []).join(' ')} ${p.description ?? ''} ${p.clientId ?? ''}`.toLowerCase().includes(q.toLowerCase()))
+    .slice(0, 300);
   const draft = fromDraft(d);
   const kept = master.merged?.get(d.sku.trim());
   const errs = !d.sku.trim() ? [] : kept ? [mergedSkuNote(d.sku.trim(), kept)] : productErrors(draft, master.categories);
@@ -168,25 +181,7 @@ export function ProductMasterView() {
         )}
       </form>
 
-      <div className="flex flex-wrap items-center gap-1.5 border-b border-line px-4 py-2">
-        {(
-          [
-            ['attention', 'Needs attention', 'Queue: items with no size or no weight on file'],
-            ['nosize', 'No size', 'Queue: items packed on a guessed size'],
-            ['noweight', 'No weight', 'Queue: items with no gross weight on file'],
-            ['handling', 'Handling marked', 'Queue: items marked fragile, this side up or not for stacking'],
-            ['complete', 'Size and weight on file', 'Queue: items with size and weight on file'],
-            ['all', 'All items', 'Queue: every item on file'],
-          ] as [ProductQueue, string, string][]
-        ).map(([v, label, aria]) => (
-          <button key={v} aria-label={aria} aria-pressed={queue === v} onClick={() => setQueue(v)} className={cx('min-h-[44px] rounded-[4px] border px-2.5 py-1 text-[12px] sm:min-h-0', queue === v ? 'border-ink bg-ink text-bg' : 'border-line bg-raise text-muted hover:bg-hover')}>
-            {label}
-          </button>
-        ))}
-        <span className="text-[12px] text-muted">
-          {shown.length} of {items.length} shown
-        </span>
-      </div>
+      <QueueFilter options={queueOptions} value={queue} onChange={setQueue} total={items.length} shown={shown.length} groupLabel="Filter items by queue" className="border-b border-line px-4 py-2" />
       {!shown.length && items.length > 0 && <p className="px-4 py-2 text-[12.5px] text-muted">No items in this queue{q ? ' match the search' : ''}.</p>}
       <div className="scroll-x">
       <table className="w-full min-w-[720px] text-[12.5px]" aria-label="Items">

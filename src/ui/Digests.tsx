@@ -15,6 +15,7 @@ import { newNumbers } from '@/kernel/briefing';
 import { AiError } from '@/kernel/ai';
 import { digestProse } from '@/kernel/aitasks';
 import { Btn, cx, Intro, PageHead } from './bits';
+import { QueueFilter, queueFilterVisible, type QueueOption } from './QueueFilter';
 import { DOT_SHAPE } from './markshape';
 
 const D = 864e5;
@@ -45,7 +46,16 @@ export function DigestsView({ ships, onOpen }: { ships: Map<string, ShipmentStat
   const facts = digestFacts(d);
   const [queue, setQueue] = useState<DigestQueue>('all');
   const totalLines = d.sections.reduce((n, s) => n + s.items.length, 0);
-  const shownLines = d.sections.reduce((n, s) => n + filterDigestItems(s.items, queue).length, 0);
+  const queueOptions: QueueOption<DigestQueue>[] = (
+    [
+      ['attention', 'Needs attention', 'Queue: digest lines needing attention'],
+      ['good', 'Good news', 'Queue: digest lines with good news'],
+      ['other', 'Other lines', 'Queue: other digest lines'],
+      ['all', 'All lines', 'Queue: every digest line'],
+    ] as const
+  ).map(([v, label, aria]) => [v, label, aria, d.sections.reduce((n, s) => n + filterDigestItems(s.items, v).length, 0)]);
+  const effQueue: DigestQueue = queueFilterVisible(totalLines, queueOptions.map((o) => o[3])) ? queue : 'all';
+  const shownLines = d.sections.reduce((n, s) => n + filterDigestItems(s.items, effQueue).length, 0);
   const [claude, setClaude] = useState<{ text: string; key: string } | null>(null);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
@@ -90,23 +100,7 @@ export function DigestsView({ ships, onOpen }: { ships: Map<string, ShipmentStat
         <div className="text-[11.5px] text-muted">Week ending {day(now)} · for {DIGEST_ROLE_LABEL[eff].toLowerCase()}</div>
         <h2 className="mt-1 text-section font-semibold">Your week at the 4PL</h2>
         {totalLines > 0 && (
-          <div className="mt-2 flex flex-wrap items-center gap-1">
-            {(
-              [
-                ['attention', 'Needs attention', 'Queue: digest lines needing attention'],
-                ['good', 'Good news', 'Queue: digest lines with good news'],
-                ['other', 'Other lines', 'Queue: other digest lines'],
-                ['all', 'All lines', 'Queue: every digest line'],
-              ] as const
-            ).map(([v, label, aria]) => (
-              <button key={v} aria-label={aria} aria-pressed={queue === v} onClick={() => setQueue(v)} className={cx('min-h-[36px] rounded-[4px] px-2.5 text-[12px] sm:min-h-[26px]', queue === v ? 'bg-ink text-raise' : 'hover:bg-hover')}>
-                {label}
-              </button>
-            ))}
-            <span className="ml-auto text-[12px] text-muted">
-              {shownLines} of {totalLines} shown
-            </span>
-          </div>
+          <QueueFilter options={queueOptions} value={queue} onChange={setQueue} total={totalLines} shown={shownLines} groupLabel="Filter digest lines by queue" />
         )}
         {totalLines > 0 && shownLines === 0 && <p className="mt-2 text-[12.5px] text-muted">No lines in this queue.</p>}
         {d.sections.map((s) => (
@@ -119,11 +113,11 @@ export function DigestsView({ ships, onOpen }: { ships: Map<string, ShipmentStat
             </div>
             {s.items.length === 0 ? (
               <p className="mt-1 text-muted">{s.empty}</p>
-            ) : filterDigestItems(s.items, queue).length === 0 ? (
+            ) : filterDigestItems(s.items, effQueue).length === 0 ? (
               <p className="mt-1 text-muted">No lines in this queue here.</p>
             ) : (
               <ul className="mt-1 space-y-1">
-                {filterDigestItems(s.items, queue).map((x) => (
+                {filterDigestItems(s.items, effQueue).map((x) => (
                   <li key={x.key} className="flex gap-2">
                     <i aria-hidden data-shape={x.tone === 'warn' ? 'triangle' : 'circle'} className={cx('mt-[6px] inline-block h-1.5 w-1.5 shrink-0 rounded-full', x.tone === 'warn' ? `bg-red ${DOT_SHAPE.triangle}` : x.tone === 'ok' ? 'bg-ok' : 'bg-muted')} />
                     <button className="tnum text-left hover:underline" onClick={() => onOpen(x.tab)}>

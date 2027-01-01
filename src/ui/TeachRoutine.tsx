@@ -18,6 +18,7 @@ import { fromCases, readReply, routinePrompt, ruleReadRoutine } from '@/kernel/a
 import { patternOffers } from '@/kernel/taughtpattern';
 import { CHECK_LABEL, deskFor, LAST_ONLY, LEG_MODES, MAX, projectRoutines, REASONS, SEVERITIES, stable, TAUGHT_ACTIONS, TRIGGERS, type Action, type ActionKind, type Check, type CheckKind, type Routine, type Step, type TaughtRoutine, type Trigger } from '@/kernel/agents/taughtlist';
 import { Btn, cx, Intro, PageHead, SectionHead, Stat } from './bits';
+import { QueueFilter, queueShown, type QueueOption } from './QueueFilter';
 import { rel } from './format';
 
 const FIELD = 'h-8 min-w-0 rounded-control border border-line bg-panel px-2 text-[16px] sm:text-body';
@@ -47,10 +48,18 @@ export function TeachRoutine({ onDesk }: { onDesk: () => void }) {
   const offers = useMemo(() => (k.role === 'viewer' ? [] : patternOffers(k.me, k.agentFacts(), k.now, people.map((p) => p.id))), [k.events, k.exceptions, k.me, k.now, k.role, people]); // eslint-disable-line react-hooks/exhaustive-deps
   const used = taught.filter((t) => !t.retired);
   const [queue, setQueue] = useState<TaughtRoutineQueue>('all');
-  const shownUsed = filterTaughtRoutines(
-    used.map((t) => ({ t, stopped: isStopped(k.agentBook, t.id), mode: modeOf(k.agentBook, t.id) })),
-    queue,
-  ).map((r) => r.t);
+  const usedRows = used.map((t) => ({ t, stopped: isStopped(k.agentBook, t.id), mode: modeOf(k.agentBook, t.id) }));
+  const queueOptions: QueueOption<TaughtRoutineQueue>[] = (
+    [
+      ['attention', 'Needs attention', 'Queue: in-use routines needing a look'],
+      ['stopped', 'Stopped', 'Queue: in-use routines that are stopped'],
+      ['alone', 'Acts alone', 'Queue: in-use routines set to act alone'],
+      ['propose', 'Proposes', 'Queue: in-use routines that propose'],
+      ['shadow', 'Shadow or off', 'Queue: in-use routines in shadow or off'],
+      ['all', 'All in use', 'Queue: every routine in use'],
+    ] as const
+  ).map(([v, label, aria]) => [v, label, aria, filterTaughtRoutines(usedRows, v).length]);
+  const shownUsed = queueShown(usedRows, filterTaughtRoutines(usedRows, queue), queueOptions.map((o) => o[3])).map((r) => r.t);
   const key = stable([form.on, form.steps]);
   const tested = test?.key === key ? test.b : null;
   const can = k.role !== 'viewer';
@@ -218,25 +227,7 @@ export function TeachRoutine({ onDesk }: { onDesk: () => void }) {
           <p className="px-5 text-body text-muted">No routine yet. Once started it appears here, and in Everyday work under the desk whose work it is.</p>
         ) : (
           <>
-            <div className="flex flex-wrap items-center gap-1.5 px-5 pb-2">
-              {(
-                [
-                  ['attention', 'Needs attention', 'Queue: in-use routines needing a look'],
-                  ['stopped', 'Stopped', 'Queue: in-use routines that are stopped'],
-                  ['alone', 'Acts alone', 'Queue: in-use routines set to act alone'],
-                  ['propose', 'Proposes', 'Queue: in-use routines that propose'],
-                  ['shadow', 'Shadow or off', 'Queue: in-use routines in shadow or off'],
-                  ['all', 'All in use', 'Queue: every routine in use'],
-                ] as [TaughtRoutineQueue, string, string][]
-              ).map(([q, label, aria]) => (
-                <button key={q} aria-label={aria} aria-pressed={queue === q} onClick={() => setQueue(q)} className={cx('min-h-[44px] rounded-[4px] border px-2.5 py-1 text-[12px] sm:min-h-0', queue === q ? 'border-ink bg-ink text-bg' : 'border-line bg-raise text-muted hover:bg-hover')}>
-                  {label}
-                </button>
-              ))}
-              <span className="text-[12px] text-muted">
-                {shownUsed.length} of {used.length} shown
-              </span>
-            </div>
+            <QueueFilter options={queueOptions} value={queue} onChange={setQueue} total={used.length} shown={shownUsed.length} groupLabel="Filter routines in use by queue" className="px-5 pb-2" />
             {!shownUsed.length && <p className="px-5 pb-2 text-body text-muted">No routines in this queue.</p>}
             <ul className="space-y-2 px-5">
               {shownUsed.map((t) => (

@@ -12,6 +12,7 @@ import { AiError } from '@/kernel/ai';
 import { groupNewsAi } from '@/kernel/aitasks';
 import { filterLeads, IMPACT_DEFAULT, IMPACT_LABEL, newsLeads, projectReviews, reviewErrors, setAsideStories, storiesFromAi, type LeadQueue, type NewsImpact, type NewsLead, type NewsReview, type PlaceNews, type Story } from '@/kernel/worldnews';
 import { Btn, cx } from './bits';
+import { QueueFilter, queueShown, type QueueOption } from './QueueFilter';
 import { rel } from './format';
 import { NEWS_NAME, useWorldNews } from './GlobeNews';
 
@@ -32,7 +33,15 @@ export function NewsCheck() {
   const sortedOut = useMemo(() => setAsideStories(ai?.places ?? places, reviews, st.triage), [ai, places, reviews, st.triage]);
   const [showSorted, setShowSorted] = useState(false);
   const [queue, setQueue] = useState<LeadQueue>('all');
-  const shown = filterLeads(leads, queue);
+  const queueOptions: QueueOption<LeadQueue>[] = (
+    [
+      ['several', 'Several sources', 'Queue: leads reported by several sources'],
+      ['one', 'One source', 'Queue: leads reported by a single source'],
+      ['noted', 'Free-model note', 'Queue: leads carrying a free-model note'],
+      ['all', 'All leads', 'Queue: every waiting lead'],
+    ] as const
+  ).map(([v, label, aria]) => [v, label, aria, filterLeads(leads, v).length]);
+  const shown = queueShown(leads, filterLeads(leads, queue), queueOptions.map((o) => o[3]));
   const confirmed = [...reviews.values()].filter((r) => r.decision === 'confirmed').sort((a, b) => b.at - a.at);
   const can = k.can('NEWS_STORY_REVIEWED');
   if (!st.scans.length && !confirmed.length) return null;
@@ -83,23 +92,7 @@ export function NewsCheck() {
       {msg && <div className={cx('border-b border-line2 px-3 py-1.5 text-[12px]', msg.ok ? 'text-ok' : 'text-red')}>{msg.t}</div>}
       {!leads.length && <div className="px-3 py-3 text-[12.5px] text-muted">Nothing waiting: every story from the last 7 days has been reviewed, or there is none.</div>}
       {leads.length > 0 && (
-        <div className="flex flex-wrap items-center gap-1 border-b border-line2 px-3 py-1.5">
-          {(
-            [
-              ['several', 'Several sources', 'Queue: leads reported by several sources'],
-              ['one', 'One source', 'Queue: leads reported by a single source'],
-              ['noted', 'Free-model note', 'Queue: leads carrying a free-model note'],
-              ['all', 'All leads', 'Queue: every waiting lead'],
-            ] as const
-          ).map(([v, label, aria]) => (
-            <button key={v} type="button" aria-label={aria} aria-pressed={queue === v} onClick={() => setQueue(v)} className={cx('min-h-[36px] rounded-[4px] px-2.5 text-[12px] sm:min-h-[26px]', queue === v ? 'bg-ink text-raise' : 'hover:bg-hover')}>
-              {label}
-            </button>
-          ))}
-          <span className="ml-auto text-[12px] text-muted">
-            {shown.length} of {leads.length} shown
-          </span>
-        </div>
+        <QueueFilter options={queueOptions} value={queue} onChange={setQueue} total={leads.length} shown={shown.length} groupLabel="Filter leads by queue" className="border-b border-line2 px-3 py-1.5" />
       )}
       {shown.slice(0, 15).map((l) => (
         <Lead key={l.story.id} lead={l} can={can} now={k.now} onDecide={decide} />

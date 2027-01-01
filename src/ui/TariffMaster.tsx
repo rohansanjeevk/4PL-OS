@@ -27,7 +27,17 @@ export function TariffMasterView() {
   const t = book.current;
   const [importing, setImporting] = useState(false);
   const [scheduleQueue, setScheduleQueue] = useState<ScheduleQueue>('all');
-  const shownSchedules = filterSchedules(book.schedules, scheduleQueue, t?.id ?? null);
+  const scheduleOptions: QueueOption<ScheduleQueue>[] = (
+    [
+      ['attention', 'Needs attention', 'Queue: tariff schedules needing a look'],
+      ['in-use', 'In use', 'Queue: the tariff schedule in use'],
+      ['sample', 'Sample', 'Queue: sample tariff schedules'],
+      ['parts-missing', 'Parts missing', 'Queue: tariff schedules with parts still missing'],
+      ['older', 'Older', 'Queue: older tariff schedules'],
+      ['all', 'All schedules', 'Queue: every tariff schedule imported'],
+    ] as const
+  ).map(([v, label, aria]) => [v, label, aria, filterSchedules(book.schedules, v, t?.id ?? null).length]);
+  const shownSchedules = queueShown(book.schedules, filterSchedules(book.schedules, scheduleQueue, t?.id ?? null), scheduleOptions.map((o) => o[3]));
   const [q, setQ] = useState('');
   const hit = useMemo(() => (t && q.replace(/\D/g, '').length >= 2 ? lookupTariff(t, q) : null), [t, q]);
   const w = WORKED_EXAMPLE;
@@ -78,25 +88,7 @@ export function TariffMasterView() {
       {book.schedules.length > 0 && (
         <section className="px-4 py-3 text-[12.5px]" aria-label="Schedules imported">
           <h2 className="text-[13px] font-semibold">Schedules imported</h2>
-          <div className="mt-2 flex flex-wrap items-center gap-1">
-            {(
-              [
-                ['attention', 'Needs attention', 'Queue: tariff schedules needing a look'],
-                ['in-use', 'In use', 'Queue: the tariff schedule in use'],
-                ['sample', 'Sample', 'Queue: sample tariff schedules'],
-                ['parts-missing', 'Parts missing', 'Queue: tariff schedules with parts still missing'],
-                ['older', 'Older', 'Queue: older tariff schedules'],
-                ['all', 'All schedules', 'Queue: every tariff schedule imported'],
-              ] as const
-            ).map(([v, label, aria]) => (
-              <button key={v} aria-label={aria} aria-pressed={scheduleQueue === v} onClick={() => setScheduleQueue(v)} className={cx('min-h-[36px] rounded-[4px] px-2.5 text-[12px] sm:min-h-[26px]', scheduleQueue === v ? 'bg-ink text-bg' : 'hover:bg-hover')}>
-                {label}
-              </button>
-            ))}
-            <span className="ml-auto text-[12px] text-muted" data-testid="schedule-queue-count">
-              {shownSchedules.length} of {book.schedules.length} shown
-            </span>
-          </div>
+          <QueueFilter options={scheduleOptions} value={scheduleQueue} onChange={setScheduleQueue} total={book.schedules.length} shown={shownSchedules.length} groupLabel="Filter tariff schedules by queue" countTestId="schedule-queue-count" />
           {!shownSchedules.length && <p className="mt-2 text-[12.5px] text-muted">No tariff schedules in this queue.</p>}
           {shownSchedules.length > 0 && (
           <div className="overflow-x-auto">
