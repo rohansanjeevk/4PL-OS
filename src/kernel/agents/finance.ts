@@ -187,6 +187,12 @@ export const financeAudit: DutyModule = {
     if ([...changed.types].some((t) => FINANCE_GLOBAL.test(t))) return null;
     const st = financeState(facts);
     const scope = new Set([...st.invoices.filter((inv) => changed.ids.has(inv.id) || inv.matches.some((x) => x.shipmentId && changed.shipmentIds.has(x.shipmentId))).map((inv) => inv.id), ...changed.last.filter((d) => changed.ids.has(d.target.id)).map((d) => d.target.id)]);
+    // a recovery event names its case, not the invoice: the case's invoices are worked out again (#2128)
+    for (const c of st.ledger.cases) {
+      if (!changed.ids.has(c.id)) continue;
+      if (c.source.kind === 'audit') scope.add(c.source.invoiceId);
+      else if (c.source.kind === 'finding') for (const l of c.source.lines ?? []) scope.add(l.invoiceId);
+    }
     if (changed.timeChanged) {
       // time alone makes a recovery chase due, and ends the week in which
       // an approval may go alone: those invoices are worked out again

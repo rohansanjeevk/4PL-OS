@@ -65,8 +65,11 @@ test('practice award and referral statement are simulated and approved by a pers
   const statements = view.getByLabel('Practice referral statements');
   await expect(statements).toContainText('Estimated fee');
   await expect(statements).toContainText('estimated GST');
+  await expect(statements).toContainText('Practice award recorded');
+  await expect(statements).toContainText('UTC');
   await statements.getByRole('button', { name: 'Approve practice statement' }).click();
   await expect(statements).toContainText('Approved in practice by');
+  await expect(statements).toContainText('approval recorded');
   await expect(statements).toContainText('no money is collected or held');
   expect(app.errors).toEqual([]);
 });

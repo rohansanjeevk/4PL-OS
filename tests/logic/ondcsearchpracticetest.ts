@@ -21,5 +21,7 @@ ok('live or closed request refused', !read(data, [{ ...request, sample: false }]
 ok('unknown and nonroad carriers refused', !read(data, [request], [{ ...link, partyId: 'NONE' }]).candidates.length && !read(data, [request], [{ ...link, partyId: 'HLCU' }]).candidates.length);
 b = clone(); b.message.catalog['bpp/providers'][0].items.push(b.message.catalog['bpp/providers'][0].items[0]); ok('all duplicate items refused', read(b).candidates.length === 0 && read(b).refused.length === 2);
 b = clone(); b.message.catalog['bpp/providers'].push(b.message.catalog['bpp/providers'][0]); ok('duplicate provider refused', !read(b).candidates.length && !!read(b).refused.length);
+for (const t of [NaN, Infinity, -Infinity]) { const r = sources.practiceOndcSearch.read('sandbox', sample.text, [request], [link], t); ok(`invalid reference time ${String(t)} is refused`, !r.candidates.length && r.refused.some(x => x.field === 'clock')); }
+b = clone(); b.context.timestamp = '2026-12-16T07:00:01Z'; ok('future catalog timestamp refused', !read(b).candidates.length && !!read(b).refused.length);
 let denied = 0; try { sources.practiceOndcSearch.sample('live'); } catch { denied++; } try { sources.practiceOndcSearch.read('live', sample.text, [request], [link], now); } catch { denied++; } ok('live workspace refused', denied === 2);
 done();

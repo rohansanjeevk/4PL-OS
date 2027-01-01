@@ -5,11 +5,12 @@ import { useMemo, useState } from 'react';
 import { useKernel } from '@/kernel/kernel';
 import { PARTY } from '@/kernel/ref';
 import { sources } from '@/kernel/sources';
-import { earlyPayBlock, earlyPayRequest, EARLYPAY_NOTE, paidInvoiceIds, projectEarlyPay, requestFor, type EarlyPayState, type Lender } from '@/kernel/earlypay';
+import { earlyPayBlock, earlyPayRequest, EARLYPAY_NOTE, paidInvoiceIds, requestFor, type EarlyPayState, type Lender } from '@/kernel/earlypay';
 import type { PayState } from '@/kernel/payables';
 import { earlyPayRows, filterEarlyPay, EARLYPAY_PAGE_SIZE, type EarlyPayQueue } from '@/kernel/earlypayqueue';
 import { earlyPaySummary } from '@/kernel/metrics';
-import { practiceExpiringOffers } from '@/kernel/earlypaypractice';
+import { practiceEarlyPayAt, practiceExpiringOffers } from '@/kernel/earlypaypractice';
+import { viewNow } from '@/kernel/timemachine';
 import { Btn } from './bits';
 import { abs, day } from './format';
 
@@ -27,14 +28,19 @@ const STATUS: Record<EarlyPayState['status'], string> = {
 
 export function EarlyPayPanel({ st }: { st: PayState }) {
   const k = useKernel();
-  const now = k.now;
   const [msg, setMsg] = useState('');
   const [busy, setBusy] = useState('');
   const [visible, setVisible] = useState(EARLYPAY_PAGE_SIZE);
   const [queue, setQueue] = useState<EarlyPayQueue>('all');
-  const paid = useMemo(() => paidInvoiceIds(st.payables, st.runs, now), [st, now]);
-  const ep = useMemo(() => projectEarlyPay(k.events, now, paid), [k.events, paid, now]);
-  const expiring = useMemo(() => practiceExpiringOffers(st.payables, k.events, now, k.workspace, k.canSimulate), [st.payables, k.events, now, k.workspace, k.canSimulate]);
+  const { now, ep, expiring } = useMemo(() => {
+    const at = viewNow();
+    const paid = paidInvoiceIds(st.payables, st.runs, at);
+    return {
+      now: at,
+      ep: practiceEarlyPayAt(k.events, at, k.workspace, k.canSimulate, paid),
+      expiring: practiceExpiringOffers(st.payables, k.events, at, k.workspace, k.canSimulate),
+    };
+  }, [st.payables, st.runs, k.events, k.now, k.workspace, k.canSimulate]);
   if (k.workspace !== 'sandbox') return null;
   const admin = k.can('EARLYPAY_DECIDED');
   const eligible = earlyPayRows(st.payables, ep);

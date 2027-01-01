@@ -126,6 +126,13 @@ function changedOf(appended: readonly KernelEvent[], look: LastLook, now: number
   }
   return { events: appended, ids, shipmentIds, types, timeChanged: now !== look.now, lastNow: look.now, last: [...look.drafts.values()] };
 }
+/**
+ * A check for the quick paths (#2128): while on, every draft a duty gives through `proposeChanged` or an unchanged last
+ * look is compared with what a full `propose` gives at the same moment, and each difference is kept in `quickCheck.misses`.
+ * For tests and diagnostics only; it makes every look a full one as well.
+ */
+export const quickCheck = { on: false, misses: [] as { duty: DutyId; path: 'kept' | 'changed'; why: string }[] };
+const draftsKey = (duty: DutyId, ds: readonly Draft[]) => ds.filter((d) => !draftErrors(duty, d).length).map((d) => `${proposalId(duty, d, false)}:${JSON.stringify(ordered(d))}`);
 /** Everything a duty would propose now, checked, by its id outside shadow mode. */
 function draftsNow(m: DutyModule, c: GateCtx): Map<string, Draft> {
   const policy = policyOf(bookOf(c.facts), m.id);
@@ -135,6 +142,14 @@ function draftsNow(m: DutyModule, c: GateCtx): Map<string, Draft> {
     if (prior && c.now === prior.look.now && inertFor(m, prior.appended)) drafts = [...prior.look.drafts.values()];
     else if (prior && m.proposeChanged) drafts = m.proposeChanged(c.facts, c.now, policy, changedOf(prior.appended, prior.look, c.now));
     const out = new Map<string, Draft>();
+    if (quickCheck.on && drafts !== null) {
+      const quick = draftsKey(m.id, drafts), full = draftsKey(m.id, m.propose(c.facts, c.now, policy));
+      if (quick.join('\n') !== full.join('\n')) {
+        const fs = new Set(full), qs = new Set(quick);
+        const why = quick.length === full.length && quick.every((x) => fs.has(x)) ? 'the same drafts in another order' : `quick only: ${quick.filter((x) => !fs.has(x)).map((x) => x.slice(0, 160)).join(' | ') || 'none'}; full only: ${full.filter((x) => !qs.has(x)).map((x) => x.slice(0, 160)).join(' | ') || 'none'}`;
+        quickCheck.misses.push({ duty: m.id, path: prior && c.now === prior.look.now && inertFor(m, prior.appended) ? 'kept' : 'changed', why });
+      }
+    }
     for (const d of drafts ?? m.propose(c.facts, c.now, policy)) {
       const bad = draftErrors(m.id, d);
       // A malformed proposal cannot be acted on, but must not prevent valid drafts or other duties from running.
@@ -184,7 +199,13 @@ function current(p: Proposal, m: DutyModule, c: GateCtx): Proposal {
   const prior = lastLook(m, c, policy);
   if (prior && c.now === prior.look.now && (inertFor(m, prior.appended) || m.draftStands?.(p, prior.appended))) {
     const d = prior.look.drafts.get(proposalId(p.duty, p, false));
-    if (!d || !same(substance(d), substance(p))) throw new Error('The facts have changed since this was proposed, so it is out of date.');
+    const quickSays = !!d && same(substance(d), substance(p));
+    if (quickCheck.on) {
+      const f = m.propose(c.facts, c.now, policyOf(bookOf(c.facts), m.id)).find((x) => proposalId(m.id, x, false) === proposalId(p.duty, p, false));
+      const fullSays = !!f && !draftErrors(m.id, f).length && same(substance(f), substance(p));
+      if (quickSays !== fullSays) quickCheck.misses.push({ duty: m.id, path: 'kept', why: `current(): the last look says ${quickSays ? 'up to date' : 'out of date'}, a full look ${fullSays ? 'up to date' : 'out of date'} (${p.target.id})` });
+    }
+    if (!quickSays) throw new Error('The facts have changed since this was proposed, so it is out of date.');
     return p;
   }
   const d = draftsNow(m, c).get(proposalId(p.duty, p, false));

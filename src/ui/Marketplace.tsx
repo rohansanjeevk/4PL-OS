@@ -29,6 +29,8 @@ const inr = (v: number) => `₹${Math.round(v).toLocaleString('en-IN')}`;
 /** "1 trip a week", "3 containers". */
 const volume = (l: MarketLane) => `${l.volume} ${l.volume === 1 && l.unit !== 'kg' ? l.unit.slice(0, -1) : l.unit}${l.per === 'once' ? '' : ` a ${l.per}`}`;
 const isoDay = (t: number) => new Date(t).toISOString().slice(0, 10);
+/** Practice statement months are in UTC, so recorded times use the same zone. */
+const practiceRecordedAt = (t: number) => new Date(t).toISOString().replace('T', ' ').replace('Z', ' UTC');
 type Rec = { type: string } & Record<string, unknown>;
 const UNIT_FOR: Record<MarketMode, QuoteLine['unit']> = { road: 'trip', rail: 'container', ocean: 'container', air: 'kg' };
 
@@ -529,6 +531,7 @@ function PracticeStatements() {
                     <tr key={a.id} className="border-t border-line align-top">
                       <td className="px-3 py-1">
                         {title.get(a.requestId) ?? a.requestId} <span className="text-muted">({a.kind})</span>
+                        <div className="text-small text-muted">Practice award recorded {practiceRecordedAt(a.at)}</div>
                         <div className="sm:hidden">
                           Estimated freight {inr(a.amount)} · fee {inr(a.fee)} ({a.feePct}%) · estimated GST {inr(a.gst)} ({a.gstPct}%)
                         </div>
@@ -551,14 +554,14 @@ function PracticeStatements() {
               {statement && (
                 <span className="text-muted">
                   {' '}
-                  · Approved in practice by {statement.approvedBy}
-                  {excluded.length > 0 && `; ${excluded.length} later award${excluded.length === 1 ? ' is' : 's are'} not included`}.
+                  · Approved in practice by {statement.approvedBy} · approval recorded {practiceRecordedAt(statement.approvedAt)}
+                  {excluded.length > 0 && `; ${excluded.length} award${excluded.length === 1 ? ' is' : 's are'} not included`}.
                 </span>
               )}
             </p>
             {excluded.length > 0 && <div className="border-t border-line px-3 py-1.5" aria-label="Practice awards excluded from approved statement">
               <p className="text-muted">Practice awards not included in the approved statement (estimated; no payment):</p>
-              <ul>{excluded.map((a) => <li key={a.id}>{title.get(a.requestId) ?? a.requestId} · estimated freight {inr(a.amount)} · fee {inr(a.fee)} · estimated GST {inr(a.gst)}</li>)}</ul>
+              <ul>{excluded.map((a) => <li key={a.id}>{title.get(a.requestId) ?? a.requestId} · practice award recorded {practiceRecordedAt(a.at)} · estimated freight {inr(a.amount)} · fee {inr(a.fee)} · estimated GST {inr(a.gst)}</li>)}</ul>
             </div>}
           </article>
         );
