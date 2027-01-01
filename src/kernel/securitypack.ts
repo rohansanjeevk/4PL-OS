@@ -382,6 +382,8 @@ export const TABLES: Record<string, TableRow> = {
   'public.client_events': { holds: 'The client-safe copy of allowlisted event types, rebuilt from named fields', personal: 'References and place names; the delivery flag only', read: 'That client’s portal users and team members' },
   'public.warehouse_refs': { holds: 'Which client a warehouse notice, pick list, dock slot or dispatch request belongs to', personal: '–', read: 'Members of the team' },
   'public.shipment_clients': { holds: 'Which client a shipment belongs to', personal: '–', read: 'Members of the team' },
+  'public.agent_alone_spend': { holds: 'What each live document added to what agents spent alone, for the limit they share (#1464)', personal: '–', read: 'Nobody; only the database check' },
+  'public.agent_shared_limits': { holds: 'Each team\u2019s latest daily limit all agents share, in the live workspace (#1464)', personal: '–', read: 'Nobody; only the database check' },
   'public.team_reference': { holds: 'Folded lanes, places and clients for the portal', personal: '–', read: 'Nobody signed in (functions only)' },
   'public.ai_calls': { holds: 'Log of Claude calls: size, tokens, cost, outcome. Never the prompt', personal: 'User id', read: 'The person’s own calls; admins the team’s' },
   'public.worker_runs': { holds: 'One row per team per scheduled run', personal: '–', read: 'Admins' },

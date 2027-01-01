@@ -99,7 +99,7 @@ import { bookingArrival, bookingEvents, bookingTrial, trialKey, cancelBookingEve
 import { guardNegotiation, isNegotiationEvent, openNegotiation, replyEvents, stopNegotiation, type Subject } from './negotiation';
 import { fitSteps } from './twin';
 import type { Rehearsal, Trial } from './agents/rehearse';
-import { guardShared, sharedLeft } from './sharedlimit';
+import { guardShared, sharedLeft, stampShared } from './sharedlimit';
 import { decisionEvents, guardRoom, projectLimits, projectPlans, spentAlone, type Plan, type PlanState } from './ops';
 import { earnedKinds, projectBars, standings } from './autonomy';
 import { acceptance, decidedMoves } from './overrides';
@@ -1287,7 +1287,7 @@ export function KernelProvider({ children, backend: prepared }: { children: Reac
     guardAutopilot(written, () => bookingCtx.current()); // the autopilot is held to the same limits and record (#1209)
     guardCredits(written, () => roomLog.current()); // a credit is never more than its bill (#1590)
     guardRoom(written, () => roomLog.current(), clock.now(), wsRef.current, () => bookingCtx.current().me); // the ops room's ceiling and Live approval (#1395, #1573)
-    guardShared(written, () => roomLog.current(), clock.now(), wsRef.current); // and the one limit every agent shares (#1459)
+    const aloneInr = guardShared(written, () => roomLog.current(), clock.now(), wsRef.current); // and the one limit every agent shares (#1459)
     // a live event document has its own path, so the sandbox and live copies of one event never share one (#303)
     // a batch too big for one shared-store document goes as parts that each fit (#918)
     const q = queue.current;
@@ -1296,7 +1296,9 @@ export function KernelProvider({ children, backend: prepared }: { children: Reac
     const mine = written.filter((e) => whole || e.type === 'AGENT_SHARED_LIMIT_SET' || e.type === 'OPS_PLAN' || e.type === 'OPS_PLAN_DECIDED' || e.type === 'OPS_ACTED_ALONE' || e.type === 'OPS_LIMITS_SET' || e.type === 'MITIGATION').map((event) => ({ ws: wsRef.current, event }));
     if (mine.length) held.current = [...held.current, ...mine];
     try {
-      await Promise.all(fitDoc(workspacePath(path, wsRef.current), stampWorkspace(path, data, wsRef.current)).map((d) => q.put(d.path, d.data)));
+      const parts = fitDoc(workspacePath(path, wsRef.current), stampWorkspace(path, data, wsRef.current));
+      // a live document with a step taken alone says what it adds, for the database's own check of the shared limit (#1464)
+      await Promise.all((wsRef.current === 'live' ? stampShared(parts, aloneInr) : parts).map((d) => q.put(d.path, d.data)));
     } catch (e) {
       if (mine.length) held.current = held.current.filter((x) => !mine.includes(x));
       throw e;
