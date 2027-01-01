@@ -156,3 +156,33 @@ export function bySlice(rows: Row[], measureId: string, dim: (typeof FC_DIMS)[nu
     .filter((x) => x.fc.ahead.length)
     .sort((a, b) => b.shipments - a.shipments);
 }
+
+/** The range is off when, of at least 5 checked past weeks, under 65% or over 95% fell inside it — the same
+ *  bounds the slice row marks amber. Exactly 65% or 95% inside is not off. */
+export const rangeOff = (fc: Pick<Forecast, 'coverage'>): boolean => !!fc.coverage && fc.coverage.n >= 5 && (fc.coverage.share < 0.65 || fc.coverage.share > 0.95);
+
+export type ForecastSliceQueue = 'attention' | 'off' | 'leaning' | 'unchecked' | 'steady' | 'all';
+
+/** The Forecasts by slice queues (#2094), from the same coverage and lean facts each slice row states:
+ *  needs attention is a range off, past forecasts leaning one way, or too few past weeks to check the range;
+ *  checked and steady is the rest, so the two partition the slices. A slice can be both off and leaning. */
+export function filterForecastSlices<T extends { fc: Pick<Forecast, 'coverage' | 'lean'> }>(slices: readonly T[], queue: ForecastSliceQueue): T[] {
+  const off = (s: T) => rangeOff(s.fc);
+  const leaning = (s: T) => !!s.fc.lean;
+  const unchecked = (s: T) => !s.fc.coverage || s.fc.coverage.n < 5;
+  const attention = (s: T) => off(s) || leaning(s) || unchecked(s);
+  switch (queue) {
+    case 'attention':
+      return slices.filter(attention);
+    case 'off':
+      return slices.filter(off);
+    case 'leaning':
+      return slices.filter(leaning);
+    case 'unchecked':
+      return slices.filter(unchecked);
+    case 'steady':
+      return slices.filter((s) => !attention(s));
+    case 'all':
+      return [...slices];
+  }
+}
