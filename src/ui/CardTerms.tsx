@@ -4,7 +4,7 @@ import { useMemo, useState } from 'react';
 import { rateMoney } from '@/kernel/intl';
 import { useKernel } from '@/kernel/kernel';
 import { CHARGE_LABEL, type ChargeCode, type RateCard } from '@/kernel/audit';
-import { EXTRA_CODES, EXTRA_UNIT_LABEL, fuelErrors, weekLabel, weekStart, type ExtraCharge, type ExtraUnit } from '@/kernel/surcharges';
+import { EXTRA_CODES, EXTRA_UNIT_LABEL, filterDieselWeeks, fuelErrors, weekLabel, weekStart, type DieselQueue, type ExtraCharge, type ExtraUnit } from '@/kernel/surcharges';
 import { recoveryTermsErrors } from '@/kernel/recoveryterms';
 import { Btn, cx, Intro, PageHead } from './bits';
 import { NumberBox } from './NumberBox';
@@ -200,6 +200,8 @@ export function DieselPrices() {
   const [importing, setImporting] = useState(false);
   const admin = k.can('DIESEL_PRICE_SET') && k.canWrite;
   const rows = useMemo(() => [...k.diesel.values()].sort((a, b) => b.weekStart - a.weekStart), [k.diesel]);
+  const [queue, setQueue] = useState<DieselQueue>('all');
+  const shownRows = filterDieselWeeks(rows, queue);
   const clauses = [...k.rateCards.values()].filter((c) => c.fuel).length;
   const thisWeek = k.diesel.get(weekStart(Date.now()));
   return (
@@ -258,26 +260,51 @@ export function DieselPrices() {
           </div>
         )}
         {rows.length > 0 ? (
-          <table className="w-full text-[12.5px]" aria-label="Diesel prices by week">
-            <thead>
-              <tr className="text-left text-[11.5px] text-muted">
-                <th className="py-1 font-medium">Week of</th>
-                <th className="py-1 text-right font-medium">₹ per litre</th>
-                <th className="py-1 pl-4 font-medium">Entered</th>
-              </tr>
-            </thead>
-            <tbody>
-              {rows.map((r) => (
-                <tr key={r.weekStart} className="border-t border-line2">
-                  <td className="py-1.5">{weekLabel(r.weekStart)}</td>
-                  <td className="tnum py-1.5 text-right">{r.inrPerL.toFixed(2)}</td>
-                  <td className="py-1.5 pl-4 text-muted">
-                    {r.source} · {k.nameOf(r.by)} · {abs(r.at)}
-                  </td>
-                </tr>
+          <>
+            <div className="flex flex-wrap items-center gap-1" role="group" aria-label="Diesel prices queue">
+              {(
+                [
+                  ['rose', 'Rose', 'Queue: diesel weeks dearer than the previous recorded week'],
+                  ['fell', 'Fell', 'Queue: diesel weeks cheaper than the previous recorded week'],
+                  ['steady', 'Steady or first', 'Queue: diesel weeks level with the previous recorded week, or the first recorded'],
+                  ['all', 'All weeks', 'Queue: every recorded diesel week'],
+                ] as [DieselQueue, string, string][]
+              ).map(([val, label, aria]) => (
+                <button key={val} aria-label={aria} aria-pressed={queue === val} onClick={() => setQueue(val)} className={cx('min-h-[36px] rounded-[4px] px-2.5 text-[12px] sm:min-h-[26px]', queue === val ? 'bg-ink text-bg' : 'hover:bg-hover')}>
+                  {label}
+                </button>
               ))}
-            </tbody>
-          </table>
+              <span className="ml-2 text-[12px] text-muted" data-testid="diesel-queue-count">
+                {shownRows.length} of {rows.length} shown
+              </span>
+            </div>
+            {shownRows.length === 0 ? (
+              <p className="text-[12.5px] text-muted">No week in this queue.</p>
+            ) : (
+              <div className="overflow-x-auto">
+                <table className="w-full min-w-[520px] text-[12.5px]" aria-label="Diesel prices by week">
+                  <thead>
+                    <tr className="text-left text-[11.5px] text-muted">
+                      <th className="py-1 font-medium">Week of</th>
+                      <th className="py-1 text-right font-medium">₹ per litre</th>
+                      <th className="py-1 pl-4 font-medium">Entered</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {shownRows.map((r) => (
+                      <tr key={r.weekStart} className="border-t border-line2">
+                        <td className="py-1.5">{weekLabel(r.weekStart)}</td>
+                        <td className="tnum py-1.5 text-right">{r.inrPerL.toFixed(2)}</td>
+                        <td className="py-1.5 pl-4 text-muted">
+                          {r.source} · {k.nameOf(r.by)} · {abs(r.at)}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </>
         ) : (
           <p className="text-[12.5px] text-muted">No diesel prices yet.</p>
         )}

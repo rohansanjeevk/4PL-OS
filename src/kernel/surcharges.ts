@@ -150,6 +150,21 @@ export function projectPlaceDiesel(events: Iterable<{ type: string; actor: strin
   return m;
 }
 export const dieselFor = (prices: Map<number, DieselPrice>, t: number) => prices.get(weekStart(t));
+/** Which diesel weeks the list shows (#1992, part of #564). */
+export type DieselQueue = 'rose' | 'fell' | 'steady' | 'all';
+/** The weeks in one queue, each compared with the previous recorded week — not the previous calendar
+ *  week, so a missing week invents no movement. The first recorded week has nothing to compare with
+ *  and sits in steady; rose, fell and steady partition the list. The order given is kept. */
+export function filterDieselWeeks<T extends Pick<DieselPrice, 'inrPerL' | 'weekStart'>>(weeks: T[], queue: DieselQueue): T[] {
+  if (queue === 'all') return weeks;
+  const byWeek = [...weeks].sort((a, b) => a.weekStart - b.weekStart);
+  const move = new Map<number, DieselQueue>();
+  byWeek.forEach((w, i) => {
+    const prev = byWeek[i - 1];
+    move.set(w.weekStart, !prev || w.inrPerL === prev.inrPerL ? 'steady' : w.inrPerL > prev.inrPerL ? 'rose' : 'fell');
+  });
+  return weeks.filter((w) => move.get(w.weekStart) === queue);
+}
 /** The diesel price for a leg priced ahead (#1390): the week's own price, or, when that week has none yet and has not
  *  passed by `now`, the latest earlier price on record, flagged as an estimate. A week that has passed never borrows a
  *  price: the freight audit judges it only on that week's own price. */
