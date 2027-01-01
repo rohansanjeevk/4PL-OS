@@ -95,6 +95,15 @@ export interface PersonLoad {
   ack: Med;
   resolve: Med;
 }
+
+/** The by-person queues (#2006): needs attention is past the clock, clear is nothing open. */
+export type WorkloadQueue = 'attention' | 'open' | 'clear' | 'all';
+export function filterPeople<T extends { open: number; pastClock: number }>(people: readonly T[], queue: WorkloadQueue): T[] {
+  if (queue === 'attention') return people.filter((p) => p.pastClock > 0);
+  if (queue === 'open') return people.filter((p) => p.open > 0);
+  if (queue === 'clear') return people.filter((p) => p.open === 0);
+  return [...people];
+}
 export interface ShiftLoad {
   shift: ShiftId;
   people: number;
