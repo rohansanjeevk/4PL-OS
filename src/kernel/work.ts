@@ -151,7 +151,23 @@ export const firstRows = <T,>(rows: readonly T[], n: number, all: boolean): read
 const SEV = { critical: 0, high: 1, medium: 2, low: 3 } as const;
 const openNow = (x: ExceptionState) => x.state === 'open' || x.state === 'acknowledged';
 /** The clock an open exception is running against: acknowledge first, then resolve. */
-export const dueAt = (x: ExceptionState) => (x.state === 'open' ? x.ackDueAt : x.resolveDueAt);
+export const dueAt = (x: Pick<ExceptionState, 'state' | 'ackDueAt' | 'resolveDueAt'>) => (x.state === 'open' ? x.ackDueAt : x.resolveDueAt);
+/** The queues the open-with-me list filters by (#2062), on the same clock the header counts use. */
+export type MyWorkQueue = 'attention' | 'past' | 'duesoon' | 'unacked' | 'later' | 'all';
+export interface MyWorkRow {
+  state: ExceptionState['state'];
+  ackDueAt: number;
+  resolveDueAt: number;
+}
+export function filterMyWork<T extends MyWorkRow>(rows: readonly T[], queue: MyWorkQueue, now: number): T[] {
+  if (queue === 'all') return [...rows];
+  return rows.filter((x) => {
+    const due = dueAt(x);
+    const past = due < now;
+    const duesoon = due >= now && due < now + 2 * H;
+    return queue === 'past' ? past : queue === 'duesoon' ? duesoon : queue === 'later' ? due >= now + 2 * H : queue === 'unacked' ? x.state === 'open' : past || duesoon;
+  });
+}
 export const byUrgency = (a: ExceptionState, b: ExceptionState) => dueAt(a) - dueAt(b) || SEV[a.severity] - SEV[b.severity];
 
 export interface MyWork {
@@ -166,7 +182,7 @@ export function myWork(exceptions: ExceptionState[], shipments: Map<string, Ship
   const mine = open.filter((x) => x.assignee === me).sort(byUrgency);
   const team = open.filter((x) => !x.assignee).sort(byUrgency);
   const watched = [...watching].map((id) => shipments.get(id)).filter((s): s is ShipmentState => !!s);
-  return { mine, team, watched, pastSla: mine.filter((x) => dueAt(x) < now).length, dueSoon: mine.filter((x) => dueAt(x) >= now && dueAt(x) < now + 2 * H).length };
+  return { mine, team, watched, pastSla: filterMyWork(mine, 'past', now).length, dueSoon: filterMyWork(mine, 'duesoon', now).length };
 }
 
 const hrs = (ms: number) => {
