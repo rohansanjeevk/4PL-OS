@@ -112,7 +112,7 @@ export function pageByRules(q: string, now: number, ctx: AskContext = {}): Readi
   const f = readFilterWords(q, now);
   const is = (re: RegExp) => re.test(t);
   const tellClient = !!f.client && /^(tell|warn|update)\b/.test(t);
-  const no = tellClient ? undefined : CANNOT.find(([re]) => re.test(t));
+  const no = (tellClient ? CANNOT.slice(1) : CANNOT).find(([re]) => re.test(t));
   if (no) return { kind: 'cannot', why: no[1], sure: true, ...(no[2] ? { open: no[2] } : {}) };
   // These three blocks have no filters; never drop a requested scope silently. The words vary, the scope does not:
   // a named client, carrier, place, mode or period falls through to a page that can carry it, or says what was left out.
