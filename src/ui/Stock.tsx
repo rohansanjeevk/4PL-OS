@@ -13,6 +13,7 @@ import { Btn, Chevron, cx, rowOpen } from './bits';
 import { QueueFilter, queueShown, type QueueOption } from './QueueFilter';
 import { day } from './format';
 import { TRANSIT_DAYS, lateInboundLines, projectInbound } from '@/kernel/inbound';
+import { RecallTracePanel } from './RecallTrace';
 
 const place = (id: string) => LOC[id]?.name ?? id;
 export const gapText = (h: number) => (Math.abs(h) >= 48 ? `${(Math.abs(h) / 24).toFixed(1)} days` : `${Math.round(Math.abs(h))} h`);
@@ -58,6 +59,7 @@ export function StockPanel() {
   const shownSites = queueShown(risk.sites, filterSites(risk.sites, queue), queueOptions.map(([, , , count]) => count));
   const twinReady = own.length >= 20 || (k.radarSource === 'network' && !!k.panel?.ships.length);
   return (
+    <>
     <section className="border-b border-line bg-bg" aria-label="Stock at risk">
       <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5 px-5 pb-2 pt-4">
         <h2 className="text-[14px] font-semibold">
@@ -127,6 +129,8 @@ export function StockPanel() {
       )}
       {shownSites.length > 8 && <p className="px-5 py-1.5 text-[12px] text-muted">The 8 most urgent of {shownSites.length} shown client sites.</p>}
     </section>
+    <RecallTracePanel />
+    </>
   );
 }
 

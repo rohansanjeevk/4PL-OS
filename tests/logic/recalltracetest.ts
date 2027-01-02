@@ -1,7 +1,7 @@
 // Recall trace (#2339): exact recorded SKU + lot confirmed; same SKU with no readable
 // lot cannot be ruled out and is never inferred into either answer.
 import { ok, done } from './_ok';
-import { recallTrace, recordedLots } from '../../src/kernel/recalltrace';
+import { recallTrace, recallTraceCsv, recordedLots } from '../../src/kernel/recalltrace';
 import { linesOf, recordedLotId } from '../../src/kernel/stock';
 import type { OrderState } from '../../src/kernel/orders';
 import type { ShipmentState } from '../../src/kernel/types';
@@ -46,5 +46,8 @@ ok('an unreadable lot query traces nothing', !recallTrace(orders, shipments, 'SK
 ok('recorded lots list only lots actually on record', recordedLots(orders, shipments).map((r) => `${r.sku}/${r.lotId}/${r.qty}`).join() === 'SKU-1/LOT-7/65,SKU-1/LOT-8/70,SKU-2/LOT-7/80');
 ok('a recorded lot is trimmed, a missing or unreadable one stays unknown', recordedLotId(' LOT-7 ') === 'LOT-7' && recordedLotId('') === undefined && recordedLotId('bad|lot') === undefined);
 ok('order lines carry their recorded lot onto a shipment, and no lot stays absent', linesOf(shipment('x', []), new Map([['x', [orders[0], orders[4]]]])).map((l) => l.lotId ?? 'none').join() === 'LOT-7,none');
+
+const csv = recallTraceCsv(trace, true);
+ok('the internal export carries confirmed and cannot-rule-out lines, labelled internal and simulated', csv.startsWith('# Internal recall trace (simulated)') && csv.includes('confirmed,SKU-1,LOT-7,PO-waiting') && csv.includes('cannot rule out,SKU-1,not recorded,PO-unknown') && csv.includes('Not for clients'));
 
 done();
