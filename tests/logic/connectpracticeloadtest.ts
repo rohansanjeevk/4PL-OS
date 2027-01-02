@@ -1,0 +1,14 @@
+import { ok, done } from './_ok';
+import { tryConnectPractice } from '../../src/kernel/connectpracticereaders';
+import type { PracticeReaderRun } from '../../src/kernel/practicereaders';
+let calls = 0;
+const expected: PracticeReaderRun = { id: 'sap', simulated: true, candidates: ['simulated sample'], refused: [], brokenRefused: [] };
+const flaky = async () => { calls++; if (calls === 1) throw new Error('private failure detail'); return expected; };
+const failed = await tryConnectPractice('sap', 'sandbox', flaky);
+ok('a failed load reports a plain error and does not expose details or fabricate a result', failed.state === 'unavailable' && failed.message.includes('Reload this page') && !failed.message.includes('private') && !('run' in failed));
+const retry = await tryConnectPractice('sap', 'sandbox', flaky);
+ok('a later successful attempt returns the fresh sample', retry.state === 'ready' && retry.run === expected && calls === 2);
+let liveCalls = 0;
+const live = await tryConnectPractice('sap', 'live', async () => { liveCalls++; return expected; });
+ok('live mode refuses before calling the practice loader', live.state === 'unavailable' && liveCalls === 0);
+done();
