@@ -24,3 +24,15 @@ export async function runConnectPractice(id: string, ws: Workspace): Promise<Pra
   const broken = m.readTallyXml(sample.ledgers.replace('ENVELOPE', 'INVALID'), false);
   return { id, simulated: true, candidates: [...ledger.book.ledgers.map(l => `Ledger ${l.name} (simulated)`), ...voucher.book.vouchers.map(v => `Voucher ${v.number} (simulated)`)], refused: [ledger.error, voucher.error, ...ledger.refused.map(r => r.reason), ...voucher.refused.map(r => r.reason)].filter((s): s is string => !!s), brokenRefused: [broken.error, ...broken.refused.map(r => r.reason)].filter((s): s is string => !!s) };
 }
+
+/** A failed on-demand sample is not a successful preview or a refused record. */
+export type ConnectPracticeAttempt = { state: 'ready'; run: PracticeReaderRun } | { state: 'unavailable'; message: string };
+type PracticeRunner = (id: string, ws: Workspace) => Promise<PracticeReaderRun>;
+export async function tryConnectPractice(id: string, ws: Workspace, run: PracticeRunner = runConnectPractice): Promise<ConnectPracticeAttempt> {
+  if (ws !== 'sandbox') return { state: 'unavailable', message: 'Practice samples are available only in the sandbox.' };
+  try {
+    return { state: 'ready', run: await run(id, ws) };
+  } catch {
+    return { state: 'unavailable', message: 'Could not load this practice sample. Reload this page, then try again.' };
+  }
+}
