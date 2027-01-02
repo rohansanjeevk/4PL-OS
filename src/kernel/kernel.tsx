@@ -32,7 +32,6 @@ import { guardLivePrices } from './liveprice';
 import { guardCredits } from './credit';
 import { setFx, type Ccy } from './orders';
 import { BOX_TYPES, oceanLeg } from './boxchoice';
-import { practiceRecoveries, projectRecoveries } from './recovery';
 import type { PracticeResult } from './findings';
 import { recoveryTermsErrors } from './recoveryterms';
 import { projectPay } from './payables';
@@ -2540,6 +2539,8 @@ export function KernelProvider({ children, backend: prepared }: { children: Reac
     return evs.length / 2;
   }, [archived, shipments, exceptions, putBatch]);
   const addPracticeRecoveries = useCallback(async () => {
+    if (wsRef.current === 'live') throw new Error('Practice recoveries are written only in the sandbox.');
+    const { practiceRecoveries, projectRecoveries } = await import('./recovery'); // on demand (#2123): only this sandbox seeding needs it at the start
     const evs = practiceRecoveries({ canSimulate: wsRef.current === 'sandbox', now: clock.now(), clients: CLIENTS.map((c) => c.id), carriers: PARTIES.filter((p) => p.kind !== 'warehouse').map((p) => p.id), ships: [...archived.values(), ...shipments.values()], ledger: projectRecoveries(events, clock.now()) });
     if (evs.length) await putBatch(evs, 'sim', `${evs.length} practice recovery events`);
     return evs.length;
