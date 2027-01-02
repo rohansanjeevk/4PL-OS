@@ -76,7 +76,6 @@ import { creditErrors, draftInvoice, projectBilling, revenueFor, sharedRevenue, 
 import { cleanGstSettings, collected, creditSplit, projectGst, type GstSettings } from './gst';
 import { clientShare, projectSharedLoads, sharedBooking, stepErrors } from './sharedloads';
 import { collectedTax, creditTax, entityForClient, projectTaxMarkets, type MarketContext } from './taxmarkets';
-import { invoiceLines as returnInvoiceLines, projectGoodsReturns } from './returns';
 import { conv } from './audit';
 import { MERGE_EVENT_TYPES, MergedMap, cardKey, mergedIds } from './mergedids';
 import { inWorkspace, manualLegs, projectReference, projectWork, stampWorkspace, workspacePath, type Handover, type NewShipment, type Workspace } from './work';
@@ -1811,6 +1810,7 @@ export function KernelProvider({ children, backend: prepared }: { children: Reac
   };
   const decideCreditNote = (creditId: string, decision: 'approved' | 'void') => writeEvent({ ...billEvent(`cdec:${creditId}:${decision}`), type: 'CLIENT_CREDIT_DECIDED', creditId, decision });
   const draftClientInvoice = async (clientId: string, from: number, to: number, gstPct: number, options?: DraftInvoiceOptions) => {
+    const { invoiceLines: returnInvoiceLines, projectGoodsReturns } = await import('./returns'); // on demand (#2123): only drafting a client invoice needs returns in the kernel
     const b = billEvent(`inv:${clientId}`);
     const rows = [...new Map([...archived, ...shipments]).values()].map(billRow);
     const rets = returnInvoiceLines(projectGoodsReturns(events, clock.now()), clientId, from, to, billing.billed, (sid) => (shipments.get(sid) ?? archived.get(sid))?.plan.ref ?? sid);
