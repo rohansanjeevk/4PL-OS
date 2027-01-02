@@ -1,0 +1,23 @@
+import { ok, done } from './_ok';
+import { practiceMilestoneOrder, PRACTICE_MILESTONE_ORDER_DEFINITION } from '../../src/kernel/metrics';
+import type { ShipmentState } from '../../src/kernel/types';
+
+const t = (code: string, plannedAt: number, act?: number) => ({ code, locationId: 'SAMPLE', plannedAt, act });
+const shipment = (legs: unknown[]) => ({ plan: { sim: { seed: 1, profile: 'practice' } }, events: [], legs }) as unknown as ShipmentState;
+const review = (legs: unknown[]) => practiceMilestoneOrder(shipment(legs), 'sandbox', true)!;
+const leg = (milestones: unknown[], seq = 1) => ({ seq, milestones });
+const reversed = review([leg([t('PICKED_UP', 100, 300), t('DELIVERED', 200, 150)])]);
+ok('a reversal in one simulated leg is returned as a possible mismatch', reversed.comparable && reversed.pairs.length === 1 && reversed.pairs[0].earlier.code === 'PICKED_UP' && reversed.pairs[0].later.code === 'DELIVERED');
+ok('equal actual times and correctly ordered actuals are not mismatches', review([leg([t('PICKED_UP', 100, 150), t('DELIVERED', 200, 150)])]).pairs.length === 0 && review([leg([t('PICKED_UP', 100, 150), t('DELIVERED', 200, 250)])]).pairs.length === 0);
+ok('equal planned times do not imply an ordering', !review([leg([t('PICKED_UP', 100, 300), t('DELIVERED', 100, 150)])]).comparable);
+ok('an unreported middle step is not invented and known comparable steps can still be checked', review([leg([t('PICKED_UP', 100, 300), t('DEPARTED', 150), t('DELIVERED', 200, 150)])]).pairs.length === 1 && !review([leg([t('PICKED_UP', 100), t('DELIVERED', 200, 150)])]).comparable);
+ok('invalid dates are excluded without manufacturing a comparison', !review([leg([t('PICKED_UP', 100, NaN), t('DELIVERED', 200, 1e300)])]).comparable);
+ok('a reversal across separate legs is not claimed', !review([leg([t('PICKED_UP', 100, 300)], 1), leg([t('DELIVERED', 200, 150)], 2)]).comparable);
+const tied = review([leg([t('PICKED_UP', 100, 200), t('DEPARTED', 100, 400), t('DELIVERED', 200, 300)])]);
+ok('later steps are compared against earlier strictly planned groups, including tied groups', tied.pairs.length === 1 && tied.pairs[0].earlier.code === 'DEPARTED');
+const original = shipment([leg([t('PICKED_UP', 100, 300), t('DELIVERED', 200, 150)])]);
+const before = JSON.stringify(original);
+practiceMilestoneOrder(original, 'sandbox', true);
+ok('review leaves the shipment unchanged and defines the measure in metrics', JSON.stringify(original) === before && PRACTICE_MILESTONE_ORDER_DEFINITION.includes('Missing'));
+ok('live workspace, replay, a real shipment and live-contaminated events are excluded', practiceMilestoneOrder(original, 'live', true) === null && practiceMilestoneOrder(original, 'sandbox', false) === null && practiceMilestoneOrder({ ...original, plan: { ...original.plan, sim: undefined } }, 'sandbox', true) === null && practiceMilestoneOrder({ ...original, events: [{ ws: 'live' }] as ShipmentState['events'] }, 'sandbox', true) === null);
+done();
