@@ -199,6 +199,9 @@ export function pageByRules(q: string, now: number, ctx: AskContext = {}): Readi
 
   // a client, and how it is going for them
   const clientPage = (): Reading => page([head('client', who), fig('onTime', past), fig('delay', past), table('shipments', states('late', 'at_risk')), table('exceptions', who), chart('onTime', 'week', past), act('updates', who), act('exceptions', who)], past);
+  // what there is to tell a client is what is late, at risk or open for them, and the screen where a person
+  // decides the update: not the whole client picture with its figures and chart
+  if (f.client && !upset && !meeting && is(/\b(tell|warn|update|let\b[^?]*\bknow)\b/)) return page([head('client', who), table('shipments', states('late', 'at_risk')), table('exceptions', who), act('updates', who)], past);
   const general = !f.states && !by;
   if (f.client && (upset || meeting || (general && !f.when && !is(/\b(where|map|arriv\w*|due|land\w*|carriers?|how many|volume|weight|on[- ]time)\b/)))) return upset || meeting ? clientPage() : overview(clientPage());
   if (!f.client && !by && ((is(CLIENTS_WORD) && (which || upset || is(/\bworr\w+/))) || (upset && is(/^who\b/)))) return page([headM('onTime', past, 'client', end), fig('onTime', past), chart('onTime', 'client', past), table('exceptions', who), act('updates', who)], past);
