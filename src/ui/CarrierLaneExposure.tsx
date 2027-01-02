@@ -5,11 +5,14 @@ import { LOC, MODE_LABEL } from '@/kernel/ref';
 import { carrierName } from '@/kernel/carrierscore';
 import { useKernel } from '@/kernel/kernel';
 import { useUi } from './Shell';
+import { carrierRateLaneKey, indexCarrierRateCards } from '@/kernel/carrieralternatives';
+import { CarrierLaneAlternatives } from './CarrierLaneAlternatives';
 
 export function CarrierLaneExposure({ f }: { f: Filter }) {
   const k = useKernel();
   const ui = useUi();
   const [showAll, setShowAll] = useState(false);
+  const cardsByLane = useMemo(() => indexCarrierRateCards(k.rateCards.values()), [k.rateCards]);
   const snapshot = useMemo(() => carrierLaneExposure(k.shipments.values(), { client: f.client, mode: f.mode }), [k.shipments, f.client, f.mode]);
   const open = (ids: string[], label: string) => { ui.setShipFilter({ ids: ids.join(','), idsLabel: label }); ui.go('shipments'); };
   return <section className="border-b border-line bg-bg px-5 py-3" aria-label="Current carrier exposure by lane" data-testid="carrier-lane-exposure">
@@ -21,7 +24,7 @@ export function CarrierLaneExposure({ f }: { f: Filter }) {
       <tbody>{snapshot.lanes.slice(0, showAll ? undefined : 12).map((lane) => <tr key={JSON.stringify([lane.from, lane.to, lane.mode])} className="border-t border-line align-top">
         <td className="py-1">{LOC[lane.from]?.name ?? lane.from} → {LOC[lane.to]?.name ?? lane.to}{lane.oneKnownCarrier && <span className="ml-1 text-amber">One recorded carrier</span>}</td>
         <td>{MODE_LABEL[lane.mode] ?? lane.mode}</td><td>{lane.legs}</td>
-        <td>{lane.carriers.map((c) => <div key={c.partyId}>{carrierName(c.partyId)}: {c.legs} leg{c.legs === 1 ? '' : 's'}</div>)}{lane.unknownCarrier > 0 && <div>Carrier not recorded: {lane.unknownCarrier} leg{lane.unknownCarrier === 1 ? '' : 's'}</div>}</td>
+        <td>{lane.carriers.map((c) => <div key={c.partyId}>{carrierName(c.partyId)}: {c.legs} leg{c.legs === 1 ? '' : 's'}</div>)}{lane.unknownCarrier > 0 && <div>Carrier not recorded: {lane.unknownCarrier} leg{lane.unknownCarrier === 1 ? '' : 's'}</div>}{lane.oneKnownCarrier && <CarrierLaneAlternatives lane={lane} client={f.client} cards={cardsByLane.get(carrierRateLaneKey(lane.from, lane.to, lane.mode)) ?? []} />}</td>
         <td><button type="button" className="underline" onClick={() => open(lane.shipmentIds, 'Active legs on this lane')}>See shipments</button></td>
       </tr>)}</tbody>
     </table>{snapshot.lanes.length > 12 && <button type="button" className="mt-2 underline" onClick={() => setShowAll(!showAll)}>{showAll ? 'Show fewer lanes' : 'Show all lanes'}</button>}</div>}
