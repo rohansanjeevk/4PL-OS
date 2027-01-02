@@ -162,3 +162,9 @@ ok('the tamper-evident chain arrives on demand', reaches('src/kernel/chain.ts') 
 // starts: the kernel reads lesson progress from kernel/lessonprogress.ts and loads academy.ts on
 // demand inside startLesson, so no static import may reach it from the entry.
 ok('the Academy lesson engine arrives with its screens', reaches('src/kernel/academy.ts') === '', reaches('src/kernel/academy.ts'));
+
+// The Carrier desk's counter-offers (#2123) are only shown on the negotiations screen and read when
+// a negotiation step is written: the kernel reads isNegotiationEvent from kernel/negotiationseam.ts
+// and loads negotiation.ts on demand inside `put` and its negotiation actions, so no static import
+// may reach it from the entry.
+ok('the counter-offers arrive on demand', reaches('src/kernel/negotiation.ts') === '', reaches('src/kernel/negotiation.ts'));

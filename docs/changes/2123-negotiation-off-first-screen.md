@@ -1,0 +1,3 @@
+## The Carrier desk's counter-offers stay off the first screen (#2123)
+
+`kernel/kernel.tsx` statically imported the negotiation actions and gate from `kernel/negotiation.ts`, although the kernel only reads them when a negotiation step is written. `isNegotiationEvent` moved unchanged to `kernel/negotiationseam.ts`, which the kernel reads on every write; `negotiation.ts` re-exports it so its screens and tests are unchanged, and the kernel loads the module on demand inside `put` (before the first guard runs) and inside its negotiation actions. No figure, event or timing rule changes: every negotiation event is still checked by `guardNegotiation` exactly as now, in the same order, before it is written, with nothing awaited between the guards and `held`.

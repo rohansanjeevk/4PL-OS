@@ -28,6 +28,9 @@ import { bidErrors, projectSpot, type SpotBid } from './spot';
 import { evtId, hash, rng } from './ids';
 import { LOC, PARTY } from './ref';
 import { isStopped, projectAgents } from './agents/book';
+import { isNegotiationEvent } from './negotiationseam';
+
+export { isNegotiationEvent } from './negotiationseam';
 
 const D = 864e5;
 
@@ -480,7 +483,6 @@ const plain = (v: unknown): unknown => (Array.isArray(v) ? v.map(plain) : v && t
 /** `id` inside a bid or the terms is part of what is written, so those are compared whole. */
 const line = (e: KernelEvent) => JSON.stringify([plain(e), (e as { bid?: { id: string } }).bid?.id, (e as { terms?: { id: string } }).terms?.id]);
 const same = (a: KernelEvent[], b: KernelEvent[]) => a.map(line).sort().join('\n') === b.map(line).sort().join('\n');
-export const isNegotiationEvent = (e: { type?: string } | undefined) => !!e?.type?.startsWith('AGENT_NEGOTIATION_');
 /** Run in the kernel's `put` on every document that holds one of these events, whoever wrote it. `also` names events the
  *  agents' own gate has already checked in the same document (a proposal's approval). */
 export function guardNegotiation(events: KernelEvent[], now: BookingCtx, also: (e: KernelEvent) => boolean = () => false): void {

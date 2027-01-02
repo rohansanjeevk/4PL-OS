@@ -89,7 +89,8 @@ import type { Routine } from './agents/taughtlist';
 import { AGENT_EVENT_TYPES, makeFacts, type TaughtId, type AgentFacts, type AgentLimits, type AgentMode, type Decision, type DutyId, type StopScope } from './agents/contract';
 import { DUTY_IDS } from './agents/registry';
 import { bookingArrival, bookingEvents, bookingTrial, trialKey, cancelBookingEvents, dueLoads, guardAutopilot, autopilotWaits, guardBooking, isBookingEvent, nextBooking, projectBookings, proposalWaits, proposeBooking, refuseBooking, type BookingCtx } from './bookingagent';
-import { guardNegotiation, isNegotiationEvent, openNegotiation, replyEvents, stopNegotiation, type Subject } from './negotiation';
+import { isNegotiationEvent } from './negotiationseam';
+import type { Subject } from './negotiation';
 import { fitSteps } from './twin';
 import type { Rehearsal, Trial } from './agents/rehearse';
 import { guardShared, sharedLeft, stampShared } from './sharedlimit';
@@ -1276,9 +1277,13 @@ export function KernelProvider({ children, backend: prepared }: { children: Reac
     // the booking agent's limits (#1173): a booking event is written only when the log and the limits allow exactly it
     const booking = pending.some((e) => isBookingEvent(e) || isNegotiationEvent(e));
     if (booking) {
+      // its counter-offers (#1185) load on demand (#2123), before the first guard runs, so every
+      // negotiation event is still checked exactly as now, in the same order, before it is written,
+      // with nothing awaited between the guards and `held`
+      const negotiation = pending.some(isNegotiationEvent) ? await import('./negotiation') : null;
       guardBooking(pending as KernelEvent[], bookingCtx.current());
-      // its counter-offers (#1185), the same way; the approval beside one has passed the agents' gate above
-      guardNegotiation(pending as KernelEvent[], bookingCtx.current(), (e) => e.type === 'AGENT_DECIDED' || e.type === 'AGENT_DONE');
+      // the approval beside a counter-offer has passed the agents' gate above
+      negotiation?.guardNegotiation(pending as KernelEvent[], bookingCtx.current(), (e) => e.type === 'AGENT_DECIDED' || e.type === 'AGENT_DONE');
     }
     guardLivePrices(written, () => bookingCtx.current(), wsRef.current); // Live: no price from a formula (#1513)
     guardAutopilot(written, () => bookingCtx.current()); // the autopilot is held to the same limits and record (#1209)
@@ -2243,9 +2248,9 @@ export function KernelProvider({ children, backend: prepared }: { children: Reac
     [writeBooking],
   );
   const cancelBooking = useCallback(async (proposalId: string, reason: string) => writeBooking(cancelBookingEvents(proposalId, reason, bookingCtx.current()), 'Booking cancelled'), [writeBooking]);
-  const startNegotiation = useCallback(async (subject: Subject) => writeBooking(openNegotiation(subject, bookingCtx.current()), 'Negotiation started'), [writeBooking]);
-  const answerNegotiation = useCallback(async (id: string, reply: { via: 'sim' } | { via: 'typed'; text: string }) => writeBooking(replyEvents(id, reply, bookingCtx.current()), 'Negotiation reply'), [writeBooking]);
-  const endNegotiation = useCallback(async (id: string, reason: string) => writeBooking(stopNegotiation(id, reason, bookingCtx.current()), 'Negotiation stopped'), [writeBooking]);
+  const startNegotiation = useCallback(async (subject: Subject) => writeBooking((await import('./negotiation')).openNegotiation(subject, bookingCtx.current()), 'Negotiation started'), [writeBooking]);
+  const answerNegotiation = useCallback(async (id: string, reply: { via: 'sim' } | { via: 'typed'; text: string }) => writeBooking((await import('./negotiation')).replyEvents(id, reply, bookingCtx.current()), 'Negotiation reply'), [writeBooking]);
+  const endNegotiation = useCallback(async (id: string, reason: string) => writeBooking((await import('./negotiation')).stopNegotiation(id, reason, bookingCtx.current()), 'Negotiation stopped'), [writeBooking]);
 
   const practiceEdiInvoice = useCallback(async (kind: 'x12-210' | 'invoic', shipmentId: string, broken = false) => {
     if (wsRef.current !== 'sandbox') throw new Error('Practice EDI is available only in the sandbox.');
