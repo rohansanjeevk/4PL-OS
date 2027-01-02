@@ -47,8 +47,9 @@ const late = either(state('late', 'at_risk'), service);
 /** What a question can be about, and what on a page is about it. */
 const TOPICS: [RegExp, On][] = [
   [/\b(costs?|costing|costly|spend\w*|expensive|cheap\w*|price[sy]?|budget)\b/, measure('cost', 'costPerKg', 'costPerShipment')],
-  [/\b(margins?|profit\w*|unprofitable|revenue|bleed\w*|loss[- ]making|making a loss|los(?:e|es|ing) (?:us )?money|mak\w+ (?:us )?money|earn\w*)\b/, measure('margin', 'marginPct', 'revenue')],
-  [/\b(?:cargo|goods|freight|shipments?|consignments?|parcels?|packages?|cartons?|pallets?|boxes)\b[^?]*\b(?:loss|lost|missing|stolen|shortages?)\b|\b(?:loss|lost|missing|stolen)\b[^?]*\b(?:cargo|goods|freight|shipments|consignments?|parcels?|packages?)\b|\bloss and damage\b|\b(?:theft|pilferage|shortages?)\b/, part((b) => b.kind === 'table' && b.of === 'exceptions')],
+  [/\b(margins?|profit\w*|unprofitable|revenue|bleed\w*|loss[- ]making|(?:made|make|makes|making) a loss|los(?:e|es|ing) (?:us )?money|mak\w+ (?:us )?money|earn\w*)\b/, measure('margin', 'marginPct', 'revenue')],
+  // money words win over cargo loss, as in rules.ts: "shipments that made a loss" is margin, not an exception
+  [/(?![^?]*\b(?:loss[- ]making|(?:made|make|makes|making) a loss|los(?:e|es|ing) (?:us )?money)\b)(?:\b(?:cargo|goods|freight|shipments?|consignments?|parcels?|packages?|cartons?|pallets?|boxes)\b[^?]*\b(?:loss|lost|missing|stolen|shortages?)\b|\b(?:loss|lost|missing|stolen)\b[^?]*\b(?:cargo|goods|freight|shipments|consignments?|parcels?|packages?)\b|\bloss and damage\b|\b(?:theft|pilferage|shortages?)\b)/, part((b) => b.kind === 'table' && b.of === 'exceptions')],
   [/\b(emissions?|carbon|co2e?|footprint|pollut\w*|green\w*|sustainab\w*)\b/, measure('co2', 'co2Measured', 'intensity')],
   [/\b(on[- ]time|punctual\w*|reliab\w*|slow\w*|promise[sd]?)\b/, late],
   [/\b(late|overdue|behind|delay(?:s|ed)?|at risk|slipping)\b/, late],

@@ -104,6 +104,8 @@ const table = (of: 'shipments' | 'exceptions', filter: PageFilter): PageBlock =>
 const act = (open: OpenId, filter: PageFilter): PageBlock => ({ kind: 'action', open, filter });
 
 const MARGIN = /\b(margins?|profit\w*|revenue|loss(?:es|[- ]making)?|making a loss|mak\w+ (us )?money|(make|made|making) (on|from|off|with)|los\w+ (us )?money|worth it|earn\w*|bleed\w*|unprofitable)\b/;
+/** Money words that win over the cargo-loss rule below, even beside “shipments”. */
+const MONEY_LOSS = /\b(loss[- ]making|(?:made|make|makes|making) a loss|los(?:e|es|ing) (?:us )?money)\b/;
 const COST = /\b(costs?|costing|spend\w*|expensive|cheap\w*|price[sy]?|budget|paying)\b/;
 const CARBON = /\b(emissions?|carbon|co2e?|footprint|pollut\w*|green\w*|sustainab\w*|climate)\b/;
 
@@ -178,8 +180,10 @@ export function pageByRules(q: string, now: number, ctx: AskContext = {}): Readi
   if (is(/\bclaims?\b/)) return page([head('decisions', who), { kind: 'decisions', filter: who }, act('claims', who)], who);
   // cargo that is lost, missing, stolen or short is an exception on record, not a margin figure:
   // "loss" beside cargo/goods/shipments (or loss and damage, theft, shortage) goes to exceptions,
-  // while "loss making", "our losses" and "loss per shipment" stay with margin below
-  if (is(/\b(?:cargo|goods|freight|shipments?|consignments?|parcels?|packages?|cartons?|pallets?|boxes)\b[^?]*\b(?:loss|lost|missing|stolen|shortages?)\b|\b(?:loss|lost|missing|stolen)\b[^?]*\b(?:cargo|goods|freight|shipments|consignments?|parcels?|packages?)\b|\bloss and damage\b|\b(?:theft|pilferage|shortages?)\b/)) return page([head('decisions', who), table('exceptions', who), act('exceptions', who)], who);
+  // while money words win even beside shipments: "which shipments are loss making",
+  // "shipments that made a loss" and "shipments losing money" stay with margin below,
+  // as do "our losses" and "loss per shipment"
+  if (!is(MONEY_LOSS) && is(/\b(?:cargo|goods|freight|shipments?|consignments?|parcels?|packages?|cartons?|pallets?|boxes)\b[^?]*\b(?:loss|lost|missing|stolen|shortages?)\b|\b(?:loss|lost|missing|stolen)\b[^?]*\b(?:cargo|goods|freight|shipments|consignments?|parcels?|packages?)\b|\bloss and damage\b|\b(?:theft|pilferage|shortages?)\b/)) return page([head('decisions', who), table('exceptions', who), act('exceptions', who)], who);
   if (is(MARGIN)) {
     const dim = by ?? (is(/\blanes?\b/) || f.client ? 'lane' : 'client');
     return page([which ? headM('marginPct', past, dim, end) : headM('margin', past), fig('margin', past), fig('marginPct', past), fig('revenue', past), chart('marginPct', dim, past)], past);
