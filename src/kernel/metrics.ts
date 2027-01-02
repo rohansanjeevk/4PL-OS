@@ -1671,4 +1671,4 @@ export const PRACTICE_MILESTONE_ORDER_DEFINITION = 'Possible timing mismatches c
 
 /** Simulated open pick-list demand against shared, unreserved stored practice stock. */
 export { practicePickContention } from './practicepickcontention';
-export const PRACTICE_PICK_CONTENTION_DEFINITION = 'For each simulated customer and item, sum remaining pallet demand across open practice pick lists after subtracting each list’s own picks; compare it once with currently stored simulated pallets. This is not a reservation or a pick priority.';
+export const PRACTICE_PICK_CONTENTION_DEFINITION = 'For each simulated customer and item, sum remaining pallet demand across open practice pick lists after subtracting each list’s own picks; compare it once with currently stored simulated pallets. Only practice lists with remaining demand are named. This is not a reservation or a pick priority.';
