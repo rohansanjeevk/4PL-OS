@@ -1,3 +1,0 @@
-## Ask for a screen: everyday words that got the wrong page (#1411)
-
-“Temperature problems” was declined as weather; it now shows the open exceptions, as a temperature excursion already did, while asking the temperature itself is still declined. “Greenest client” charted emissions by mode; it now charts by client. “Busiest lane”, “which client ships the most” and “who sends us the most freight” were answered with punctuality (and “ships” was read as the ocean); they now count shipments by the kind named. “Loss making lanes” was declined; it now shows margin by lane. “Average delay” and “how late are we usually” listed late shipments; they now show the delay figure.

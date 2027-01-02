@@ -1,3 +1,0 @@
-## Intake stays off the first screen (#2123)
-
-`kernel/kernel.tsx` statically imported `postingDocs` and `toEvents` from `kernel/intake.ts`, `kernel/audit.ts` imported `buildIndex` from it and `kernel/eway.ts` imported `zonedToUtc`, dragging the whole intake module into the `/?try` first download although intake is only shown on the intake screens and read when a staged item is posted. `buildIndex` (with the `norm` it shares with intake's `resolve`) moved unchanged to `kernel/intakeindex.ts` and `zonedToUtc` to `kernel/zonedtime.ts`; audit and e-way import from there, intake re-exports both, and the kernel loads intake on demand inside `postStaging`. No figure, event or timing rule changes.

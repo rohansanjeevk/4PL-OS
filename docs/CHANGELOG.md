@@ -2,6 +2,338 @@
 Published artifact version: `1797751718-002b` (with #460). 
 Newest first. Detail for each slice is in the technical spec's "built as" sections.
 
+## Feed health opens with an operator summary (#2293)
+
+Published artifact version: `1798885102-9004`.
+
+Feed health now opens with a summary line over every recorded feed: how many are arriving as usual, how many are to check split by the problem raised (gone quiet, format changed, refusing more than usual, failing) with how long the longest-standing problem has been open, how many a person set aside, how many are not known because their arrivals are not logged, and how many are in another state. The figure is `feedHealthSummary` in `kernel/metrics.ts` beside the other operator summaries, with its catalogue definition. Practice feeds in the sandbox are simulated and the line is labelled so. Nothing is inferred about a feed that is not known, and the summary changes no feed, confirms no mapping and sets nothing aside.
+
+## A file that did not load can be asked for again (#2205)
+
+With the connection gone, several buttons that make or open an Excel file did nothing and said nothing. They now say "The Excel file
+could not be made. Check your connection and press it again.": the spreadsheet importer's blank template, export and sample file, the
+sample sheet and sample invoice under Parcels, the carrier review pack, the emissions questionnaire, and the blank sheets on `/check`.
+Where a person brings a workbook of their own, the page names its Excel reader and no longer blames the file, and the sales history and
+the freight budget, which said nothing at all, say when a file can't be read.
+
+In the artifact, one failed load used to stay failed until the page was reloaded, for every part that loads on demand. A small step
+after the build (`scripts/retry-loads.mjs`) lets each be asked for again. A screen whose file did not arrive now offers "Try again"
+beside "Reload", in both versions.
+
+## Carrier outreach summary (#2290)
+
+Chase carriers opens with an operator summary of recorded chases: waiting for a person with the oldest wait, approved but not sent, sent (how many went alone, and the median draft to send with its range and count when enough are sent for a range) and dismissed; the summary line is labelled (simulated) in the sandbox. The figure is outreachSummary in kernel/metrics.ts with its catalogue definition. Practice chases are simulated and counted as recorded; the summary sends and approves nothing, and clients are never contacted from here.
+
+## Practice orders sharing stock (#2288)
+
+The sandbox outbound warning names the simulated orders that still need the shared item, alphabetically rather than by priority. It reserves nothing.
+
+## Cargo sensors: operator summary across shipments (#2285)
+
+The cargo sensor limits screen now summarises recorded readings across shipments: how many shipments and trackers they cover, how many shipments are judged against limits, how many have readings but no limits (so nothing on them is judged), and how many excursions the limits raise. The figure is defined in kernel/metrics.ts as sensorSummary. Practice readings in the sandbox are simulated and counted as recorded; no outage or device health is inferred from gaps between readings.
+
+## Shared practice pick stock (#2283)
+
+In the sandbox outbound view, internal 4PL operators can see when multiple simulated pick lists need more pallets of an item than are stored for the same practice customer. The comparison reserves nothing and chooses no pick order.
+
+## Checker look: what the look adds over the rules (#1448)
+
+The stand-in measurement of Claude's look now also reports what the look adds over the rules alone — planted cases caught only by the look, and in-order cases alarmed only by the look, each with its 95% range — since that gain, against cost and false alarms, is what a live round has to justify. The report line carries the source label (stand-in or live) like every other score line, so an excerpt cannot be quoted as live. No live calls are made and `checker.ts` is untouched; the live round stays for the owner or a session with a key.
+
+## Saving never waits for a file (#2263)
+
+- The two checks made on every save, the Live price and the dispute credit, come with the page again. They had been loading at the moment of the save, so a dropped connection could stop it. They add about 4 KB to the first screen.
+- The checks that only some saves need, such as a counter-offer's, still load on demand. If one cannot load, the save is refused in plain words and nothing is written.
+
+## Simulated milestone timing review (#2266)
+
+Sandbox shipment journeys flag possible reversals among comparable reported times within the same leg, with a separate made-up example. Missing reports are not inferred.
+
+## Checker look: false alarms by in-order kind, every score labelled (#1448)
+
+The stand-in measurement of Claude's look now splits false alarms by in-order kind — untouched proposals and in-order changes separately, rules alone, look alone and both together, each with its 95% range — instead of one lumped rate. The report also labels its source on every score line, not only its first line, so an excerpt of a stand-in score cannot be quoted as a live one. No live calls are made and `checker.ts` is untouched; the live round stays for the owner or a session with a key.
+
+## Ask for a screen: money words win over cargo loss (#1411)
+
+The cargo-loss rule runs before margin, so “which shipments are loss making” and “shipments that made a loss” were sent to open exceptions. Money words now win even beside “shipments”: loss making, made/make/makes/making a loss and losing money show margin, while “shipments with loss”, “cargo loss” and the other cargo-loss phrasings still show the open exceptions, and “claims for cargo loss” still opens claims.
+
+## Ask for a screen: cargo loss shows exceptions, money loss shows margin (#1411)
+
+“Shipments with loss”, “cargo loss”, “lost cargo”, “missing goods”, “stolen freight”, “loss and damage” and shortage reports were caught by the new “loss” margin word and shown margin figures; they now show the open exceptions, as damage already did. Money loss is unchanged: “loss making lanes”, “our losses by lane” and “loss per shipment” still show margin, and “claims for cargo loss” still opens claims.
+
+## Ask for a screen: everyday words that got the wrong page (#1411)
+
+“Temperature problems” was declined as weather; it now shows the open exceptions, as a temperature excursion already did, while asking the temperature itself is still declined. “Greenest client” charted emissions by mode; it now charts by client. “Busiest lane”, “which client ships the most” and “who sends us the most freight” were answered with punctuality (and “ships” was read as the ocean); they now count shipments by the kind named. “Loss making lanes” was declined; it now shows margin by lane. “Average delay” and “how late are we usually” listed late shipments; they now show the delay figure.
+
+## Ask for a screen: attention, worry, and telling a client (#1411)
+
+“What needs attention” and “what should I worry about” now get the triage page (decisions and open exceptions) instead of being declined. “Tell Velo about the delay”, “update Northwind” and “warn Kestrel” reach the lean what-to-tell page from the previous slice instead of being read as an instruction to act; “send Kestrel an apology” is still declined, and telling the client stays a person’s decision on the updates screen.
+
+## Ask for a screen: what there is to tell a client (#1411)
+
+“Anything I should tell Aurum about” now gets the lean page it asks for — the client headline, their late and at-risk shipments, their open exceptions and the updates screen where a person decides — instead of the whole client picture with figures and a chart. That was the one known miss left in the later scored set; all ten now give the right page. The page still cannot act: telling the client stays a person’s decision on the updates screen.
+
+## Practice EDI: preview synthetic EDIFACT IFTSAI forwarding schedule sample in the panel (#1803)
+
+The Practice EDI panel previews the synthetic IFTSAI sample for review only, Part of #552. The candidate is validated and discarded; nothing is recorded and no schedule or booking is recorded.
+
+## Morning round: the five jobs walk on a phone (#1470)
+
+The morning-round browser test now walks all five jobs at 390px in light and dark — take the worst exception, reach a plan's cost and Approve button, find a shipment by number, open the record-delivery form and tick its proof, and read what is holding a client's billing — with no sideways scroll at any step. Nothing on screen changes in this slice; the before/after measurements remain for the closing pass on #1470.
+
+## Morning round: delivery proof and client billing fit a phone (#1470)
+
+On a phone, the shipment drawer's controls — including recording a delivery and its proof — and Client billing's controls are now at least 44px high, in light and dark. The milestone table and Client billing's delivered-not-yet-billed, by-client, delivered-shipments and client-invoice tables become a list of cards instead of scrolling sideways; each card keeps its column names. Desk widths are unchanged, figures are unchanged, and approving a client invoice is still a person's action exactly as before.
+
+## Overdue work in a process flow is a triangle, not only red (#1556)
+
+In Processes, opening a card's flow now draws overdue items as red triangles in the WebGPU, WebGL and 2D drawings, and the legend shows the same triangle. Items waiting on a decision stay amber circles, so the two can be told apart without seeing red against amber. The counts, motion, stage buttons and table are unchanged.
+
+## A write whose check cannot load fails plainly and writes nothing (#2123)
+
+Some checks inside `put()` load on demand so they stay off the `/?try` first screen: the taught-routine guard, the Carrier desk's counter-offers, the Live made-up-price guard, the dispute-credit guard and the agents' duty modules. They still load before the checks and before anything is held, so no check is skipped. But if one of those files could not load — the connection has gone, or a tab was left open over a new version — the write failed with the browser's own module error, and approving a plan in the ops room showed nothing at all: the button simply became pressable again.
+
+Those loads now stop the write with a plain message ("That could not be saved: part of the app did not load, so nothing was written. Check your connection, reload the page, and try again."), thrown before any check runs and before anything is held or written, and the ops room shows that message beside the Approve button. A guard that does load still refuses exactly as before; only a load failure is turned into the plain message. A browser test blocks the guard files, reloads, presses Approve, and checks the message shows, the plan still awaits a decision, and the stored log is unchanged.
+
+## Stalled practice samples (#2262)
+
+A sandbox Connect your data sample that takes too long now exits loading with a plain retry instruction. A later completion cannot replace the timeout result.
+
+## Late deliveries: three headings read less strictly (#2206)
+
+A column such as "E-way Bill Cancelled" is about the paper, so a "Yes" in it no longer leaves the shipment out. "Promise Date at
+Booking" is taken as the promised date, and "Shipped Goods Received On" as the delivery date, without a question. Every other heading
+that was held still is.
+
+## Practice sample load errors (#2259)
+
+Connect your data now explains when an on-demand sandbox system sample could not load and tells the user how to retry, without presenting stale candidates or refusals.
+
+## Re-planning judging stays off the first screen (#2123)
+
+`kernel/kernel.tsx` statically imported the re-planning check from `kernel/replan.ts`, and process status imported its projection, dragging the plan judging, the proposal building and the approval steps into the `/?try` first download although only the Re-planning screen shows them and the kernel reads them when a check runs. The thresholds, the proposal types, the event type and family, the decided queue filter, the projection, the open-plan groups with their fingerprints and the no-repeat check moved unchanged to the light seam `kernel/replanseam.ts`; the kernel and process status read them there, `securitypack.ts` and `types.ts` name the seam in their alphabetical places, the kernel loads `replan.ts` on demand inside its check, and `replan.ts` keeps the judging, the proposal building and the approval steps and re-exports everything moved so its screens and tests are unchanged. No figure, event or timing rule changes: a proposal is still raised once per group and fingerprint, nothing changes until a person approves, and approving still records the same trips through the existing commands.
+
+## Duplicate consignment practice (#2255)
+
+The sandbox shows why two invented ULIP-style status rows with the same consignment reference are refused. No candidate is selected or posted.
+
+## Lane-tender ranking stays off the first screen (#2123)
+
+`kernel/kernel.tsx` statically imported the tender projection, the award checks and the rate cards from `kernel/rfq.ts`, and spot and tender analysis imported the counter limits from it, dragging the bid ranking, the carrier performance, the practice bids and the sheet reader into the `/?try` first download although only the tender screens show them. The tender types, the counter limits, the event type and family, the queue filter, the projection, the award checks and the rate cards an approved award publishes moved unchanged to the light seam `kernel/rfqseam.ts`; the kernel, spot and tender analysis read them there, `securitypack.ts` and `types.ts` name the seam in their alphabetical places, and `rfq.ts` keeps the ranking, the carrier performance, the lanes worth tendering, the practice bids, the sheet reader and the tender calendar and re-exports everything moved so its screens and tests are unchanged. No figure, event or timing rule changes: a person still approves the award, the same checks refuse an award whose shares, capacity or bids do not fit, and approving still publishes the same rate cards.
+
+## Weather matching stays off the first screen (#2123)
+
+`kernel/kernel.tsx` statically imported `projectWeather` and `warningErrors` from `kernel/weather.ts`, and continuous re-planning imported the covered places and road-delay share from it, dragging the lane and shipment matching, the twin scenario and the sheet readers into the `/?try` first download although only the Weather and stress screens show them. The warning types, labels, event type and family, the checks, the projection, the places a warning covers and the road delay it is assumed to add moved unchanged to the light seam `kernel/weatherseam.ts`; the kernel and re-planning read them there, `securitypack.ts` and `types.ts` name the seam in their alphabetical places, and `weather.ts` keeps the matching, the view, the stress scenario, the sheet readers and the practice warning and re-exports everything moved so its screens and tests are unchanged. No figure, event or timing rule changes: the same warnings are on record, a warning with errors is still refused, and the delay a warning is assumed to add is still the stated assumption defined beside the figures in `metrics.ts`.
+
+## Invented ULIP-style practice in the readers panel (#2252)
+
+The sandbox practice readers show a made-up consignment status candidate and why an unmatched reference is refused. The shape is not a ULIP specification, and nothing is posted.
+
+## Shared-load pooling stays off the first screen (#2123)
+
+`kernel/kernel.tsx` statically imported `clientShare`, `projectSharedLoads`, `sharedBooking` and `stepErrors` from `kernel/sharedloads.ts`, dragging the pool finder, pricing and carrier offers into the `/?try` first download although only the shared-loads screen shows them. The split rule, pool types, the event type and family, the approved-pool projection, the step check, the bill split, the booking and what one client sees moved unchanged to the light seam `kernel/sharedloadseam.ts`; the kernel reads them there, `securitypack.ts` and `types.ts` name the seam in their alphabetical places, and `sharedloads.ts` keeps the goods rules, finder, pricing, approval check and carrier offers and re-exports everything moved so its screens and tests are unchanged. No figure, event or timing rule changes: the same pools are projected, a person still approves a pool before anything is offered or booked, the bill still splits by the rule frozen on approval, and what a client sees still holds only its own orders, share and saving, never another client's name, goods or figures and no cost or price.
+
+## ONDC practice milestone conflicts (#2230)
+
+The sandbox status batch flags differing simulated times or locations for the same milestone and shows the alternatives for review. It does not select or post one.
+
+## Stock suggestions stay off the first screen (#2123)
+
+`kernel/kernel.tsx` statically imported `projectInventory` from `kernel/inventory.ts`, dragging the move/order suggestions, the approval check, the sample stock and the shipment-impact walk into the `/?try` first download although only the stock screens show them. The stock types, the event family, `runOut`/`shortBy` and the position projection moved unchanged to the light seam `kernel/inventoryseam.ts` (only edits: `pkey` and `TARGET_COVER_DEFAULT` exported for the suggestion and sample code); the kernel reads them there, `securitypack.ts` and `types.ts` name the seam in their alphabetical places, and `inventory.ts` re-exports them so its screens and tests are unchanged. No figure, event or timing rule changes: the same positions, cover and days-to-run-out are projected, and a person still approves each suggested move or order before anything is recorded.
+
+## Supplier concentration stays off the first screen (#2123)
+
+`kernel/kernel.tsx` statically imported the supplier map projection and the lines-at-risk walk from `kernel/suppliers.ts`, dragging the concentration list, the sample supplier map and the supplier sheet reader into the `/?try` first download although only the Supplier risk screens show them. The supplier types, the checks, the projection, the walk down the links, the disruption risk and its exception hits and the supplier event family moved unchanged to the light seam `kernel/supplyseam.ts`; the kernel reads them there, `securitypack.ts` and `types.ts` name the seam in their alphabetical places, and `suppliers.ts` re-exports them so its screens and tests are unchanged. No figure, event or timing rule changes: the same lines are at risk and the same SUPPLIER_RISK exception opens.
+
+## The document reader stays off the first screen (#2123)
+
+`kernel/kernel.tsx` statically imported `docHits` and `projectDocs` from `kernel/docs.ts`, dragging the rule-based document reader, the Claude reading prompt and the sample document into the `/?try` first download although they only run when a paper is attached. The document types, the field labels, the projection of attached papers, their comparison with the booking and the document event family moved unchanged to the light seam `kernel/docseam.ts`; the kernel reads them there, `securitypack.ts` and `types.ts` name the seam in their alphabetical places, and `docs.ts` re-exports them so its screens and tests are unchanged. No figure, event or timing rule changes: the same differences are found and the same DOC_MISMATCH exception opens.
+
+## Learned ETA training stays off the first screen (#2123)
+
+`kernel/kernel.tsx` statically imported `predict` and `projectLearned` from `kernel/learneta.ts`, dragging the delivery replay, ridge-regression training and final-set check into the `/?try` first download although only the learned-ETA screen runs them. The feature vector, the live prediction, the check projection and the learned-ETA event family moved unchanged to the light seam `kernel/learnedseam.ts`; the kernel reads them there, `securitypack.ts` and `types.ts` name the seam in their alphabetical places, and `learneta.ts` re-exports them so its screens and tests are unchanged. No figure, event or timing rule changes: a live prediction is still the same correction from the same model, and adoption still requires the same check.
+
+## Client contracts stay off the first screen (#2123)
+
+`kernel/kernel.tsx` statically imported `projectContracts` from `kernel/clientcontract.ts`, dragging the penalty, credit-note, renewal and review wording into the `/?try` first download although only the contract screens show them. The contract terms, the contract-in-force projection, its target and penalty-clause feed, and the contract event family moved unchanged to the light seam `kernel/contractseam.ts`; the kernel reads them there, `securitypack.ts` and `types.ts` name the seam in their alphabetical places, and `clientcontract.ts` re-exports them so its screens and tests are unchanged. No figure, event or timing rule changes.
+
+## The client notices stay off the first screen (#2123)
+
+`kernel/kernel.tsx` statically imported `projectNotices` from `kernel/client.ts`, dragging the client tracking view, delay notices and weekly summary into the `/?try` first download although only the client screens show them. The notice event type, its security-pack family, `NoticeRecord` and the `projectNotices` projection moved unchanged to the light seam `kernel/noticeseam.ts`; the kernel reads them there, `securitypack.ts` and `types.ts` name the seam in their alphabetical places, and `client.ts` re-exports them so its screens and tests are unchanged. No figure, event or timing rule changes.
+
+## The dispute-credit guard stays off the first screen (#2123)
+
+`kernel/kernel.tsx` statically imported `guardCredits` from `kernel/credit.ts`, dragging the dispute-credit guard into the `/?try` first download although it only acts when a write is checked. The kernel now loads `credit.ts` on demand inside `put`, beside the other loads and before the first check, on every write, so nothing is awaited between the checks and `held` and every settlement is still checked exactly as now, in the same place and order, before it is written. `credit.ts` itself is untouched; no figure, event or timing rule changes.
+
+## The Live price guard stays off the first screen (#2123)
+
+`kernel/kernel.tsx` statically imported `guardLivePrices` from `kernel/liveprice.ts`, dragging the Live made-up-price guard into the `/?try` first download although it is only read when a write is checked. The kernel now loads `liveprice.ts` on demand inside `put`, beside the other loads and before the first check, on every write, so nothing is awaited between the checks and `held` and the guard still runs on every write exactly as now, in the same place and order, before the write lands. No figure, event or timing rule changes.
+
+## Team plan limits stay off the first screen (#2123)
+
+The plan limits module now loads on demand when a live shipment or invoice import is created, instead of downloading with the first screen. The limit check itself is unchanged and still runs before anything is written.
+
+## Prediction keeping stays off the first screen (#2123)
+
+`kernel/kernel.tsx` statically imported the prediction-keeping helpers from `kernel/predkeep.ts`, although the kernel only reads them in the effect that writes each prediction and first invoice judgement once the page is ready. That effect now loads `predkeep.ts` on demand, so it arrives after first paint instead of downloading with `/?try`. No figure, event or timing rule changes: the time is still taken when the effect starts, before anything loads, deterministic ids still make a repeat harmless, and a stale effect writes nothing.
+
+## The month-end forecast stays off the first screen (#2123)
+
+`kernel/kernel.tsx` statically imported `projectForecasts` from `kernel/monthend.ts`, and the SLA budget imported `monthOf` from it, dragging the month-end simulation into the `/?try` first download although only the month-end screen shows it. The kept-forecast projection, `monthOf`, the `Band` type and the forecast event family moved unchanged to the light seam `kernel/forecastseam.ts`; the kernel and SLA budget read them there, and `monthend.ts` re-exports them so its screens and tests are unchanged. No figure, event or timing rule changes.
+
+## The e-way bill check stays off the first screen (#2123)
+
+`kernel/kernel.tsx` statically imported `checkEway` and `ewayDigits` from `kernel/eway.ts`, although the kernel only reads them when an e-way bill is recorded. `recordEway` now loads `eway.ts` on demand, so the check arrives with that action instead of downloading with `/?try`. No figure, event or timing rule changes: the time is still taken when the action starts, before anything loads, and the same leg is checked at that time before the event is written through the usual `put` guards.
+
+## The compaction plan stays off the first screen (#2123)
+
+`kernel/kernel.tsx` statically imported `compactionPlan`, `fitDoc` and `removable` from `kernel/compaction.ts`, although the plan is only read when an admin compacts finished shipments. `fitDoc`, which the kernel reads on every write, moved word for word to the light seam `kernel/docfit.ts` (re-exported from `compaction.ts`, so its tests are unchanged), and `compact()` now loads `compaction.ts` on demand, so the plan arrives with the admin action instead of downloading with `/?try`. No figure, event or timing rule changes: the plan is still made from the same snapshot at the time taken when the action starts, before anything loads, and every write still splits through the same `fitDoc` with nothing awaited between the `put` checks and `held`.
+
+## Payment runs stay off the first screen (#2123)
+
+`kernel/kernel.tsx` statically imported `projectPay` from `kernel/payables.ts`, although the kernel only reads the payment runs when practice findings are seeded in the sandbox. It now loads the module on demand inside `addPracticeFindings`, beside the findings load and before any event is built or written, so payables arrive with the payables screens instead of downloading with `/?try`. No figure, event or timing rule changes: the same runs are read from the same projection at the same time `t` taken when the action starts, and the write still goes through every `put` guard with nothing awaited between the checks and `held` — the load is in the action, before `putBatch` is called, not inside `put()`.
+
+## Goods returns stay off the first screen (#2123)
+
+`kernel/kernel.tsx` statically imported `invoiceLines` and `projectGoodsReturns` from `kernel/returns.ts`, although the kernel only reads them when a client invoice is drafted. It now loads the module on demand inside `draftClientInvoice`, before the invoice event is built or written, so returns arrive with the Returns screen instead of downloading with `/?try`. No figure, event or timing rule changes: the same return lines are read from the same projection and billed on the invoice as before, and the write still goes through every `put` guard with nothing awaited between the checks and `held`.
+
+## The Carrier desk's counter-offers stay off the first screen (#2123)
+
+`kernel/kernel.tsx` statically imported the negotiation actions and gate from `kernel/negotiation.ts`, although the kernel only reads them when a negotiation step is written. `isNegotiationEvent` moved unchanged to `kernel/negotiationseam.ts`, which the kernel reads on every write; `negotiation.ts` re-exports it so its screens and tests are unchanged, and the kernel loads the module on demand inside `put` (before the first guard runs) and inside its negotiation actions. No figure, event or timing rule changes: every negotiation event is still checked by `guardNegotiation` exactly as now, in the same order, before it is written, with nothing awaited between the guards and `held`.
+
+## The Academy lesson engine stays off the first screen (#2123)
+
+`kernel/kernel.tsx` statically imported `planLessonStart` from `kernel/academy.ts`, although the kernel only reads it when a lesson starts. Lesson progress (`projectLessons`, `nextAttempt` and their types) moved unchanged to `kernel/lessonprogress.ts`, which the kernel reads on every screen; `academy.ts` re-exports them so its screens and tests are unchanged, and `startLesson` now loads the engine on demand. No figure, event or timing rule changes: the attempt number and the start time are still taken when the action starts, before anything loads.
+
+## The tamper-evident chain stays off the first screen (#2123)
+
+`kernel/kernel.tsx` statically imported `makeSeal` from `kernel/chain.ts`, although the kernel only reads it when sealing shipment histories. That action now loads the module on demand, so the SHA-256 chain and its verification arrive with the screens and actions that need them instead of downloading with `/?try`. No figure, event or timing rule changes: the seal time is still taken when the action starts, before anything loads.
+
+## The practice recoveries stay off the first screen (#2123)
+
+`kernel/kernel.tsx` statically imported `practiceRecoveries` and `projectRecoveries` from `kernel/recovery.ts`, although the kernel only reads them when seeding practice recovery cases in the sandbox. That action now loads the module on demand, so the recovery ledger arrives with the screens and actions that need it instead of downloading with `/?try`. No figure, event or timing rule changes: the live workspace still refuses with the same error before anything loads, and the workspace is checked again after the load.
+
+## Intake stays off the first screen (#2123)
+
+`kernel/kernel.tsx` statically imported `postingDocs` and `toEvents` from `kernel/intake.ts`, `kernel/audit.ts` imported `buildIndex` from it and `kernel/eway.ts` imported `zonedToUtc`, dragging the whole intake module into the `/?try` first download although intake is only shown on the intake screens and read when a staged item is posted. `buildIndex` (with the `norm` it shares with intake's `resolve`) moved unchanged to `kernel/intakeindex.ts` and `zonedToUtc` to `kernel/zonedtime.ts`; audit and e-way import from there, intake re-exports both, and the kernel loads intake on demand inside `postStaging`. No figure, event or timing rule changes.
+
+## ONDC status batch practice (#2227)
+
+The sandbox previews a bounded batch of invented status callbacks, omitting exact repeated candidates and showing refusal reasons. Nothing is posted or sent.
+
+## The sample driver photos stay off the first screen (#2123)
+
+`kernel/kernel.tsx` statically imported `isSamplePhoto`, `samplePhotoBlob` and `samplePhotoEvents` from `kernel/samplephotos.ts`, although sample photos are only attached to a practice shipment in the sandbox or read back for a damage suggestion. Both actions now load the module on demand, so it and the `podlink.ts` and `privacy.ts` modules only it pulled in arrive with the screens and actions that need them. No figure, event or timing rule changes: attaching still refuses outside the sandbox, and the workspace is rechecked after the load.
+
+## The practice seeding stays off the first screen (#2123)
+
+`kernel/kernel.tsx` imported `sampleSeed` from `kernel/samplecards.ts`, `practicePrices` from `kernel/mlratepractice.ts` and `practiceHandling` from `kernel/knowhowpractice.ts`, although all three only seed practice data in the sandbox, so they downloaded with the first screen. The seeding actions and effect now load them on demand, rechecking the workspace after the load; nothing else changes.
+
+## Simulated spot bids and the recorded ceiling (#2221)
+
+Internal 4PL operators in the sandbox can count current simulated sample bids at or below the recorded ceiling. The count does not establish award eligibility or a market rate.
+
+## Simulated spot bid range (#2220)
+
+The sandbox's internal 4PL spot pool shows the range of current simulated sample bids, without treating it as a market rate or award recommendation.
+
+## The practice papers stay off the first screen (#2123)
+
+`kernel/kernel.tsx` imported `paperEvents` and `papersFor` from `kernel/practicepapers.ts` and `answersDue` from `kernel/practicereplies.ts`, although only the sandbox simulator writes practice papers and only the sandbox answers requests for them, so both modules downloaded with the first screen. The simulator actions and the answers effect now load them on demand; nothing else changes.
+
+## Practice duty-financing full-fee comparison (#2197)
+
+The sandbox shows a simple annualised percentage of the full quoted practice fee, including any flat charge in that fee. It is practice arithmetic, not APR or a loan.
+
+## The past-action precedents stay off the first screen (#2123)
+
+`kernel/kernel.tsx` imported only `practiceHistory` from `kernel/precedent.ts`, for the two sandbox seeding actions, so the whole past-action ranking module downloaded with the first screen although only the precedents and agents screens show it. Both actions now load `precedent.ts` on demand; nothing else changes.
+
+## Practice duty-financing total (#2196)
+
+The sandbox financing example shows the illustrative amount plus its full fee, using the recorded terms for a request. It does not create an obligation or payment.
+
+## The road routing stays off the first screen (#2123)
+
+`CLASS_NAMES` moved unchanged to the light seam `kernel/roadclasses.ts`: `kernel/roadtime.ts`, which the kernel loads for every trip estimate, imported only those four class names from `kernel/roads.ts` and so downloaded the whole routing and decoding module with the first screen. `roads.ts` re-exports the names, so the map and trip screens and their tests are unchanged.
+
+## The network panel stays off the first screen (#2123)
+
+`sources.network` now loads `kernel/panel.ts` on demand instead of importing it statically: only the radar, Globe and Twin read the simulated wider-network panel, and the kernel asks for it on a timer after the first paint. A reset that arrives before the panel has loaded is remembered and applied when it does, so a world change still re-simulates every journey.
+
+## Landed cost stays off the first screen (#2123)
+
+The duty-table types and sandbox sample table moved unchanged to `kernel/dutytable.ts`; sources reads that light seam, and `landed.ts` re-exports them. The landed-cost projection now arrives with its screens instead of the `/?try` first download.
+
+## Trade compliance stays off the first screen (#2123)
+
+The denied-party sample, country-code reader and clearance event family moved unchanged to `kernel/deniedlist.ts`; sources, customs readiness and the security pack read that light seam, and `compliance.ts` re-exports them. The screening, origin and road-papers projections now arrive with the Compliance screens instead of the `/?try` first download.
+
+## `/?try` first screen: should-cost inputs stay off it (#2123)
+
+After the market rate sources, the next largest part of the first screen it never shows was the
+should-cost inputs: `sources.ts` registered `manualCostInputs` as `sources.costInputs`, pulling
+`shouldcost.ts` into the first download although only the screens that show the estimate or read
+diesel prices and tolls (Should-cost, Carrier review, Landed compare, Emissions, Analytics report,
+Client life QBR) read them. `sources.costInputs` is now a `load()` seam; those screens read it
+through `ui/costinputs.ts` (`useCostInputs`, which waits for the feed) or await it in their async
+report builders, so every figure is read exactly as before. `tests/logic/firstscreentest.ts` pins
+that no static import reaches `shouldcost.ts` from the entry.
+
+Measured with a local artifact build before and after (index.html + script + stylesheet, same
+checkout; the base predates several merged #2123 slices, so absolutes have moved and this saving
+stacks): 1,496,880 bytes (1,462 KB) to 1,486,058 bytes (1,451 KB), about 11 KB less before the
+first paint. The denied-party list (about 4.5 KB) was measured smaller and stays for a later part.
+
+## `/?try` first screen: market rate sources stay off it (#2123)
+
+After the workload helpers, the next largest part of the first screen it never shows was the market
+rate sources: `sources.ts` registered `logMarket` and `rateRequestMarket` as `sources.market`,
+pulling `market.ts`, `raterequest.ts` and `spend.ts` into the first download although only the
+screens that show the market beside contracted rates (rate cards, container choice, freight audit,
+lane tenders) read them, through `MarketBeside.tsx`. The providers are now registered in
+`kernel/marketproviders.ts` behind a `sources.market.load()` seam, which `MarketBeside.tsx`
+awaits, so they arrive with those screens and every figure is read exactly as before. `tests/logic/firstscreentest.ts` pins that no
+static import reaches the three files from the entry.
+
+Measured with a local artifact build before and after (index.html + script + stylesheet, same
+checkout; the base predates several merged #2123 slices, so absolutes have moved and this saving
+stacks): 1,496,880 bytes (1,462 KB) to 1,479,250 bytes (1,445 KB), about 17 KB less before the
+first paint. Stubbing the seam out measured the same saving (17,630 bytes of script); the
+should-cost inputs (about 11 KB) and the denied-party list (about 4.5 KB) were measured smaller
+and stay for later parts.
+
+## A practice run keeps delivered shipments as they were (#1543)
+
+A practice run worked out every shipment again from the whole record at every step, twice: once for the run and once for the
+simulated outside world. A delivered shipment no longer changes with the time, so one whose events are the same as at the
+last step is now kept as it was (`projectGrowing`). Same results, event by event (`companyrunhash`, 16 cases); a 365-day run
+with agents took 263.5 s, down from 371 s. Simulated.
+
+## Team workload projection stays off the first screen (#2123)
+
+The kernel's sandbox seeding credits simulator steps to practice colleagues, and it read `creditTo` and
+`PRACTICE_TEAM` from `kernel/workload.ts`, pulling the whole team-workload projection into the `/?try`
+first download although only the Workload screen shows it. The shifts and practice-team helpers move
+unchanged to the light seam `kernel/workloadseam.ts`; `workload.ts` re-exports them, so its other readers
+and tests are unchanged. Pinned in `firstscreentest.ts`, appended to main's current copy (ok count main
+14 + 1 = 15).
+
+## The practice world reads the record once a step (#1543)
+
+Every step of a practice run, the simulated outside world scanned the whole record again for each thing it looked up: each
+shipment's creation, each event it might already have written, each kind of event. It now sorts the record once a step.
+Same results, event by event (`companyrunhash`, 16 cases). The world's share of a 180-day run with agents went from 16 s to
+5 s; the whole run from 68.6 s to 61.1 s. Simulated.
+
+## Customs tariff book stays off the first screen (#2123)
+
+`sources.ts` imported the tariff book to answer `sources.tariff.table()`, pulling it into the `/?try` first
+download although only customs screens show it. `sources.tariff` is now a `load()` seam and the synchronous
+`dutyTable` reader lives in `kernel/tariff.ts`, imported by the screens that show duty. First screen
+1,496,880 -> 1,483,588 bytes (1,462 -> 1,449 KB) on the measured base; the saving stacks with the other
+#2123 slices.
+
 ## A public page that shows which shipments came late (#2160)
 
 Published artifact version: `1798836541-dcd1`.
