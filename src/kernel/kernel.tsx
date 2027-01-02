@@ -4,7 +4,7 @@ import { currentBranch, wrapBackend, type BranchInfo } from './branches';
 import { COPY_FULL } from './keptwhere';
 import { scheduleErrors } from './freetime';
 import { PRACTICE_KIND_KEY, effectiveKind, type TeamKind } from './teamkind';
-import { planRefusal, planUsage, projectPlan, type PlanAction } from './plans';
+import type { PlanAction } from './plans';
 import { practiceScope, practiceShipperPlanning } from './practiceshipper';
 import { validClaimAmount } from './claimamount';
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
@@ -949,9 +949,12 @@ export function KernelProvider({ children, backend: prepared }: { children: Reac
   }, [baseShipments, evoOut, etaMod, learnedActive, learnedEta]);
   // plan limits (#495): the commands that create live shipments or import carrier invoices ask this first. Only the live
   // workspace, and only once a plan is set: no plan means no limits, as before (kernel/plans.ts)
-  const planGate = useRef<(a: PlanAction, adding?: number) => void>(() => {});
-  planGate.current = (a, adding) => {
+  const planGate = useRef<(a: PlanAction, adding?: number) => Promise<void>>(async () => {});
+  planGate.current = async (a, adding) => {
     if (wsRef.current !== 'live') return;
+    // plans.ts loads on demand (#2123): the module is in hand before the limit is checked, and the
+    // check itself is exactly as before, before anything is written
+    const { planRefusal, planUsage, projectPlan } = await import('./plans');
     const why = planRefusal(projectPlan(events), planUsage(events, [...shipments.values(), ...archived.values()], clock.now()), a, { adding });
     if (why) throw new Error(why);
   };
@@ -1409,7 +1412,7 @@ export function KernelProvider({ children, backend: prepared }: { children: Reac
   );
   const bookLoadWith = useCallback(
     async (load: LoadState, orders: Map<string, OrderState>, shipCount: number, actor: string, source: KernelEvent['source']) => {
-      planGate.current('shipment');
+      await planGate.current('shipment');
       const t = clock.now();
       const sid = `S${hash(`load:${load.id}`).slice(0, 9).toUpperCase()}`;
       const seed = Number.parseInt(hash(`seed:${load.id}`).slice(0, 8), 36) >>> 0;
@@ -1834,7 +1837,7 @@ export function KernelProvider({ children, backend: prepared }: { children: Reac
   };
   const writeDecision = (invoiceId: string, decision: 'approved' | 'void') => writeEvent({ ...billEvent(`dec:${invoiceId}:${decision}`), type: 'CLIENT_INVOICE_DECIDED', invoiceId, decision });
   const createShipment = async (n: NewShipment) => {
-    planGate.current('shipment');
+    await planGate.current('shipment');
     const t = clock.now();
     const sid = `S${hash(`manual:${me}:${t}:${n.clientId}`).slice(0, 9).toUpperCase()}`;
     const legs = manualLegs(n.legs);
@@ -1857,7 +1860,7 @@ export function KernelProvider({ children, backend: prepared }: { children: Reac
   const importShipments = async (build: (ctx: { now: number; me: string; count: number }) => KernelEvent[], label: string) => {
     const evs = build({ now: clock.now(), me, count: shipments.size + archived.size });
     const adding = evs.filter((e) => e.type === 'SHIPMENT_CREATED').length;
-    if (adding) planGate.current('shipment', adding);
+    if (adding) await planGate.current('shipment', adding);
     await putBatch(evs, 'csv', label);
     return evs.length;
   };
@@ -2126,7 +2129,7 @@ export function KernelProvider({ children, backend: prepared }: { children: Reac
       const errors = stepErrors(pool, { contracts: clientContracts });
       if (errors.length) throw new Error(errors.join(' '));
       if (pool.status !== 'covered') throw new Error('Every leg must be agreed by a carrier before a person books this shared load.');
-      planGate.current('shipment', pool.shares.length);
+      await planGate.current('shipment', pool.shares.length);
       const t = clock.now();
       const sidOf = (clientId: string) => `S${hash(`shared:${pool.id}:${clientId}`).slice(0, 9).toUpperCase()}`;
       const booking = sharedBooking(pool, sidOf);
@@ -2665,7 +2668,7 @@ export function KernelProvider({ children, backend: prepared }: { children: Reac
   );
   const addInvoices = useCallback(
     async (invs: Invoice[], source: 'manual' | 'document' | 'sim' | 'csv') => {
-      if (source !== 'sim' && invs.length) planGate.current('auditImport');
+      if (source !== 'sim' && invs.length) await planGate.current('auditImport');
       const evs = invs.map((inv) => ({ ...ev0(inv.id, source), id: evtId(source, 'inv', inv.id), type: 'INVOICE_RECEIVED', invoice: inv }) as KernelEvent);
       await putBatch(evs, source, `${evs.length} invoices`);
     },

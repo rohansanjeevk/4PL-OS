@@ -195,3 +195,8 @@ ok('the month-end forecast arrives with its screen', reaches('src/kernel/monthen
 // Prediction keeping (#2123) only writes what was predicted once the page is ready: the kernel
 // loads predkeep.ts on demand inside that effect, so no static import may reach it from the entry.
 ok('prediction keeping arrives on demand', reaches('src/kernel/predkeep.ts') === '', reaches('src/kernel/predkeep.ts'));
+
+// Team plan limits (#2123) are only checked when a live shipment or invoice import is created and
+// shown on the team screens: the kernel loads plans.ts on demand inside the plan gate, before the
+// limit is checked, so no static import may reach it from the entry.
+ok('the team plan limits arrive on demand', reaches('src/kernel/plans.ts') === '', reaches('src/kernel/plans.ts'));
