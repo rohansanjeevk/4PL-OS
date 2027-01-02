@@ -28,6 +28,7 @@ export function PracticeEdi() {
   const [bolMessage, setBolMessage] = useState('');
   const [scheduleMessage, setScheduleMessage] = useState('');
   const [announcementMessage, setAnnouncementMessage] = useState('');
+  const [bookingMessage, setBookingMessage] = useState('');
   const rejections = useMemo(() => projectPracticeEdiRejections(k.events), [k.events]);
   if (!k.canSimulate) return null;
   const options = [...k.shipments.values()].filter(s => !!s.plan.sim && s.events.every(e => e.ws !== 'live'));
@@ -345,6 +346,30 @@ export function PracticeEdi() {
       setAnnouncementMessage(`Simulated EDIFACT COPARN container announcement: document ${c.documentId} dated ${c.documentDate}, booking ${c.booking}, carrier ${c.carrier}. Release empty containers at ${c.releasePlace.name} (${c.releasePlace.code}) on ${c.releaseDate}, return to ${c.returnPlace.name} (${c.returnPlace.code}) by ${c.returnDate}. Containers: ${containers}. Review only: nothing was recorded, and no container release, return or booking was recorded.`);
     } catch (e) { setAnnouncementMessage(`Sample refused: ${(e as Error).message}`); }
   };
+  const preview300 = async () => {
+    setBookingMessage('');
+    try {
+      const edi = await sources.practiceEdi.load();
+      const file = edi.practiceEdiSample(k.workspace, 'x12-300');
+      const result = edi.readPracticeEdi(k.workspace, file.name, file.text, k.shipments, tm.viewNow(), [...k.loads.values()]);
+      const c = result.bookingRequestCandidate;
+      const isoDate = (value: string) => /^\d{4}-\d{2}-\d{2}$/.test(value) && new Date(`${value}T00:00:00Z`).toISOString().slice(0, 10) === value;
+      if (result.status !== 'ok' || result.format !== 'X12 300' || !c?.simulated || result.events.length || result.staging
+        || result.tenderCandidate || result.dispatchCandidate || result.shipNoticeCandidate || result.shippingOrderCandidate || result.loadTenderCandidate || result.despatchAdviceCandidate || result.transportInstructionCandidate || result.functionalAckCandidate || result.oceanStatusCandidate || result.applicationErrorCandidate || result.consolidationSummaryCandidate || result.billOfLadingCandidate || result.scheduleCandidate || result.announcementCandidate
+        || result.counts.milestones || result.counts.staged || result.counts.ignored || result.counts.known || result.counts.invoices
+        || !c.carrierCode || c.paymentMethod !== 'PP' || !c.booking || !c.purchaseOrder || c.booking === c.purchaseOrder || !c.shipper || !c.consignee || c.shipper === c.consignee
+        || !/^[A-Z]{5}$/.test(c.loadPort.code) || !c.loadPort.name || !/^[A-Z]{5}$/.test(c.dischargePort.code) || !c.dischargePort.name
+        || c.loadPort.code === c.dischargePort.code || !isoDate(c.requestedShipDate) || !isoDate(c.requestedDeliveryDate)
+        || c.requestedDeliveryDate < c.requestedShipDate
+        || !c.equipment.length || c.equipment.length > 8
+        || c.equipment.some(x => !/^[A-Z]{4}\d{7}$/.test(x.id) || !['22G1', '45G1'].includes(x.type) || !Number.isInteger(x.count) || x.count < 1)
+        || new Set(c.equipment.map(x => x.id)).size !== c.equipment.length
+        || c.totalEquipment !== c.equipment.reduce((sum, x) => sum + x.count, 0))
+        throw new Error(result.reason ?? 'The sample does not read as one review candidate.');
+      const equipment = c.equipment.map(x => `${x.count} × ${x.id} (${x.type})`).join(', ');
+      setBookingMessage(`Simulated X12 300 ocean booking request: booking ${c.booking}, purchase order ${c.purchaseOrder}, carrier ${c.carrierCode}, prepaid, shipper ${c.shipper}, consignee ${c.consignee}, ${c.loadPort.name} (${c.loadPort.code}) to ${c.dischargePort.name} (${c.dischargePort.code}), requested ship ${c.requestedShipDate}, requested delivery ${c.requestedDeliveryDate}. Equipment: ${equipment}. Total ${c.totalEquipment}. Review only: nothing was recorded, and no booking was recorded.`);
+    } catch (e) { setBookingMessage(`Sample refused: ${(e as Error).message}`); }
+  };
   const run = async (kind: 'x12-210' | 'invoic', broken = false) => {
     setBusy(true); setMessage('');
     try {
@@ -476,6 +501,14 @@ export function PracticeEdi() {
         <Btn kind="line" onClick={() => previewCoparn()}>Preview COPARN sample</Btn>
       </div>
       {announcementMessage && <p role="status">{announcementMessage}</p>}
+    </section>
+    <section aria-label="Practice ocean booking request EDI preview" className="space-y-2">
+      <h3 className="font-medium">Practice ocean booking request message (X12 300)</h3>
+      <p>Preview a simulated ocean booking request (invented sample, not an X12 300 specification). Review only: nothing is recorded, and no booking is recorded.</p>
+      <div className="flex flex-wrap gap-2">
+        <Btn kind="line" onClick={() => preview300()}>Preview 300 sample</Btn>
+      </div>
+      {bookingMessage && <p role="status">{bookingMessage}</p>}
     </section>
     <h3 className="font-medium">Refused practice messages</h3>
     {rejections.length ? <ul>{rejections.map(e => <li key={e.id}>{e.name}: {e.reason}</li>)}</ul> : <p>No practice messages refused.</p>}
