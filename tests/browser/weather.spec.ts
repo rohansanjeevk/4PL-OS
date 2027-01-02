@@ -36,6 +36,8 @@ test('a weather warning is matched to lanes and shipments and runs in the twin',
   await form.getByRole('button', { name: 'Save the warning' }).click();
   await expect(list).toContainText(/Flood \(orange\) on Hamburg port[\s\S]*touches none of our lanes or shipments/);
   await expect(wx).toContainText('so there is nothing to do');
+  await expect(wx.getByTestId('weather-summary')).toContainText('Summary (simulated): 2 warnings · 0 red, 2 orange, 0 yellow · 0 under way, 2 to come · 1 on our lanes, 1 touching none ·');
+  await expect(wx.getByTestId('weather-summary')).toContainText(/\d+ shipments? due through them\./);
 
   // the importer takes a sheet of warnings
   await wx.getByRole('button', { name: 'Import from a sheet' }).click();

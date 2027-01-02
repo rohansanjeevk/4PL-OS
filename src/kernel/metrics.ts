@@ -617,6 +617,41 @@ export function feedHealthSummary(
   };
 }
 
+/** Weather-warning operator summary (#2296): recorded warnings still in force or to come, matched
+ *  exactly as each row is. Complete counts only — the summary forecasts nothing and adds no delay. */
+export interface WeatherSummary {
+  total: number;
+  red: number;
+  orange: number;
+  yellow: number;
+  /** already started */
+  started: number;
+  toCome: number;
+  /** touches a lane or a shipment due through it */
+  onLanes: number;
+  /** touches none of ours */
+  idle: number;
+  /** distinct shipments due through at least one warning */
+  dueShipments: number;
+}
+export function weatherSummary(
+  views: Iterable<{ w: { level: 'yellow' | 'orange' | 'red' }; started: boolean; idle: boolean; due: readonly { sid: string }[] }>,
+): WeatherSummary {
+  const all = [...views];
+  const byLevel = (level: 'yellow' | 'orange' | 'red') => all.filter((v) => v.w.level === level).length;
+  return {
+    total: all.length,
+    red: byLevel('red'),
+    orange: byLevel('orange'),
+    yellow: byLevel('yellow'),
+    started: all.filter((v) => v.started).length,
+    toCome: all.filter((v) => !v.started).length,
+    onLanes: all.filter((v) => !v.idle).length,
+    idle: all.filter((v) => v.idle).length,
+    dueShipments: new Set(all.flatMap((v) => v.due.map((d) => d.sid))).size,
+  };
+}
+
 // ---------- measures ----------
 export interface Cell {
   value: number | null;
@@ -1054,6 +1089,7 @@ export const OTHER_DEFINITIONS: Record<string, { name: string; definition: strin
   outreachSummary: { name: 'Carrier outreach summary', definition: 'Over every recorded carrier chase: how many are drafted and waiting for a person and how long the longest has waited; how many are approved but not sent; how many were sent, how many of those went alone under an admin allowance, and the median hours from draft to send shown with its range and the count it is over, only when enough are sent for a range; and how many were dismissed. The counts are complete recorded counts; practice chases in the sandbox are simulated and counted as recorded. The summary sends and approves nothing, and clients are never contacted from Chase carriers.' },
   sensorSummary: { name: 'Cargo sensor summary', definition: 'Over every shipment with recorded tracker readings: how many shipments and distinct trackers they cover and how many readings there are; how many of those shipments limits apply to, and how many have readings but no limits, so nothing on them is judged and a limit is never guessed; and how many excursions the limits raise, on how many shipments. Complete recorded counts, so no sampling range; practice readings in the sandbox are simulated and counted as recorded, and no outage, expected reporting frequency or device health is inferred from gaps between readings.' },
   feedHealthSummary: { name: 'Feed health summary', definition: 'Over every recorded feed: how many are arriving as usual; how many have a problem raised and still wait for a person, split by gone quiet, format changed, refusing more than usual and failing, and how long the longest-standing of those problems has been open; how many have a problem a person set aside; how many are not known because their arrivals are not logged, so nothing is inferred about them; and how many are in another state with no problem raised. Complete recorded counts, so no sampling range; practice feeds in the sandbox are simulated and counted as recorded. The summary changes no feed, confirms no mapping and sets nothing aside.' },
+  weatherSummary: { name: 'Weather warning summary', definition: 'Over every recorded weather warning still in force or to come, matched to lanes and shipments exactly as each row is: how many there are by level (red, orange, yellow); how many are under way and how many are to come; how many touch our lanes or a shipment due through them and how many touch none of ours; and how many distinct shipments are due through at least one warning. Complete recorded counts, so no sampling range; practice warnings in the sandbox are simulated and counted as recorded. The summary forecasts nothing, adds no delay, contacts nobody and changes no warning.' },
   tenderSummary: { name: 'Lane tender summary', definition: 'Over every recorded lane tender: how many are open; how many lanes on open tenders have no bid recorded for that lane yet; how many open tenders are due within 7 days and still have such a lane; and, over finished tenders (awarded or cancelled), the share awarded, the median number of distinct carriers with a latest bid, and the median days from opening to award. Complete recorded counts, so no sampling range; practice bids in the sandbox are simulated and counted as recorded.' },
   pageDeclinedTenders: { name: 'Tender refusals', definition: 'Recorded rejected tender responses by carrier in the last 90 days. Unanswered and expired tenders are not refusals. Complete recorded counts, so no sampling range applies.' },
   pageShipmentChanges: { name: 'Shipment changes since yesterday', definition: 'Compare the shipment projection now with the event log as recorded 24 hours earlier: shipments added, removed and newly recorded as delivered. This is not every kind of change. Complete recorded counts, so no sampling range applies.' },

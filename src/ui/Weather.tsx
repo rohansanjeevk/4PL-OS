@@ -9,7 +9,7 @@ import { sources } from '@/kernel/sources';
 import { CREDIT, fromFeed } from '@/kernel/openmeteo';
 import { FeedSettings, WeatherCredit } from './WeatherFeed';
 import { CLIENT, LOC, LOCATIONS } from '@/kernel/ref';
-import { OTHER_DEFINITIONS } from '@/kernel/metrics';
+import { OTHER_DEFINITIONS, weatherSummary } from '@/kernel/metrics';
 import { filterWarnings, headline, practiceWarning, warningErrors, warningId, weatherView, windowText, WEATHER_KINDS, WEATHER_KIND_LABEL, WEATHER_LEVELS, WEATHER_LEVEL_LABEL, WEATHER_PORT_H, WEATHER_ROAD_SHARE, type WarningQueue, type WarningView, type WeatherKind, type WeatherLevel, type WeatherWarning } from '@/kernel/weather';
 import { learnedForEffect } from '@/kernel/learndisruption';
 import { LearnedDelayLine, useDisruptionHistory } from './LearnedDelay';
@@ -45,14 +45,13 @@ export function WeatherAhead() {
   ];
   const shownViews = queueShown(views, filterWarnings(views, queue), queueOptions.map((o) => o[3]));
   const v = shownViews.find((x) => x.w.id === sel) ?? shownViews.find((x) => !x.idle) ?? shownViews[0] ?? null;
-  const active = views.filter((x) => !x.idle);
-  const due = new Set(active.flatMap((x) => x.due.map((d) => d.sid)));
+  const summary = weatherSummary(views);
   return (
     <section className="border-b border-line" aria-label="Weather warned ahead">
       <div className="flex flex-wrap items-baseline gap-2 border-b border-line bg-panel px-4 py-2">
         <h2 className="text-[13.5px] font-semibold">Weather warned ahead</h2>
         <span className="text-[12px] text-muted" title={OTHER_DEFINITIONS.weatherDue.definition}>
-          From warnings entered by the team, not measured delay, and kept apart from the disruptions above. {active.length} warning{active.length === 1 ? '' : 's'} on our lanes · {due.size} shipment{due.size === 1 ? '' : 's'} due through them.
+          From warnings entered by the team, not measured delay, and kept apart from the disruptions above. {summary.onLanes} warning{summary.onLanes === 1 ? '' : 's'} on our lanes · {summary.dueShipments} shipment{summary.dueShipments === 1 ? '' : 's'} due through them.
         </span>
         <span className="ml-auto flex flex-wrap gap-1.5">
           {can && (
@@ -81,6 +80,9 @@ export function WeatherAhead() {
           )}
         </span>
       </div>
+      <p className="px-4 pt-1.5 text-[12.5px] text-muted" data-testid="weather-summary" title={OTHER_DEFINITIONS.weatherSummary.definition}>
+        Summary{k.workspace === 'sandbox' ? ' (simulated)' : ''}: {summary.total} warning{summary.total === 1 ? '' : 's'} · {summary.red} red, {summary.orange} orange, {summary.yellow} yellow · {summary.started} under way, {summary.toCome} to come · {summary.onLanes} on our lanes, {summary.idle} touching none · {summary.dueShipments} shipment{summary.dueShipments === 1 ? '' : 's'} due through them.
+      </p>
       <div className="px-4 pt-1.5 text-[12px] text-muted">Warnings are typed in or imported from a sheet (IMD bulletins, port notices, carriers), and come from the forecast source below.</div>
       <FeedSettings />
       {msg && <div className={cx('px-4 pb-1.5 text-[12.5px]', msg.ok ? 'text-ok' : 'text-red')} role="status">{msg.t}</div>}
