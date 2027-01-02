@@ -1,0 +1,3 @@
+## Backhaul matching: arriving trucks against waiting orders (#2306)
+
+Slice 1 of the backhaul capability (part of #564): a pure matcher pairs a road truck arriving at a place on a shipment's last leg with a waiting open order leaving that place, stating the wait, the time in hand at departure, and the empty km loading would avoid as an estimate from place distance, with the figure defined in `kernel/metrics.ts`. Candidates only: nothing is recorded, tendered or contacted, and whether the carrier's truck is free, the right size and willing is for a person to check. The Orders screen follows in slice 2.
