@@ -176,6 +176,10 @@ export function pageByRules(q: string, now: number, ctx: AskContext = {}): Readi
   // money and papers
   if (is(/\binvoices?\b/)) return page([head('decisions', who), { kind: 'decisions', filter: who }, act(is(/\bclient|\bcustomer|\bours?\b/) ? 'clientInvoices' : 'invoices', who)], who);
   if (is(/\bclaims?\b/)) return page([head('decisions', who), { kind: 'decisions', filter: who }, act('claims', who)], who);
+  // cargo that is lost, missing, stolen or short is an exception on record, not a margin figure:
+  // "loss" beside cargo/goods/shipments (or loss and damage, theft, shortage) goes to exceptions,
+  // while "loss making", "our losses" and "loss per shipment" stay with margin below
+  if (is(/\b(?:cargo|goods|freight|shipments?|consignments?|parcels?|packages?|cartons?|pallets?|boxes)\b[^?]*\b(?:loss|lost|missing|stolen|shortages?)\b|\b(?:loss|lost|missing|stolen)\b[^?]*\b(?:cargo|goods|freight|shipments|consignments?|parcels?|packages?)\b|\bloss and damage\b|\b(?:theft|pilferage|shortages?)\b/)) return page([head('decisions', who), table('exceptions', who), act('exceptions', who)], who);
   if (is(MARGIN)) {
     const dim = by ?? (is(/\blanes?\b/) || f.client ? 'lane' : 'client');
     return page([which ? headM('marginPct', past, dim, end) : headM('margin', past), fig('margin', past), fig('marginPct', past), fig('revenue', past), chart('marginPct', dim, past)], past);

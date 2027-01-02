@@ -47,7 +47,8 @@ const late = either(state('late', 'at_risk'), service);
 /** What a question can be about, and what on a page is about it. */
 const TOPICS: [RegExp, On][] = [
   [/\b(costs?|costing|costly|spend\w*|expensive|cheap\w*|price[sy]?|budget)\b/, measure('cost', 'costPerKg', 'costPerShipment')],
-  [/\b(margins?|profit\w*|unprofitable|revenue|bleed\w*|loss(?:es|[- ]making)?|making a loss|los(?:e|es|ing) (?:us )?money|mak\w+ (?:us )?money|earn\w*)\b/, measure('margin', 'marginPct', 'revenue')],
+  [/\b(margins?|profit\w*|unprofitable|revenue|bleed\w*|loss[- ]making|making a loss|los(?:e|es|ing) (?:us )?money|mak\w+ (?:us )?money|earn\w*)\b/, measure('margin', 'marginPct', 'revenue')],
+  [/\b(?:cargo|goods|freight|shipments?|consignments?|parcels?|packages?|cartons?|pallets?|boxes)\b[^?]*\b(?:loss|lost|missing|stolen|shortages?)\b|\b(?:loss|lost|missing|stolen)\b[^?]*\b(?:cargo|goods|freight|shipments|consignments?|parcels?|packages?)\b|\bloss and damage\b|\b(?:theft|pilferage|shortages?)\b/, part((b) => b.kind === 'table' && b.of === 'exceptions')],
   [/\b(emissions?|carbon|co2e?|footprint|pollut\w*|green\w*|sustainab\w*)\b/, measure('co2', 'co2Measured', 'intensity')],
   [/\b(on[- ]time|punctual\w*|reliab\w*|slow\w*|promise[sd]?)\b/, late],
   [/\b(late|overdue|behind|delay(?:s|ed)?|at risk|slipping)\b/, late],
@@ -75,7 +76,8 @@ const VOCABULARY = new Set(
   freight furious unhappy upset angry annoyed complain complains complaining escalate escalating frustrated disappointed leaving review happy
   approve approval approvals plan plans sign off waiting wait morning lunch priority priorities fire turning down changed refused overnight critical threatening leave pending new
   least highest lowest fast fastest slow slowest reliable cheapest greenest cleanest rate performance across lately recently number held hold clearance through happens running need money lose loses losing latest news under way moving water sky sea air ocean road truck trucks trucking vessel vessels flight flights plane planes happening happened share kg hit hitting meet meeting promise promised time times monthly date dates name today's move moved moves
-  excursion excursions damage damaged reported temperature busiest sends ships average typical usually making alert alerts might may went transit open against check checking sit sits sitting progress state report update updates anybody somebody someone everyone`.split(/\s+/),
+  excursion excursions damage damaged reported temperature busiest sends ships average typical usually making alert alerts might may went transit open against check checking sit sits sitting progress state report update updates anybody somebody someone everyone
+  loss losses goods lost missing stolen shortage shortages theft pilferage parcels packages cartons pallets boxes reports`.split(/\s+/),
 );
 
 /** The words that were not used, as they were written; empty when the page accounts for the whole question. */
