@@ -1,0 +1,3 @@
+## Client contracts stay off the first screen (#2123)
+
+`kernel/kernel.tsx` statically imported `projectContracts` from `kernel/clientcontract.ts`, dragging the penalty, credit-note, renewal and review wording into the `/?try` first download although only the contract screens show them. The contract terms, the contract-in-force projection, its target and penalty-clause feed, and the contract event family moved unchanged to the light seam `kernel/contractseam.ts`; the kernel reads them there, `securitypack.ts` and `types.ts` name the seam in their alphabetical places, and `clientcontract.ts` re-exports them so its screens and tests are unchanged. No figure, event or timing rule changes.
