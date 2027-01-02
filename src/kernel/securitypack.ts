@@ -155,7 +155,7 @@ import { TOUR_ROLE_EVENT_FAMILY } from './tourroles';
 import { TRANSFER_COST_EVENT_FAMILY } from './transfercost';
 import { TRIAGE_EVENT_FAMILY } from './triage';
 import { VIEW_EVENT_FAMILY } from './views';
-import { WEATHER_EVENT_FAMILY } from './weather';
+import { WEATHER_EVENT_FAMILY } from './weatherseam';
 import { WEBHOOK_EVENT_FAMILY } from './webhooks';
 import { WH_EVENT_FAMILY } from './whtwin';
 import { WMS_EVENT_FAMILY } from './wms';

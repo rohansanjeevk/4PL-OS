@@ -261,7 +261,7 @@ export type KernelEvent =
   | (Base & import('./transfercost').TransferCostEvent)
   | (Base & import('./triage').TriageEvent)
   | (Base & import('./views').ViewEvent)
-  | (Base & import('./weather').WeatherEvent)
+  | (Base & import('./weatherseam').WeatherEvent)
   | (Base & import('./webhooks').WebhookEvent) // a client webhook paused by the worker after repeated failures (#383)
   | (Base & import('./whtwin').WhEvent)
   | (Base & import('./wms').WmsEvent) // light warehouse for 3PL operators: sites, customers, notices, receipts, putaway, pick lists, picks, dispatch (#516)

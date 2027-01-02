@@ -246,3 +246,9 @@ ok('the stock suggestions arrive with their screens', reaches('src/kernel/invent
 // approved-pool projection, step check, booking split and client share from
 // kernel/sharedloadseam.ts, so no static import may reach sharedloads.ts from the entry.
 ok('the shared-load finder arrives with its screen', reaches('src/kernel/sharedloads.ts') === '', reaches('src/kernel/sharedloads.ts'));
+
+// The weather matching (#2123) is only shown on the Weather and stress screens: the kernel
+// and re-planning read the warnings on record, their checks, the places they cover and the
+// road delay they are assumed to add from kernel/weatherseam.ts, so no static import may
+// reach weather.ts from the entry.
+ok('the weather matching arrives with its screens', reaches('src/kernel/weather.ts') === '', reaches('src/kernel/weather.ts'));
