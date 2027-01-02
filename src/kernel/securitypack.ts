@@ -104,6 +104,7 @@ import { OPS_EVENT_FAMILY } from './ops';
 import { ORDER_EVENT_FAMILY } from './orders';
 import { OUTREACH_EVENT_FAMILY } from './outreach';
 import { OVERRIDE_EVENT_FAMILY } from './overrides';
+import { PACKAGING_EVENT_FAMILY } from './packaging';
 import { PARCEL_EVENT_FAMILY } from './parcel';
 import { PATH_EVENT_FAMILY } from './paths';
 import { PAY_EVENT_FAMILY } from './payables';
@@ -279,6 +280,7 @@ export const EVENT_FAMILY: Record<EventType, FamilyId> = {
   ...ORDER_EVENT_FAMILY,
   ...OUTREACH_EVENT_FAMILY,
   ...OVERRIDE_EVENT_FAMILY,
+  ...PACKAGING_EVENT_FAMILY,
   ...PARCEL_EVENT_FAMILY,
   ...PATH_EVENT_FAMILY,
   ...PAY_EVENT_FAMILY,
