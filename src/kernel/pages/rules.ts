@@ -89,7 +89,7 @@ const CANNOT: [RegExp, string, Elsewhere?][] = [
   [/\b(demurrage|detention|free time)\b/, 'No part of a page shows demurrage or detention. They have their own screen.', { app: 'audit', tab: 'dnd', label: 'Open Demurrage and detention' }],
   [/\b(stock|inventory|warehouse space|days of cover)\b(?! price)/, 'No part of a page shows stock. It is counted by site on its own screen.', { app: 'orders', tab: 'stock', label: 'Open Stock by site' }],
   [/\b(forecasts?|predict\w*)\b|\b(will|going to|next (week|month|quarter|year))\b.*\b(costs?|prices?|rates?|spend|margins?|revenue|volumes?|emissions?)\b|\b(costs?|prices?|rates?|spend|margins?|revenue|volumes?|emissions?)\b.*\b(will|going to|next (week|month|quarter|year))\b/, 'A page measures what has been delivered. It does not say what a figure will be.', FORECASTS],
-  [/\b(rain|snow|sunny|weather)\b|\btemperature\b(?! excursions?| breach)/, 'Weather is not something a page can answer from your shipments. Warnings on record are on the map.'],
+  [/\b(rain|snow|sunny|weather)\b|\btemperature\b(?! excursions?| breach| problems?| issues?| alerts?)/, 'Weather is not something a page can answer from your shipments. Warnings on record are on the map.'],
   [/\b(share price|stock price|competitors?|rivals?)\b/, 'There is nothing on record about other companies’ prices or markets here.'],
   [/^who (approved|decided|did|changed|wrote|sent|booked|cancelled|signed)\b|\b(person|people|colleagues?|staff|employees?)\b.*\bteam\b|\bmy team\b/, 'A page does not say who did what, or rate the people who work here.'],
   [/\b(proof of delivery|pod)\b[^?]*\b(missing|not|no)\b|\b(missing|no)\b[^?]*\b(proof of delivery|pod)\b/, 'No part of a page lists deliveries without proof. Proof sits on each shipment, and billing holds what is waiting for it.', { app: 'shipments', label: 'Open Shipments' }],
@@ -103,7 +103,9 @@ const chart = (measure: string, by: string, filter: PageFilter): PageBlock => ({
 const table = (of: 'shipments' | 'exceptions', filter: PageFilter): PageBlock => ({ kind: 'table', of, filter });
 const act = (open: OpenId, filter: PageFilter): PageBlock => ({ kind: 'action', open, filter });
 
-const MARGIN = /\b(margins?|profit\w*|revenue|mak\w+ (us )?money|(make|made|making) (on|from|off|with)|los\w+ (us )?money|worth it|earn\w*|bleed\w*|unprofitable)\b/;
+const MARGIN = /\b(margins?|profit\w*|revenue|loss(?:es|[- ]making)?|making a loss|mak\w+ (us )?money|(make|made|making) (on|from|off|with)|los\w+ (us )?money|worth it|earn\w*|bleed\w*|unprofitable)\b/;
+/** Money words that win over the cargo-loss rule below, even beside “shipments”. */
+const MONEY_LOSS = /\b(loss[- ]making|(?:made|make|makes|making) a loss|los(?:e|es|ing) (?:us )?money)\b/;
 const COST = /\b(costs?|costing|spend\w*|expensive|cheap\w*|price[sy]?|budget|paying)\b/;
 const CARBON = /\b(emissions?|carbon|co2e?|footprint|pollut\w*|green\w*|sustainab\w*|climate)\b/;
 
@@ -111,7 +113,8 @@ export function pageByRules(q: string, now: number, ctx: AskContext = {}): Readi
   const t = q.toLowerCase().replace(/[’]/g, "'").trim();
   const f = readFilterWords(q, now);
   const is = (re: RegExp) => re.test(t);
-  const no = CANNOT.find(([re]) => re.test(t));
+  const tellClient = !!f.client && /^(tell|warn|update)\b/.test(t);
+  const no = (tellClient ? CANNOT.slice(1) : CANNOT).find(([re]) => re.test(t));
   if (no) return { kind: 'cannot', why: no[1], sure: true, ...(no[2] ? { open: no[2] } : {}) };
   // These three blocks have no filters; never drop a requested scope silently. The words vary, the scope does not:
   // a named client, carrier, place, mode or period falls through to a page that can carry it, or says what was left out.
@@ -168,30 +171,38 @@ export function pageByRules(q: string, now: number, ctx: AskContext = {}): Readi
   }
   // These are triage views of recorded open exceptions; a person decides
   // whom to contact and nothing on the page makes the call.
-  if (is(/\b(?:anything|something|what(?: is|’s|'s)?) on fire\b/) || is(/\bwho should i call first\b/) || is(/\b(?:anything|something|what(?: is|'s)?) critical\b/)) {
+  if (is(/\b(?:anything|something|what(?: is|’s|'s)?) on fire\b/) || is(/\bwho should i call first\b/) || is(/\b(?:anything|something|what(?: is|'s)?) critical\b/) || is(/\bneeds? (?:my )?attention\b|\bwhat should i worry about\b|\banything to worry about\b/)) {
     return page([head('decisions', who), table('exceptions', who), { kind: 'decisions', filter: who }, act('exceptions', who)], who);
   }
 
   // money and papers
   if (is(/\binvoices?\b/)) return page([head('decisions', who), { kind: 'decisions', filter: who }, act(is(/\bclient|\bcustomer|\bours?\b/) ? 'clientInvoices' : 'invoices', who)], who);
   if (is(/\bclaims?\b/)) return page([head('decisions', who), { kind: 'decisions', filter: who }, act('claims', who)], who);
+  // cargo that is lost, missing, stolen or short is an exception on record, not a margin figure:
+  // "loss" beside cargo/goods/shipments (or loss and damage, theft, shortage) goes to exceptions,
+  // while money words win even beside shipments: "which shipments are loss making",
+  // "shipments that made a loss" and "shipments losing money" stay with margin below,
+  // as do "our losses" and "loss per shipment"
+  if (!is(MONEY_LOSS) && is(/\b(?:cargo|goods|freight|shipments?|consignments?|parcels?|packages?|cartons?|pallets?|boxes)\b[^?]*\b(?:loss|lost|missing|stolen|shortages?)\b|\b(?:loss|lost|missing|stolen)\b[^?]*\b(?:cargo|goods|freight|shipments|consignments?|parcels?|packages?)\b|\bloss and damage\b|\b(?:theft|pilferage|shortages?)\b/)) return page([head('decisions', who), table('exceptions', who), act('exceptions', who)], who);
   if (is(MARGIN)) {
-    const dim = by ?? (which && is(CLIENTS_WORD) ? 'client' : f.client ? 'lane' : 'client');
+    const dim = by ?? (is(/\blanes?\b/) || f.client ? 'lane' : 'client');
     return page([which ? headM('marginPct', past, dim, end) : headM('margin', past), fig('margin', past), fig('marginPct', past), fig('revenue', past), chart('marginPct', dim, past)], past);
   }
   if (is(COST)) {
     const dim = by ?? (which && is(CARRIERS) ? 'carrier' : 'lane');
     return page([which && (by || is(CARRIERS)) ? headM('costPerKg', past, dim, end) : headM(is(/per kg|expensive|cheap/) ? 'costPerKg' : 'cost', past), fig('cost', past), fig('costPerKg', past), fig('costPerShipment', past), chart('costPerKg', dim, past), act('invoices', who)], past);
   }
-  if (is(CARBON)) { const dim = by ?? (is(CARRIERS) ? 'carrier' : 'mode'); return page([headM('intensity', past, named(dim), end), fig('co2', past), fig('co2Measured', past), fig('intensity', past), chart('intensity', dim, past)], past); }
+  if (is(CARBON)) { const dim = by ?? (is(CARRIERS) ? 'carrier' : is(CLIENTS_WORD) ? 'client' : 'mode'); return page([headM('intensity', past, named(dim), end), fig('co2', past), fig('co2Measured', past), fig('intensity', past), chart('intensity', dim, past)], past); }
 
   // most shipments is a count by kind, never punctuality dressed as volume
-  if (which && is(/\b(most|least|top|fewest)\b/) && is(/\b(shipments?|volumes?|loads?|orders?)\b/) && (is(CLIENTS_WORD) || is(CARRIERS))) {
-    const dim = is(CARRIERS) ? 'carrier' : 'client';
+  if ((which && is(/\b(most|least|top|fewest)\b/) && is(/\b(shipments?|volumes?|loads?|orders?|freight|ships)\b/) && (is(CLIENTS_WORD) || is(CARRIERS) || is(/\b(sends?|ships)\b/))) || is(/\bbusiest\b/)) {
+    const dim = is(/\blanes?\b/) ? 'lane' : is(CARRIERS) ? 'carrier' : 'client';
     return page([headM('shipments', past, dim, is(/\b(least|fewest)\b/) ? 'worst' : 'best'), fig('shipments', past), chart('shipments', dim, past)], past);
   }
   // an excursion or damage on record raises an exception; it is not weather, and the page shows those exceptions
-  if (is(/\b(excursions?|damage[ds]?|temperature breach)\b/)) return page([head('decisions', who), table('exceptions', who), act('exceptions', who)], who);
+  if (is(/\b(excursions?|damage[ds]?|temperature (?:breach|problems?|issues?|alerts?))\b/)) return page([head('decisions', who), table('exceptions', who), act('exceptions', who)], who);
+
+  if (is(/\b(?:average|typical|usual) delay\b|\bhow late are we\b/)) return page([headM('delay', past), fig('delay', past), fig('onTime', past), chart('delay', by ?? 'week', past)], past);
 
   // what to decide
   const decide = is(/\b(decide|decisions?|approv\w*|sign off|sign-off|urgent\w*|priorit\w*|to-?do|focus)\b|\bneeds? (me|my)\b|\bwaiting (for|on)\b|\bdo (first|next|now)\b|\b(should|do) i (start|begin|do|look)\b|\bmy (day|morning|list)\b/);
@@ -199,6 +210,9 @@ export function pageByRules(q: string, now: number, ctx: AskContext = {}): Readi
 
   // a client, and how it is going for them
   const clientPage = (): Reading => page([head('client', who), fig('onTime', past), fig('delay', past), table('shipments', states('late', 'at_risk')), table('exceptions', who), chart('onTime', 'week', past), act('updates', who), act('exceptions', who)], past);
+  // what there is to tell a client is what is late, at risk or open for them, and the screen where a person
+  // decides the update: not the whole client picture with its figures and chart
+  if (f.client && !upset && !meeting && is(/\b(tell|warn|update|let\b[^?]*\bknow)\b/)) return page([head('client', who), table('shipments', states('late', 'at_risk')), table('exceptions', who), act('updates', who)], past);
   const general = !f.states && !by;
   if (f.client && (upset || meeting || (general && !f.when && !is(/\b(where|map|arriv\w*|due|land\w*|carriers?|how many|volume|weight|on[- ]time)\b/)))) return upset || meeting ? clientPage() : overview(clientPage());
   if (!f.client && !by && ((is(CLIENTS_WORD) && (which || upset || is(/\bworr\w+/))) || (upset && is(/^who\b/)))) return page([headM('onTime', past, 'client', end), fig('onTime', past), chart('onTime', 'client', past), table('exceptions', who), act('updates', who)], past);

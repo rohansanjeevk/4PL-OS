@@ -90,7 +90,7 @@ export function Detail({ id, onClose }: { id: string; onClose: () => void }) {
   }, [goTo]);
 
   return (
-    <aside className="fixed inset-0 z-40 flex flex-col border-l border-line bg-panel md:left-auto md:w-[600px] md:shadow-xl lg:static lg:z-auto lg:w-[min(600px,48vw)] lg:shrink-0 lg:shadow-none" aria-label={`Shipment ${s.plan.ref}`}>
+    <aside data-testid="shipment-drawer" className="fixed inset-0 z-40 flex flex-col border-l border-line bg-panel md:left-auto md:w-[600px] md:shadow-xl lg:static lg:z-auto lg:w-[min(600px,48vw)] lg:shrink-0 lg:shadow-none" aria-label={`Shipment ${s.plan.ref}`}>
       <div className="flex items-start gap-3 border-b border-line px-4 pb-3 pt-3">
         <div className="min-w-0 flex-1">
           <div className="flex flex-wrap items-center gap-x-2">
@@ -324,7 +324,7 @@ function Timeline({ s, now, canRecord }: { s: ShipmentState; now: number; canRec
                 <EwayRecord s={s} leg={l} />
               </div>
             )}
-            <table className="mt-1.5 w-full text-[12.5px] sm:ml-8 sm:w-[calc(100%-2rem)]">
+            <table className="phone-cards mt-1.5 w-full text-[12.5px] sm:ml-8 sm:w-[calc(100%-2rem)]">
               <thead>
                 <tr className="text-left text-[11px] text-muted">
                   <th className="pb-1 font-medium">Milestone</th>
@@ -374,18 +374,18 @@ function Timeline({ s, now, canRecord }: { s: ShipmentState; now: number; canRec
                     );
                   return (
                     <tr key={m.code} id={`step-${key}`} className="group border-t border-line2 align-top">
-                      <td className="py-1 pr-2">
+                      <td data-label="Milestone" className="py-1 pr-2">
                         <span aria-hidden className={cx('mr-1.5 inline-block h-2 w-2 rounded-full', m.act != null ? 'bg-ok' : overdue ? 'bg-red' : m.est != null ? 'bg-amber' : 'border border-faint', DOT_SHAPE[milestoneShape(m.act != null, overdue)])} />
                         <span title={std ? `Standard code: ${std}` : undefined}>{MILESTONE_LABEL[m.code]}</span>
                         {m.code === 'DELIVERED' && m.act != null && <span className={cx('ml-1 text-[11px]', s.podUploaded ? 'text-ok' : 'text-amber')}>{s.podUploaded ? 'POD' : 'no POD'}</span>}
                       </td>
-                      <td className="tnum whitespace-nowrap py-1 pr-2 text-muted" title={absAt(m.plannedAt, m.locationId)}>
+                      <td data-label="Planned" className="tnum whitespace-nowrap py-1 pr-2 text-muted" title={absAt(m.plannedAt, m.locationId)}>
                         {abs(m.plannedAt)}
                       </td>
-                      <td className="tnum whitespace-nowrap py-1 pr-2 text-amber" title={m.est ? absAt(m.est, m.locationId) : undefined}>
+                      <td data-label="Estimated" className="tnum whitespace-nowrap py-1 pr-2 text-amber" title={m.est ? absAt(m.est, m.locationId) : undefined}>
                         {m.est != null && m.act == null ? abs(m.est) : ''}
                       </td>
-                      <td className="tnum whitespace-nowrap py-1 pr-2" title={m.act ? absAt(m.act, m.locationId) : undefined}>
+                      <td data-label="Actual" className="tnum whitespace-nowrap py-1 pr-2" title={m.act ? absAt(m.act, m.locationId) : undefined}>
                         {m.act != null ? abs(m.act) : overdue ? <span className="text-red">overdue</span> : <span className="text-faint">~{abs(predictedAt(s, m))}</span>}
                         {m.act == null && canRecord && predictedAt(s, m) < now + 6 * 3600_000 && (
                           <button
@@ -396,7 +396,7 @@ function Timeline({ s, now, canRecord }: { s: ShipmentState; now: number; canRec
                           </button>
                         )}
                       </td>
-                      <td className={cx('tnum whitespace-nowrap py-1 text-right', delta == null ? '' : delta > 3 ? 'text-amber' : delta < -1 ? 'text-ok' : 'text-muted')}>{delta == null ? '' : signedH(delta)}</td>
+                      <td data-label="Δ" className={cx('tnum whitespace-nowrap py-1 text-right', delta == null ? '' : delta > 3 ? 'text-amber' : delta < -1 ? 'text-ok' : 'text-muted')}>{delta == null ? '' : signedH(delta)}</td>
                     </tr>
                   );
                 })}

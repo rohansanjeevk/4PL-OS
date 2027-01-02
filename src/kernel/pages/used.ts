@@ -17,7 +17,7 @@ const says = (t: string, w: string) => w.length > 1 && new RegExp(`(?<![\\w-])${
 const bare = (s: string) => s.toLowerCase().replace(/\s*\(.*\)/, '');
 
 export const MODE_WORDS: [Mode, RegExp][] = [
-  ['ocean', /\b(ocean|sea|vessels?|ships|fcl|lcl|containers?|on the water|at sea|shipping lines?|ocean lines?)\b/],
+  ['ocean', /\b(ocean|sea|vessels?|ships(?!\s+(?:the\s+)?(?:most|more)\b)|fcl|lcl|containers?|on the water|at sea|shipping lines?|ocean lines?)\b/],
   ['air', /\b(air|awb|airlines?|air ?freight|flights?|planes?|flying)\b/],
   ['road', /\b(road|trucks?|trucking|ftl|ltl|lorry|lorries|hauliers?|truckers?)\b/],
 ];
@@ -47,7 +47,9 @@ const late = either(state('late', 'at_risk'), service);
 /** What a question can be about, and what on a page is about it. */
 const TOPICS: [RegExp, On][] = [
   [/\b(costs?|costing|costly|spend\w*|expensive|cheap\w*|price[sy]?|budget)\b/, measure('cost', 'costPerKg', 'costPerShipment')],
-  [/\b(margins?|profit\w*|unprofitable|revenue|bleed\w*|los(?:e|es|ing) (?:us )?money|mak\w+ (?:us )?money|earn\w*)\b/, measure('margin', 'marginPct', 'revenue')],
+  [/\b(margins?|profit\w*|unprofitable|revenue|bleed\w*|loss[- ]making|(?:made|make|makes|making) a loss|los(?:e|es|ing) (?:us )?money|mak\w+ (?:us )?money|earn\w*)\b/, measure('margin', 'marginPct', 'revenue')],
+  // money words win over cargo loss, as in rules.ts: "shipments that made a loss" is margin, not an exception
+  [/(?![^?]*\b(?:loss[- ]making|(?:made|make|makes|making) a loss|los(?:e|es|ing) (?:us )?money)\b)(?:\b(?:cargo|goods|freight|shipments?|consignments?|parcels?|packages?|cartons?|pallets?|boxes)\b[^?]*\b(?:loss|lost|missing|stolen|shortages?)\b|\b(?:loss|lost|missing|stolen)\b[^?]*\b(?:cargo|goods|freight|shipments|consignments?|parcels?|packages?)\b|\bloss and damage\b|\b(?:theft|pilferage|shortages?)\b)/, part((b) => b.kind === 'table' && b.of === 'exceptions')],
   [/\b(emissions?|carbon|co2e?|footprint|pollut\w*|green\w*|sustainab\w*)\b/, measure('co2', 'co2Measured', 'intensity')],
   [/\b(on[- ]time|punctual\w*|reliab\w*|slow\w*|promise[sd]?)\b/, late],
   [/\b(late|overdue|behind|delay(?:s|ed)?|at risk|slipping)\b/, late],
@@ -70,12 +72,13 @@ const TOPICS: [RegExp, On][] = [
 /** Words the rules know, or that ask for nothing by themselves. A word missing here is said to be not understood: that is the
  *  safe side, so add one only with the rule that uses it. */
 const VOCABULARY = new Set(
-  `a about again all always am an and any anything are around arrival arrivals arrive arrives arriving arrived as at back be been before being best better between both brief but by call came can causes cause catch client clients come coming compare compared could customer customers day decide decision decisions did do does doing each every everything far few find first focus for from get gets getting give go goes going good got had happen happened happening happens has have hello help hey hi how i in into is it its just keep keeps keeping know lately left let like list look looking make made making many me meeting minute minutes month most much must my need needs next no nobody not now of on one ones or our out over overview per performance performing perform please picked picture point prepare quick right see serve served serving service she should show shows since so some start status still summary tell ten than that the their them then there these they thing things this those through to today tomorrow top track trend trends up urgent us use using versus via vs want was we week weekly weeks well were what whats when where which who whos why will with worried worry worst worse would yes yet yesterday you your
+  `a about again all always am an and any anything are around arrival arrivals arrive arrives arriving arrived as at back be been before being best better between both brief but by call came can causes cause catch client clients come coming compare compared could customer customers day decide decision decisions did do does doing each every everything far few find first focus for from get gets getting give go goes going good got had happen happened happening happens has have hello help hey hi how i in into is it its just keep keeps keeping know lately left let like list look looking make made making many me meeting minute minutes month most much must my need needs next no nobody not now of on one ones or our out over overview per performance performing perform please picked picture point prepare quick right see serve served serving service she should show shows since so some start status still summary tell warn ten than that the their them then there these they thing things this those through to today tomorrow top track trend trends up urgent us use using versus via vs want was we week weekly weeks well were what whats when where which who whos why will with worried worry worst worse would yes yet yesterday you your
   accounts account carrier carriers airline airlines haulier hauliers trucker truckers transporter transporters line lines lane lanes route routes mode modes origin origins destination destinations site sites port ports shipment shipments shipping load loads order orders freight cargo container containers consignment consignments delivery deliveries deliver delivered delivers delivering land lands landed landing due eta expected expect
   freight furious unhappy upset angry annoyed complain complains complaining escalate escalating frustrated disappointed leaving review happy
   approve approval approvals plan plans sign off waiting wait morning lunch priority priorities fire turning down changed refused overnight critical threatening leave pending new
   least highest lowest fast fastest slow slowest reliable cheapest greenest cleanest rate performance across lately recently number held hold clearance through happens running need money lose loses losing latest news under way moving water sky sea air ocean road truck trucks trucking vessel vessels flight flights plane planes happening happened share kg hit hitting meet meeting promise promised time times monthly date dates name today's move moved moves
-  excursion excursions damage damaged reported temperature might may went transit open against check checking sit sits sitting progress state report update updates anybody somebody someone everyone`.split(/\s+/),
+  excursion excursions damage damaged reported temperature busiest sends ships average typical usually making alert alerts might may went transit open against check checking sit sits sitting progress state report update updates anybody somebody someone everyone
+  loss losses goods lost missing stolen shortage shortages theft pilferage parcels packages cartons pallets boxes reports`.split(/\s+/),
 );
 
 /** The words that were not used, as they were written; empty when the page accounts for the whole question. */

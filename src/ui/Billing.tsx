@@ -52,12 +52,12 @@ export function Billing() {
   const queueView = <section className="border-b border-line px-5 py-3" aria-label="Delivered, not yet billed">
     <h2 className="text-section font-semibold">Delivered, not yet billed ({queue.length})</h2>
     {k.workspace === 'sandbox' && <p className="text-muted">Simulated shipments</p>}
-    <table className="w-full border-collapse text-[12.5px]"><thead><tr><th className={head}>Shipment</th><th className={head}>Client order</th><th className={head}>Days since delivery</th><th className={head}>Amount (INR)</th><th className={head}>What needs attention</th><th className={head}>Next step</th></tr></thead><tbody>
+    <table className="phone-cards w-full border-collapse text-[12.5px]"><thead><tr><th className={head}>Shipment</th><th className={head}>Client order</th><th className={head}>Days since delivery</th><th className={head}>Amount (INR)</th><th className={head}>What needs attention</th><th className={head}>Next step</th></tr></thead><tbody>
       {firstRows(queue, 50, allQueue).map(({ row, gap, days }) => {
         const s = row.s;
         const orderRefs = [...new Set([...(orderRefsByShipment.get(s.id) ?? []), ...(s.plan.refs.PO ? [s.plan.refs.PO] : [])])];
         const proof = gap.screen === 'Shipment detail', price = gap.reason === 'The shipment has no complete client price.';
-        return <tr key={s.id}><td className={cell}>{s.plan.ref}</td><td className={cell}>{orderRefs.join(', ') || '—'}</td><td className={cell}>{days} {days === 1 ? 'day' : 'days'}</td><td className={cell}>{row.revenueInr == null ? '—' : inr(row.revenueInr)}</td><td className={cell}>{gap.reason}</td><td className={cell}><Btn onClick={() => { if (proof) ui.select(s.id); else if (price) document.getElementById('client-rates')?.scrollIntoView(); else { setPeriod('all'); setClientId(canonicalRef('client', s.plan.clientId)); document.getElementById('client-billing-by-client')?.scrollIntoView(); } }}>{proof ? 'Open shipment' : price ? 'Open client rates' : 'Open client billing'}</Btn></td></tr>;
+        return <tr key={s.id}><td data-label="Shipment" className={cell}>{s.plan.ref}</td><td data-label="Client order" className={cell}>{orderRefs.join(', ') || '—'}</td><td data-label="Days since delivery" className={cell}>{days} {days === 1 ? 'day' : 'days'}</td><td data-label="Amount (INR)" className={cell}>{row.revenueInr == null ? '—' : inr(row.revenueInr)}</td><td data-label="What needs attention" className={cell}>{gap.reason}</td><td data-label="Next step" className={cell}><Btn onClick={() => { if (proof) ui.select(s.id); else if (price) document.getElementById('client-rates')?.scrollIntoView(); else { setPeriod('all'); setClientId(canonicalRef('client', s.plan.clientId)); document.getElementById('client-billing-by-client')?.scrollIntoView(); } }}>{proof ? 'Open shipment' : price ? 'Open client rates' : 'Open client billing'}</Btn></td></tr>;
       })}
     </tbody></table>
     {queue.length > 50 && <button className="py-2 text-[12.5px] text-ai hover:underline" onClick={() => setAllQueue((v) => !v)}>{allQueue ? 'Show fewer' : `Show all ${queue.length}`}</button>}
@@ -102,7 +102,7 @@ export function Billing() {
 
   if (!k.clientRates.length && !k.clientInvoices.length)
     return (
-      <div className="h-full overflow-y-auto">
+      <div data-testid="client-billing" className="h-full overflow-y-auto">
         <PageHead title="Client billing has no rates yet" />
         <div className="max-w-[80ch] px-5 py-4">
           <p className="text-body text-muted">
@@ -120,7 +120,7 @@ export function Billing() {
     );
 
   return (
-    <div className="h-full overflow-y-auto">
+    <div data-testid="client-billing" className="h-full overflow-y-auto">
       <PageHead title={drafts ? `${drafts} client invoice${drafts === 1 ? '' : 's'} to approve` : tot.ready ? `${tot.ready} shipment${tot.ready === 1 ? '' : 's'} ready to invoice` : 'Client billing is up to date'} sub="What each client is charged, what it cost, and the invoices a person approves. Internal: margin is never shown to a client." />
       <div className="stat-row border-b border-line bg-panel">
         <Stat label="Revenue, delivered" value={inr(tot.revenue)} sub="before GST, at client rates" />
@@ -152,7 +152,7 @@ export function Billing() {
           {msg && <span className="text-[12px] text-muted">{msg}</span>}
         </div>
         <div className="max-lg:overflow-x-auto">
-        <table className="w-full border-collapse text-[13px]">
+        <table className="phone-cards phone-cards-inset w-full border-collapse text-[13px]">
           <thead>
             <tr>
               <th className={head}>Client</th>
@@ -170,22 +170,22 @@ export function Billing() {
           <tbody>
             {byClient.map(([id, c]) => (
               <tr key={id} className={cx('hover:bg-raise', clientId === id && 'bg-aibg')}>
-                <td className={cell}>
+                <td data-label="Client" className={cell}>
                   <button className="font-medium hover:underline" onClick={() => setClientId(clientId === id ? '' : id)}>
                     {CLIENT[id]?.name ?? id}
                   </button>
                 </td>
-                <td className={cx(cell, 'tnum text-right')}>{c.rows.length}</td>
-                <td className={cx(cell, 'tnum text-right')}>{inr(c.revenue)}</td>
-                <td className={cx(cell, 'tnum text-right')}>{c.marginRev ? inr(c.cost) : '—'}</td>
-                <td className={cx(cell, 'tnum text-right font-medium')}>{c.marginRev ? inr(c.margin) : '—'}</td>
-                <td className={cx(cell, 'tnum text-right')}>{pct(c.margin, c.marginRev)}</td>
-                <td className={cx(cell, 'tnum text-right')}>
+                <td data-label="Delivered" className={cx(cell, 'tnum text-right')}>{c.rows.length}</td>
+                <td data-label="Revenue" className={cx(cell, 'tnum text-right')}>{inr(c.revenue)}</td>
+                <td data-label="Carrier cost" className={cx(cell, 'tnum text-right')}>{c.marginRev ? inr(c.cost) : '—'}</td>
+                <td data-label="Gross margin" className={cx(cell, 'tnum text-right font-medium')}>{c.marginRev ? inr(c.margin) : '—'}</td>
+                <td data-label="Margin rate" className={cx(cell, 'tnum text-right')}>{pct(c.margin, c.marginRev)}</td>
+                <td data-label="Billed" className={cx(cell, 'tnum text-right')}>
                   {c.billed} of {c.rows.length - c.unpriced}
                 </td>
-                <td className={cx(cell, 'tnum text-right', c.unpriced > 0 && 'text-amber')}>{c.unpriced || ''}</td>
-                {k.workspace === 'sandbox' && <td className={cx(cell, 'tnum text-right')}>{c.waitingProof.length || ''}</td>}
-                <td className={cx(cell, 'whitespace-nowrap text-right')}>
+                <td data-label="Not priced" className={cx(cell, 'tnum text-right', c.unpriced > 0 && 'text-amber')}>{c.unpriced || ''}</td>
+                {k.workspace === 'sandbox' && <td data-label="Waiting for proof" className={cx(cell, 'tnum text-right')}>{c.waitingProof.length || ''}</td>}
+                <td data-label="Next step" className={cx(cell, 'whitespace-nowrap text-right')}>
                   <Btn
                     kind="line"
                     disabled={!k.canWrite || !(c.ready.length + (includeWithoutProof ? c.waitingProof.filter(r => r.revenueInr != null).length : 0)) || !!busy}
@@ -234,7 +234,7 @@ export function Billing() {
             <Btn onClick={() => setClientId('')}>Close</Btn>
           </div>
           <div className="max-h-[360px] overflow-auto">
-            <table className="w-full border-collapse text-[12.5px]">
+            <table className="phone-cards phone-cards-inset w-full border-collapse text-[12.5px]">
               <thead className="sticky top-0 bg-panel">
                 <tr>
                   <th className={head}>Shipment</th>
@@ -251,17 +251,17 @@ export function Billing() {
                   .sort((a, b) => (a.marginInr ?? Infinity) - (b.marginInr ?? Infinity))
                   .map((r) => (
                     <tr key={r.s.id} className="hover:bg-raise">
-                      <td className={cx(cell, 'mono')}>
+                      <td data-label="Shipment" className={cx(cell, 'mono')}>
                         <button className="hover:underline" onClick={() => ui.select(r.s.id)}>
                           {r.s.plan.ref}
                         </button>
                       </td>
-                      <td className={cx(cell, 'tnum whitespace-nowrap')}>{day(r.s.actualDelivery!)}</td>
-                      <td className={cx(cell, 'tnum text-right')}>{r.revenueInr == null ? '—' : inr(r.revenueInr)}</td>
-                      <td className={cx(cell, 'tnum text-right')}>{r.costInr == null ? '—' : inr(r.costInr)}</td>
-                      <td className={cx(cell, 'tnum text-right font-medium', r.marginInr != null && r.marginInr < 0 && 'text-red')}>{r.marginInr == null ? '—' : inr(r.marginInr)}</td>
-                      <td className={cx(cell, 'text-muted')}>{r.revenue ? (r.revenue.complete ? r.revenue.lines.map((l) => l.how).join('; ') : <span className="text-amber">Not priced: {r.revenue.missing.join('; ')}</span>) : <span className="text-amber">No client rates</span>}</td>
-                      <td className={cx(cell, 'mono whitespace-nowrap')}>{r.invoiceId ? (k.clientInvoices.find((i) => i.id === r.invoiceId)?.number ?? '') : ''}</td>
+                      <td data-label="Delivered" className={cx(cell, 'tnum whitespace-nowrap')}>{day(r.s.actualDelivery!)}</td>
+                      <td data-label="Revenue" className={cx(cell, 'tnum text-right')}>{r.revenueInr == null ? '—' : inr(r.revenueInr)}</td>
+                      <td data-label="Carrier cost" className={cx(cell, 'tnum text-right')}>{r.costInr == null ? '—' : inr(r.costInr)}</td>
+                      <td data-label="Margin" className={cx(cell, 'tnum text-right font-medium', r.marginInr != null && r.marginInr < 0 && 'text-red')}>{r.marginInr == null ? '—' : inr(r.marginInr)}</td>
+                      <td data-label="How the charge is made up" className={cx(cell, 'text-muted')}>{r.revenue ? (r.revenue.complete ? r.revenue.lines.map((l) => l.how).join('; ') : <span className="text-amber">Not priced: {r.revenue.missing.join('; ')}</span>) : <span className="text-amber">No client rates</span>}</td>
+                      <td data-label="Invoice" className={cx(cell, 'mono whitespace-nowrap')}>{r.invoiceId ? (k.clientInvoices.find((i) => i.id === r.invoiceId)?.number ?? '') : ''}</td>
                     </tr>
                   ))}
               </tbody>
@@ -323,7 +323,7 @@ function Invoices({ open, setOpen }: { open: string | null; setOpen: (id: string
       <h2 className="px-5 pb-1.5 pt-3 text-section font-semibold">Client invoices</h2>
       <QueueFilter options={queueOptions} value={queue} onChange={setQueue} total={k.clientInvoices.length} shown={shown.length} groupLabel="Filter client invoices by queue" className="px-5 pb-2" />
       <div className="max-lg:overflow-x-auto">
-      <table className="w-full border-collapse text-[13px]">
+      <table className="phone-cards phone-cards-inset w-full border-collapse text-[13px]">
         <thead>
           <tr>
             <th className={head}>Invoice</th>
@@ -339,22 +339,22 @@ function Invoices({ open, setOpen }: { open: string | null; setOpen: (id: string
         <tbody>
           {shown.map((i) => (
             <tr key={i.id} className={cx('hover:bg-raise', open === i.id && 'bg-aibg')}>
-              <td className={cx(cell, 'mono')}>
+              <td data-label="Invoice" className={cx(cell, 'mono')}>
                 <button className="hover:underline" onClick={() => setOpen(open === i.id ? null : i.id)}>
                   {i.number}
                 </button>
               </td>
-              <td className={cell}>{CLIENT[i.clientId]?.short ?? i.clientId}</td>
-              <td className={cx(cell, 'tnum text-right')}>{i.lines.length}</td>
-              <td className={cx(cell, 'tnum text-right')}>{inr(i.subtotalInr)}</td>
-              <td className={cx(cell, 'tnum text-right')}>
+              <td data-label="Client" className={cell}>{CLIENT[i.clientId]?.short ?? i.clientId}</td>
+              <td data-label="Shipments" className={cx(cell, 'tnum text-right')}>{i.lines.length}</td>
+              <td data-label="Subtotal" className={cx(cell, 'tnum text-right')}>{inr(i.subtotalInr)}</td>
+              <td data-label="Tax" className={cx(cell, 'tnum text-right')}>
                 {inr(i.gstInr)} <span className="text-faint">· {docHeads(i, i.gstPct)}</span>
               </td>
-              <td className={cx(cell, 'tnum text-right font-medium')}>{inr(i.totalInr)}</td>
-              <td className={cx(cell, tone(i.status))}>
+              <td data-label="Total" className={cx(cell, 'tnum text-right font-medium')}>{inr(i.totalInr)}</td>
+              <td data-label="Status" className={cx(cell, tone(i.status))}>
                 {i.status === 'draft' ? 'Draft: needs approval' : i.status === 'approved' ? `Approved by ${k.nameOf(i.decidedBy ?? '')}` : 'Void'}
               </td>
-              <td className={cx(cell, 'whitespace-nowrap text-right')}>
+              <td data-label="Decision" className={cx(cell, 'whitespace-nowrap text-right')}>
                 {i.status === 'draft' && (
                   <>
                     <Btn kind="solid" disabled={!k.can('CLIENT_INVOICE_DECIDED') || busy || !!i.tax?.missingRate} onClick={() => act(i.id, 'approved')} title={i.tax?.missingRate ? 'A tax rate is missing: set it under Tax by country, then draft again' : k.can('CLIENT_INVOICE_DECIDED') ? undefined : 'Approving an invoice needs admin access'}>
