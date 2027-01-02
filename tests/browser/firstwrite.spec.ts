@@ -9,13 +9,13 @@ test('an approval saves when no more of the app can be loaded', async ({ app }) 
   await page.getByRole('button', { name: /Watch agents/ }).first().click();
   await expect(page.getByText('Awaiting your decision').first()).toBeVisible({ timeout: 90_000 });
   const main = page.locator('main');
-  await expect(main.getByRole('button', { name: /^Approve \d+ moves?/ })).toBeVisible({ timeout: 60_000 });
+  await expect(main.getByRole('button', { name: /^Approve( \d+ moves?| the plan| with no paid moves)/ })).toBeVisible({ timeout: 60_000 });
 
   // a fresh tab with the plan open, and then nothing more can be loaded
   await page.reload();
   await page.evaluate(() => (location.hash = 'ops'));
   await main.getByRole('button', { name: /^Open OPS-/ }).first().click({ timeout: 60_000 });
-  const approve = main.getByRole('button', { name: /^Approve \d+ moves?/ });
+  const approve = main.getByRole('button', { name: /^Approve( \d+ moves?| the plan| with no paid moves)/ });
   await expect(approve).toBeVisible({ timeout: 60_000 });
   const asked: string[] = [];
   await page.route(/\.js(\?|$)/, (r) => (asked.push(r.request().url().split('/').pop()!), r.abort()));
