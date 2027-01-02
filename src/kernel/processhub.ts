@@ -43,6 +43,7 @@ export const CARD_TAB: Record<string, string | undefined> = {
   'backhaul-matching': 'orders',
   'when-to-leave': 'orders',
   'street-turn-matching': 'orders',
+  'oversize-readiness': 'orders',
 };
 
 /** Master data governance (#727). Health is filled in by the caller from
@@ -220,6 +221,24 @@ export function streetTurnCard(health: string, attention: boolean): ProcessCard 
     route: 'orders',
     click: ['Orders'],
     academyTrack: 'ocean-air',
+    health,
+    attention,
+  };
+}
+
+/** Oversize readiness (#2321). Health is filled in by the caller from `oversizeChecks`
+ *  (kernel/oversize.ts) over the waiting orders and the product master. */
+export function oversizeCard(health: string, attention: boolean): ProcessCard {
+  return {
+    id: 'oversize-readiness',
+    issue: 2321,
+    title: 'Oversize readiness',
+    framework: 'Equipment and permit readiness: a waiting order whose planned mode is road is checked, piece by known piece, against the standard truck the load builder would book, so a package too long, wide, tall or heavy is flagged before it is tendered as an ordinary load. A flag is a suggestion for a person, never a booking: it grants no permit and approves no route, and the carrier and the relevant authorities have to confirm vehicle, route, permits and escort. A guessed package size is listed as not checked and never guessed into a flag.',
+    what: 'On the Orders screen, flagged road orders beside the waiting list: the largest known package, its known size, and what breaks the envelope, with a piece allowed to turn on the floor first. Orders with a guessed package size are listed as not checked — collapsed by default when most waiting road orders are unchecked — so no flag beside an unchecked item does not show the order fits. Nothing is recorded, tendered, booked or contacted.',
+    stages: ['See the flags', 'Check the known size', 'Confirm vehicle, route and permits', 'Plan the load the usual way'],
+    route: 'orders',
+    click: ['Orders'],
+    academyTrack: 'road',
     health,
     attention,
   };

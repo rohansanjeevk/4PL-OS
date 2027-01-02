@@ -538,9 +538,13 @@ function OversizeFlags({ orders, onOpenOrder }: { orders: Map<string, OrderState
   const k = useKernel();
   const master = useProductMaster();
   const [open, setOpen] = useState(true);
+  const [showUnchecked, setShowUnchecked] = useState<boolean | null>(null);
   const checks = useMemo(() => oversizeChecks(orders.values(), master), [orders, master]);
   const flagged = checks.filter((c) => c.piece != null);
   const unchecked = checks.filter((c) => c.piece == null && c.uncheckedSkus.length > 0);
+  // when most waiting road orders are unchecked, that list starts collapsed so it does not
+  // crowd the Orders screen; the count stays in the header either way
+  const uncheckedOpen = showUnchecked ?? unchecked.length * 2 <= checks.length;
   if (!flagged.length && !unchecked.length) return null;
   const m = (v: number) => `${v.toFixed(2)} m`;
   return (
@@ -572,7 +576,7 @@ function OversizeFlags({ orders, onOpenOrder }: { orders: Map<string, OrderState
                     for {CLIENT[order.clientId]?.short ?? order.clientId}, {LOC[order.origin]?.name ?? order.origin} → {LOC[order.destination]?.name ?? order.destination} · required {day(order.requiredAt)}
                   </span>
                   <span className="ml-auto">
-                    <Btn kind="line" onClick={() => onOpenOrder(order.id)}>Tick order {order.ref}</Btn>
+                    <Btn kind="line" onClick={() => onOpenOrder(order.id)}>Select order {order.ref}</Btn>
                   </span>
                 </div>
                 <p className="tnum mt-1 text-[12.5px] text-muted">
@@ -585,10 +589,18 @@ function OversizeFlags({ orders, onOpenOrder }: { orders: Map<string, OrderState
           })}
           {flagged.length > 6 && <p className="text-[12px] text-muted">The 6 soonest-required of {flagged.length} flagged orders.</p>}
           {unchecked.length > 0 && (
-            <p className="text-[12px] text-muted">
-              Not checked, because a package size is a guess: {unchecked.slice(0, 6).map((c) => `${orders.get(c.orderId)?.ref ?? c.orderId} (${c.uncheckedSkus.join(', ')})`).join(' · ')}
-              {unchecked.length > 6 ? ` and ${unchecked.length - 6} more` : ''}. A guessed size is never guessed into a flag.
-            </p>
+            <div>
+              <button className="flex items-baseline gap-x-2 text-left text-[12px] text-muted hover:text-ink" onClick={() => setShowUnchecked(!uncheckedOpen)} aria-expanded={uncheckedOpen}>
+                <Chevron open={uncheckedOpen} className="self-center" />
+                <span>Not checked, because a package size is a guess ({unchecked.length})</span>
+              </button>
+              {uncheckedOpen && (
+                <p className="mt-1 text-[12px] text-muted">
+                  {unchecked.slice(0, 6).map((c) => `${orders.get(c.orderId)?.ref ?? c.orderId} (${c.uncheckedSkus.join(', ')})`).join(' · ')}
+                  {unchecked.length > 6 ? ` and ${unchecked.length - 6} more` : ''}. A guessed size is never guessed into a flag.
+                </p>
+              )}
+            </div>
           )}
         </div>
       )}
