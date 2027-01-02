@@ -352,3 +352,22 @@ test('a synthetic IFTSAI preview records no schedule', async ({ app }) => {
   expect(await storedEvents()).toBe(before);
   expect(app.errors).toEqual([]);
 });
+
+test('a synthetic COPARN preview records no release or return', async ({ app }) => {
+  const { page } = app;
+  await page.addInitScript(() => localStorage.setItem('fourpl.autoSim', '0'));
+  await app.open('intake');
+  await page.getByRole('button', { name: 'Import a file' }).click();
+  const panel = page.getByRole('region', { name: 'Practice EDI examples' });
+  const announcement = panel.getByRole('region', { name: 'Practice container announcement EDI preview' });
+  const storedEvents = () => page.evaluate(() => Object.values(JSON.parse(localStorage.getItem('fourpl-os-local-v1') ?? '{}') as Record<string, { event?: unknown; events?: unknown[] }>).reduce((n, d) => n + (d.event ? 1 : (d.events?.length ?? 0)), 0));
+  const before = await storedEvents();
+  await announcement.getByRole('button', { name: 'Preview COPARN sample' }).click();
+  await expect(announcement.getByRole('status')).toContainText('Simulated EDIFACT COPARN container announcement');
+  await expect(announcement.getByRole('status')).toContainText('document SIM-COPARN-001 dated 2026-12-16, booking SIM-BOOKING-COPARN, carrier SIMULATED CARRIER');
+  await expect(announcement.getByRole('status')).toContainText('Release empty containers at SIMULATED RELEASE DEPOT (INNSA) on 2026-12-18, return to SIMULATED RETURN DEPOT (INMUN) by 2026-12-25');
+  await expect(announcement.getByRole('status')).toContainText('Containers: SIMU1234567 (45G1), SIMU7654321 (22G1)');
+  await expect(announcement.getByRole('status')).toContainText('nothing was recorded, and no container release, return or booking was recorded');
+  expect(await storedEvents()).toBe(before);
+  expect(app.errors).toEqual([]);
+});
