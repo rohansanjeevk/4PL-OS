@@ -29,8 +29,9 @@ ok('the questions the rules were written against all give the right page', miss(
 // so the set is used: it guards against going backwards and measures nothing any more.
 ok('the first held-aside questions still give the right page', miss(HELD).length === 0, miss(HELD).join(' | '));
 // Run once at 571b0756: 6 of 10. Four missed: "anything I should tell Aurum about" (padding), the 4PL-2612-0033 one, CMA CGM
-// and Velo. The last three were fixed after, so this set is used as well.
-ok('the ten later questions: the one miss left is the one known', miss(FRESH).map((x) => x.split(':')[0]).join() === 'anything I should tell Aurum about', miss(FRESH).join(' | '));
+// and Velo. The last three were fixed after, and the padding one later still: what there is to tell a client is now
+// the late, at-risk and open work with the updates screen, not the whole client picture. This set is used as well.
+ok('the ten later questions all give the right page', miss(FRESH).length === 0, miss(FRESH).join(' | '));
 // Written 31 December 2026 by Muse, who did not write the rules. First run: 12 of 24. The twelve misses were the
 // three projection questions in other words, the daily picture and triage in other words, "who is unhappy with us",
 // "greenest carrier" charted by mode, and a client threatening to leave stopped as an unknown name. The rules were
