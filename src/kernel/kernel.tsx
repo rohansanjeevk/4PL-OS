@@ -34,6 +34,7 @@ import { setFx, type Ccy } from './orders';
 import { BOX_TYPES, oceanLeg } from './boxchoice';
 import type { PracticeResult } from './findings';
 import { recoveryTermsErrors } from './recoveryterms';
+import { projectPay } from './payables';
 import { docHits, projectDocs, type Doc, type Mismatch, type ReplacedDoc } from './docs';
 import { hsReviewProblem, type HsReviewReason } from './docEvidence';
 import { cartonHits, projectCounts } from './cartons';
@@ -75,7 +76,6 @@ import { creditErrors, draftInvoice, projectBilling, revenueFor, sharedRevenue, 
 import { cleanGstSettings, collected, creditSplit, projectGst, type GstSettings } from './gst';
 import { clientShare, projectSharedLoads, sharedBooking, stepErrors } from './sharedloads';
 import { collectedTax, creditTax, entityForClient, projectTaxMarkets, type MarketContext } from './taxmarkets';
-import { invoiceLines as returnInvoiceLines, projectGoodsReturns } from './returns';
 import { conv } from './audit';
 import { MERGE_EVENT_TYPES, MergedMap, cardKey, mergedIds } from './mergedids';
 import { inWorkspace, manualLegs, projectReference, projectWork, stampWorkspace, workspacePath, type Handover, type NewShipment, type Workspace } from './work';
@@ -1810,6 +1810,7 @@ export function KernelProvider({ children, backend: prepared }: { children: Reac
   };
   const decideCreditNote = (creditId: string, decision: 'approved' | 'void') => writeEvent({ ...billEvent(`cdec:${creditId}:${decision}`), type: 'CLIENT_CREDIT_DECIDED', creditId, decision });
   const draftClientInvoice = async (clientId: string, from: number, to: number, gstPct: number, options?: DraftInvoiceOptions) => {
+    const { invoiceLines: returnInvoiceLines, projectGoodsReturns } = await import('./returns'); // on demand (#2123): only drafting a client invoice needs returns in the kernel
     const b = billEvent(`inv:${clientId}`);
     const rows = [...new Map([...archived, ...shipments]).values()].map(billRow);
     const rets = returnInvoiceLines(projectGoodsReturns(events, clock.now()), clientId, from, to, billing.billed, (sid) => (shipments.get(sid) ?? archived.get(sid))?.plan.ref ?? sid);
@@ -2556,7 +2557,6 @@ export function KernelProvider({ children, backend: prepared }: { children: Reac
     const t = clock.now();
     const ships = new Map([...archived, ...shipments]);
     const { practiceFindings } = await import('./findings');
-    const { projectPay } = await import('./payables'); // on demand (#2123): only this sandbox seeding reads the payment runs at the start
     const r = practiceFindings({ canSimulate: wsRef.current === 'sandbox', now: t, ships, invoices: audit.invoices, cards: auditP.cards, contractFor: audit.contractFor, runs: projectPay(events, audit.invoices, billing.invoices, t).runs });
     if (r.events.length) await putBatch(r.events, 'sim', `${r.events.length} practice finding events`);
     return { made: r.made, skipped: r.skipped, n: r.events.length };
