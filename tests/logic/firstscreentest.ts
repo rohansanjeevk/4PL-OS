@@ -205,3 +205,8 @@ ok('the team plan limits arrive on demand', reaches('src/kernel/plans.ts') === '
 // liveprice.ts on demand inside put, on every write and before the first check, so no static
 // import may reach it from the entry.
 ok('the Live price guard arrives on demand', reaches('src/kernel/liveprice.ts') === '', reaches('src/kernel/liveprice.ts'));
+
+// The dispute-credit guard (#2123) is only read when a write is checked: the kernel loads
+// credit.ts on demand inside put, on every write and before the first check, so no static
+// import may reach it from the entry.
+ok('the dispute-credit guard arrives on demand', reaches('src/kernel/credit.ts') === '', reaches('src/kernel/credit.ts'));

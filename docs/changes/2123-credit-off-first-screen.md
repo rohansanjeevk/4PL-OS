@@ -1,0 +1,3 @@
+## The dispute-credit guard stays off the first screen (#2123)
+
+`kernel/kernel.tsx` statically imported `guardCredits` from `kernel/credit.ts`, dragging the dispute-credit guard into the `/?try` first download although it only acts when a write is checked. The kernel now loads `credit.ts` on demand inside `put`, beside the other loads and before the first check, on every write, so nothing is awaited between the checks and `held` and every settlement is still checked exactly as now, in the same place and order, before it is written. `credit.ts` itself is untouched; no figure, event or timing rule changes.
