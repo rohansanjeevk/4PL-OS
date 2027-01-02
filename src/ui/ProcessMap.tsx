@@ -11,7 +11,7 @@ import { ibpCycleCard, projectIbpCycles } from '@/kernel/ibpcycle';
 import { capaCard, projectCapa } from '@/kernel/capa';
 import { Def, Drill } from './Explore';
 import { Btn, Chevron, cx, Empty, PageHead, rowOpen } from './bits';
-import { backhaulCard, creditExposureCard, departureCard, oversizeCard, recallTraceCard, streetTurnCard, categoryCard, clientLifeCard, contractLifeCard, costServeCard, masterDataCard, riskResilienceCard, supplyPlanCard, CARD_TAB, type ProcessCard } from '@/kernel/processhub';
+import { backhaulCard, connectionWatchCard, creditExposureCard, departureCard, oversizeCard, recallTraceCard, streetTurnCard, categoryCard, clientLifeCard, contractLifeCard, costServeCard, masterDataCard, riskResilienceCard, supplyPlanCard, CARD_TAB, type ProcessCard } from '@/kernel/processhub';
 import { clientLifeViews, projectClientLife } from '@/kernel/clientlife';
 import { bridge as soeBridge, plannedWeeks, projectSoe, soeCard } from '@/kernel/soe';
 import { adoptedPolicies, projectStockPolicy, stockPolicyCard } from '@/kernel/stockpolicy';
@@ -34,6 +34,7 @@ import { streetTurnMatches } from '@/kernel/streetturn';
 import { oversizeChecks } from '@/kernel/oversize';
 import { creditExposure } from '@/kernel/creditexposure';
 import { recordedLots } from '@/kernel/recalltrace';
+import { connectionWatch } from '@/kernel/connectionwatch';
 import { projectPay } from '@/kernel/payables';
 import { useProductMaster } from './usePacks';
 import { roadTimeSettings } from '@/kernel/roadtime';
@@ -141,6 +142,7 @@ function ProcessCards() {
   const exposureNear = exposure.filter((x) => x.state === 'near').length;
   const exposureUnchecked = exposure.filter((x) => x.state === 'not checked').length;
   const lots = useMemo(() => recordedLots(k.orders.values(), k.shipments.values()), [k.orders, k.shipments]);
+  const watch = useMemo(() => connectionWatch(k.shipments.values(), k.now), [k.shipments, k.now]);
   const cards: ProcessCard[] = [
     ibpCycleCard(`${cycles.size} cycles · ${awaiting} awaiting sign-off${k.workspace === 'sandbox' ? ' (simulated)' : ''}`, awaiting > 0),
     capaCard(`${capa.size} quality cases · ${outstanding} open actions${k.workspace === 'sandbox' ? ' (simulated workspace)' : ''}`, outstanding > 0),
@@ -238,6 +240,12 @@ function ProcessCards() {
         ? `${lots.length} recorded SKU lot${lots.length === 1 ? '' : 's'} can be traced on the Tower under Stock at risk${k.workspace === 'sandbox' ? ' (simulated)' : ''} · ${lots.reduce((n, l) => n + l.qty, 0).toLocaleString('en-IN')} units on recorded-lot lines`
         : 'No SKU lot is recorded yet, so there is no lot to trace',
       false,
+    ),
+    connectionWatchCard(
+      watch.rows.length || watch.differentPlace || watch.unreadable
+        ? `${watch.missed} hand-over${watch.missed === 1 ? '' : 's'} missed as planned on the Shipments screen${k.workspace === 'sandbox' ? ' (simulated)' : ''} · ${watch.tight} tight under the assumed ${watch.tightH}-hour line · ${watch.ok} with room to spare`
+        : 'No leg hand-over is still to come right now',
+      watch.missed > 0,
     ),
   ];
   return (
