@@ -13,6 +13,9 @@ test('chases are drafted by rule, approved by a person and answered through inta
   await expect(box).toContainText('Chase carriers');
   await expect(box).toContainText('none: every message needs a person');
   await expect(box).toContainText('clients are never contacted from here');
+  await expect(box.getByTestId('outreach-summary')).toContainText('Summary (simulated):');
+  await expect(box.getByTestId('outreach-summary')).toContainText('waiting for a person');
+  await expect(box.getByTestId('outreach-summary')).toContainText('approved, not sent');
   const draft = box.getByRole('button', { name: /^Draft chases/ });
   if (await draft.count()) {
     await draft.click();

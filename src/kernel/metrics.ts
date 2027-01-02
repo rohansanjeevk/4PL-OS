@@ -499,6 +499,42 @@ export function capaSummary(
   };
 }
 
+/** Carrier-outreach operator summary (#2290): recorded chases only; the median carries its range and count (rule 9). */
+export interface OutreachSummary {
+  /** drafted and waiting for a person to approve or dismiss */
+  waiting: number;
+  /** hours the longest-waiting chase has waited; null when none wait or times are unusable */
+  oldestWaitingH: number | null;
+  /** approved by a person, not sent yet */
+  approvedNotSent: number;
+  sent: number;
+  /** sent alone under an admin allowance, of those sent */
+  sentAlone: number;
+  dismissed: number;
+  /** median hours from draft to send with its range and the count it is over; null when too few are sent for a range */
+  medianDraftToSent: { hours: number; lo: number; hi: number; n: number } | null;
+}
+export function outreachSummary(
+  chases: Iterable<{ status: 'drafted' | 'approved' | 'dismissed' | 'sent'; draftedAt: number; sent?: { at: number; alone: boolean } }>,
+  now: number,
+): OutreachSummary {
+  const all = [...chases];
+  const waiting = all.filter((c) => c.status === 'drafted');
+  const sent = all.filter((c) => c.status === 'sent');
+  const waits = Number.isFinite(now) ? waiting.filter((c) => Number.isFinite(c.draftedAt) && c.draftedAt <= now).map((c) => (now - c.draftedAt) / H) : [];
+  const spans = sent.filter((c) => c.sent && Number.isFinite(c.sent.at) && Number.isFinite(c.draftedAt) && c.sent.at >= c.draftedAt).map((c) => (c.sent!.at - c.draftedAt) / H).sort((a, b) => a - b);
+  const range = medianRange(spans);
+  return {
+    waiting: waiting.length,
+    oldestWaitingH: waits.length ? Math.max(...waits) : null,
+    approvedNotSent: all.filter((c) => c.status === 'approved').length,
+    sent: sent.length,
+    sentAlone: sent.filter((c) => c.sent?.alone).length,
+    dismissed: all.filter((c) => c.status === 'dismissed').length,
+    medianDraftToSent: range ? { hours: spans.length % 2 ? spans[(spans.length - 1) / 2] : (spans[spans.length / 2 - 1] + spans[spans.length / 2]) / 2, lo: range[0], hi: range[1], n: spans.length } : null,
+  };
+}
+
 /** Cargo sensor operator summary (#2285): recorded readings only, complete counts, no range. A shipment
  *  with readings but no limits is not judged — a limit is never guessed — and no outage or device
  *  health is inferred from gaps between readings. */
@@ -969,6 +1005,7 @@ export const OTHER_DEFINITIONS: Record<string, { name: string; definition: strin
   dutyFinSummary: { name: 'Duty financing summary (simulated)', definition: 'Over the simulated duty assessments shown in the sandbox: how many the simulated lender makes a practice offer on (the same dutyOffer check as each row, so the summary and the rows never disagree), how many of those a person has requested, how many still wait, and how many get no practice offer; with the simulated duty total and illustrative fee total on the requested offers. Complete recorded counts, so no sampling range; requesting sends, borrows and pays nothing, and no margin, cost or revenue is in it.' },
   brandReturnsSummary: { name: 'Brand returns summary', definition: 'Over every recorded brand return: how many wait for pickup and how many have a pickup booked but no check-in; over checked-in returns, the share graded A and the median days from request to check-in; and how many are recorded lost or damaged, their item value in INR, and how many of those have a carrier claim opened. Complete recorded counts, so no sampling range; a held refund or replacement message is not sent, and a claim opened is not a claim settled.' },
   capaSummary: { name: 'Quality and CAPA summary', definition: 'Over every recorded quality case: how many still await an effectiveness check; how many open actions are overdue and how many fall due within 7 days; and, over cases a person has reviewed with before-and-after counts, how many improved, showed no clear change (including too few shipments to say) or got worse by the same effectiveness verdict each case shows, with the median days from opening to the last closed action. Complete recorded counts, so no sampling range; simulated practice cases are counted as recorded and their counts are not measured.' },
+  outreachSummary: { name: 'Carrier outreach summary', definition: 'Over every recorded carrier chase: how many are drafted and waiting for a person and how long the longest has waited; how many are approved but not sent; how many were sent, how many of those went alone under an admin allowance, and the median hours from draft to send shown with its range and the count it is over, only when enough are sent for a range; and how many were dismissed. The counts are complete recorded counts; practice chases in the sandbox are simulated and counted as recorded. The summary sends and approves nothing, and clients are never contacted from Chase carriers.' },
   sensorSummary: { name: 'Cargo sensor summary', definition: 'Over every shipment with recorded tracker readings: how many shipments and distinct trackers they cover and how many readings there are; how many of those shipments limits apply to, and how many have readings but no limits, so nothing on them is judged and a limit is never guessed; and how many excursions the limits raise, on how many shipments. Complete recorded counts, so no sampling range; practice readings in the sandbox are simulated and counted as recorded, and no outage, expected reporting frequency or device health is inferred from gaps between readings.' },
   tenderSummary: { name: 'Lane tender summary', definition: 'Over every recorded lane tender: how many are open; how many lanes on open tenders have no bid recorded for that lane yet; how many open tenders are due within 7 days and still have such a lane; and, over finished tenders (awarded or cancelled), the share awarded, the median number of distinct carriers with a latest bid, and the median days from opening to award. Complete recorded counts, so no sampling range; practice bids in the sandbox are simulated and counted as recorded.' },
   pageDeclinedTenders: { name: 'Tender refusals', definition: 'Recorded rejected tender responses by carrier in the last 90 days. Unanswered and expired tenders are not refusals. Complete recorded counts, so no sampling range applies.' },

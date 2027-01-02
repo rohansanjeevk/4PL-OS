@@ -6,6 +6,7 @@ import { readEway } from '@/kernel/eway';
 import { PARTY } from '@/kernel/ref';
 import { connectorsHere, gmailCreateDraft, GMAIL_ONLY_IN_CLAUDE } from '@/kernel/ai';
 import { aloneEvent, chaseCandidates, decideEvent, draftEvent, filterChases, KIND_LABEL, OUTREACH_KINDS, outreachKey, projectOutreach, sendEvent, simulatedReply, type ChaseQueue, type ChaseState, type OutreachKind } from '@/kernel/outreach';
+import { OTHER_DEFINITIONS, outreachSummary } from '@/kernel/metrics';
 import { Btn, cx } from './bits';
 import { QueueFilter, queueShown, type QueueOption } from './QueueFilter';
 
@@ -30,6 +31,8 @@ export function Outreach() {
   ];
   const list = queueShown(all, filterChases(all, queue), queueOptions.map((o) => o[3]));
   const admin = k.can('OUTREACH_ALONE_SET');
+  const summary = outreachSummary(st.chases.values(), now);
+  const hours = (v: number | null) => (v == null ? '—' : v < 1 ? `${Math.max(1, Math.round(v * 60))} min` : `${v < 10 ? v.toFixed(1) : Math.round(v)} h`);
   const rec = (e: Rec, key: string) => k.record(e, 'outreach', key);
   const draft = async () => {
     try {
@@ -45,6 +48,9 @@ export function Outreach() {
       <p className="max-w-[90ch] text-muted">
         The agent drafts a message when a shipment&apos;s status goes quiet or a proof of delivery is late. A person approves each one unless an admin lets that kind go alone, and clients are never contacted from here. Replies come back through intake like any carrier email.
         {sandbox ? ' Practice: carriers and their replies are simulated.' : ' In this workspace a message leaves only when a person sends it: as a Gmail draft in the Claude version, or copied.'}
+      </p>
+      <p className="text-muted" data-testid="outreach-summary" title={OTHER_DEFINITIONS.outreachSummary.definition}>
+        Summary{sandbox ? ' (simulated)' : ''}: {summary.waiting} waiting for a person{summary.oldestWaitingH != null ? ` (oldest ${hours(summary.oldestWaitingH)})` : ''} · {summary.approvedNotSent} approved, not sent · {summary.sent} sent ({summary.sentAlone} alone{summary.medianDraftToSent ? `; median draft to send ${hours(summary.medianDraftToSent.hours)}, range ${hours(summary.medianDraftToSent.lo)} to ${hours(summary.medianDraftToSent.hi)}, over ${summary.medianDraftToSent.n} sent` : ''}) · {summary.dismissed} dismissed.
       </p>
       <div className="flex flex-wrap items-center gap-2">
         <Btn kind="solid" disabled={!fresh.length || !k.can('OUTREACH_DRAFTED')} onClick={draft}>
