@@ -26,5 +26,10 @@ test('an approval whose check cannot load fails plainly and orders nothing', asy
   await expect(main.getByText('Awaiting your decision').first()).toBeVisible();
   await expect(approve).toBeVisible();
   expect(await page.evaluate(() => localStorage.getItem('fourpl-os-local-v1')?.length ?? 0)).toBe(before);
+  // the files can be had again: the same button works, with no reload (#2205, scripts/retry-loads.mjs)
+  await page.unroute(/\/(liveprice|credit)\.[^/]*\.js/);
+  await approve.click();
+  await expect(approve).toHaveCount(0, { timeout: 30_000 });
+  await expect.poll(() => page.evaluate(() => localStorage.getItem('fourpl-os-local-v1')?.length ?? 0)).toBeGreaterThan(before);
   expect(app.errors.filter((e) => e.startsWith('page:'))).toEqual([]);
 });
