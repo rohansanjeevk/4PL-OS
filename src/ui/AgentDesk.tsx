@@ -2,6 +2,7 @@
 // and a stop button. Shadow answers are counted, never shown, until a person has decided the same case.
 import { useMemo, useState } from 'react';
 import { useHabitFile } from './habitFile';
+import { PracticeAgentGate } from './PracticeAgentGate';
 import { useKernel } from '@/kernel/kernel';
 import { AGENT, type AgentId } from '@/kernel/ops';
 import { projectBars } from '@/kernel/autonomy';
@@ -146,6 +147,8 @@ export function AgentDesk() {
         <Stat label={<>Time saved, {FIGURE_DAYS} days (estimate) <Def name={OTHER_DEFINITIONS.agentTimeSaved.name} text={OTHER_DEFINITIONS.agentTimeSaved.definition} align="right" /></>} value={saved == null ? '–' : saved >= 120 ? `${(saved / 60).toFixed(1)} h` : `${saved} min`} sub={saved == null ? 'No job states an assumption yet' : 'From assumed minutes per action'} />
       </div>
       {k.workspace === 'sandbox' && <p className="px-5 pt-3 text-small text-amber">Practice data: what the agents work on here is simulated.</p>}
+
+      {k.workspace === 'sandbox' && k.canSimulate && <PracticeAgentGate />}
 
       <section aria-label="Waiting for a person">
         <SectionHead title="Waiting for a person" note={waiting.length > 0 ? (inOrder === waiting ? 'Most money first' : 'Most money first, after that the kinds you usually refuse') : undefined} />

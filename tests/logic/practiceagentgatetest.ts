@@ -1,0 +1,17 @@
+import { ok, done } from './_ok';
+import { practiceAgentGate, type PracticeAgentChoices } from '../../src/kernel/practiceagentgate';
+const now = Date.UTC(2027, 0, 2);
+const base: PracticeAgentChoices = { action: 'post', mode: 'shadow', hasLimit: false, runner: 'page' };
+const check = (x: PracticeAgentChoices) => practiceAgentGate(x, now, 'sandbox', true)!;
+const original = JSON.stringify(base);
+const shadow = check(base);
+ok('a shadow example with no limit waits for a person', shadow.some((s) => /not set to act alone/.test(s)) && shadow.some((s) => /No limit/.test(s)));
+const enabled = check({ ...base, mode: 'alone', hasLimit: true });
+ok('changing the made-up mode and limit removes only those reasons', !enabled.some((s) => /not set to act alone|No limit/.test(s)) && enabled.some((s) => /not earned/.test(s)));
+const client = check({ ...base, action: 'draft', mode: 'alone', hasLimit: true });
+ok('a client contact always needs a person', client.some((s) => /contacts a client/.test(s)) && client.some((s) => /always needs a person/.test(s)));
+ok('the worker only drafts', check({ ...base, mode: 'alone', hasLimit: true, runner: 'worker' }).some((s) => /only drafts/.test(s)));
+ok('the input choices are not changed', JSON.stringify(base) === original);
+ok('live and disabled simulation cannot run the example', practiceAgentGate(base, now, 'live', true) === null && practiceAgentGate(base, now, 'sandbox', false) === null);
+ok('invalid values and clocks are rejected', practiceAgentGate({ ...base, action: 'other' as never }, now, 'sandbox', true) === null && practiceAgentGate(base, NaN, 'sandbox', true) === null);
+done();
