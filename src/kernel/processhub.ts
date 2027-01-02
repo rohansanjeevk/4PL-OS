@@ -262,3 +262,21 @@ export function creditExposureCard(health: string, attention: boolean): ProcessC
     attention,
   };
 }
+
+/** Recall trace (#2339). Health is filled in by the caller from `recordedLots`
+ *  (kernel/recalltrace.ts): recorded SKU lots that can be traced on the Tower now. */
+export function recallTraceCard(health: string, attention: boolean): ProcessCard {
+  return {
+    id: 'recall-trace',
+    issue: 2339,
+    title: 'Recall trace',
+    framework: 'Lot traceability beside stock at risk: one recorded SKU lot is searched across orders and shipments so a person can see what a recall would touch before deciding anything. A read-only trace for a person, never a recall: nothing is held, recalled or contacted, and what to hold, return or tell a client is a person’s decision. A lot is never guessed from dates or SKUs; same-SKU lines whose lot was not recorded are listed as cannot rule out, because unknown is not cleared. The export is internal only, never a client document.',
+    what: 'On the Tower under Stock at risk, search by SKU and lot — only SKU lots actually on record are offered — and read confirmed lines beside cannot-rule-out lines with equal prominence, split by waiting, in transit, delivered and cancelled, with clients, destinations, other-lot lines and unreadable quantities named apart. Nothing is held, recalled or contacted.',
+    stages: ['Search the SKU and lot', 'Read confirmed beside cannot rule out', 'Decide what to hold or tell', 'Keep the export internal'],
+    route: 'tower',
+    click: ['Stock at risk'],
+    academyTrack: 'tower',
+    health,
+    attention,
+  };
+}
