@@ -56,7 +56,7 @@ import type { MonthEnd } from './monthend';
 import { projectTargets } from './slabudget';
 import { projectBoards, type Board, type PinSource } from './boards';
 import { cleanValues, costModelFrom, projectLateness, type LatenessSettings, type LatenessValues } from './lateness';
-import { awardErrors, cardsFor, projectRfqs, type Award, type RfqEvent, type RfqState } from './rfq';
+import { awardErrors, cardsFor, projectRfqs, type Award, type RfqEvent, type RfqState } from './rfqseam';
 import type { CostModel } from './twin';
 import { projectClaims, recoveredByShipment, type Claim, type ClaimState } from './claims';
 import { projectEvolve, SEED, type EvolveState } from './evolve';

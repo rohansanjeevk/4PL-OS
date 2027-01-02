@@ -232,7 +232,7 @@ export type KernelEvent =
   | (Base & import('./replan').ReplanEvent) // re-planning proposals and their thresholds (#696)
   | (Base & import('./returns').ReturnEvent)
   | (Base & import('./review').ReviewEvent)
-  | (Base & import('./rfq').RfqEvent)
+  | (Base & import('./rfqseam').RfqEvent)
   | (Base & import('./risk').RiskEvent) // risk register and continuity playbooks (#723)
   | (Base & import('./roadtime').RoadTimeEvent) // road speeds, rests and city no-entry hours (#459)
   | (Base & import('./scenario').ScenarioEvent)

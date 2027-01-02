@@ -252,3 +252,8 @@ ok('the shared-load finder arrives with its screen', reaches('src/kernel/sharedl
 // road delay they are assumed to add from kernel/weatherseam.ts, so no static import may
 // reach weather.ts from the entry.
 ok('the weather matching arrives with its screens', reaches('src/kernel/weather.ts') === '', reaches('src/kernel/weather.ts'));
+
+// Lane-tender ranking (#2123) is only shown on the tender screens: the kernel reads the
+// tender projection, the award checks and the rate cards from kernel/rfqseam.ts, and spot
+// and tender analysis read the counter limits there, so no static import may reach rfq.ts.
+ok('lane-tender ranking arrives with its screen', reaches('src/kernel/rfq.ts') === '', reaches('src/kernel/rfq.ts'));
