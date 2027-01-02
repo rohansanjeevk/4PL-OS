@@ -12,7 +12,8 @@ export interface Starter {
   oneClient?: true;
 }
 
-const CUT_OFFS = `// Goods that must be in at the port or airport, by the time in the plan.
+const CUT_OFFS = `// Recorded cut-offs only: a cut-off a person recorded for a leg, never one
+// worked out from the plan. A leg with none recorded is not checked, not safe.
 function app(data) {
   var span = data.filters.span === '3' ? 3 : 1;
   var client = data.filters.client || '';
@@ -21,38 +22,37 @@ function app(data) {
   var due = [];
   data.shipments.forEach(function (s) {
     if (s.delivered) return;
-    s.steps.forEach(function (st) {
-      if (st.code !== 'RECEIVED' || st.planned < data.dayStart || st.planned >= end) return;
+    (s.cutOffs || []).forEach(function (c) {
+      if (c.at < data.dayStart || c.at >= end) return;
       if (client && s.client !== client) return;
-      due.push({ s: s, st: st, missed: !st.done && st.planned < data.now, late: st.done && st.done > st.planned });
+      due.push({ s: s, c: c, passed: c.at < data.now });
     });
   });
-  due.sort(function (a, b) { return a.st.planned - b.st.planned; });
-  var missed = due.filter(function (d) { return d.missed; });
-  var inTime = due.filter(function (d) { return d.st.done; });
+  due.sort(function (a, b) { return a.c.at - b.c.at; });
+  var passed = due.filter(function (d) { return d.passed; });
   var names = {};
   data.shipments.forEach(function (s) { names[s.client] = true; });
   return [
     { kind: 'filter', id: 'span', label: 'When', options: [{ value: '1', label: 'Today' }, { value: '3', label: 'Today and the next 2 days' }] },
     { kind: 'filter', id: 'client', label: 'Client', options: [{ value: '', label: 'All clients' }].concat(Object.keys(names).sort().map(function (c) { return { value: c, label: c }; })) },
     { kind: 'figures', items: [
-      { label: 'Due in', value: due.length, note: 'shipments' },
-      { label: 'In already', value: { n: inTime.length, tone: inTime.length ? 'ok' : undefined } },
-      { label: 'Past the time and not in', value: { n: missed.length, tone: missed.length ? 'red' : undefined } }
+      { label: 'Recorded cut-offs due', value: due.length, note: 'cut-offs a person recorded' },
+      { label: 'Still to come', value: { n: due.length - passed.length, tone: due.length - passed.length ? 'ok' : undefined } },
+      { label: 'Past the cut-off', value: { n: passed.length, tone: passed.length ? 'red' : undefined } }
     ] },
-    { kind: 'timeline', title: 'When each is due in', from: data.dayStart, to: end, empty: 'Nothing is due in.', rows: due.map(function (d) {
-      return { label: d.s.ref, open: { shipment: d.s.id }, points: [{ at: d.st.planned, label: 'Due in at ' + d.st.place, done: !!d.st.done, tone: d.missed ? 'red' : d.late ? 'amber' : undefined }] };
+    { kind: 'timeline', title: 'When each cut-off falls', from: data.dayStart, to: end, empty: 'No recorded cut-off falls in this span.', rows: due.map(function (d) {
+      return { label: d.s.ref, open: { shipment: d.s.id }, points: [{ at: d.c.at, label: d.c.label + ' at ' + d.c.place, done: false, tone: d.passed ? 'red' : undefined }] };
     }) },
-    { kind: 'table', title: 'In order of time', empty: 'No shipment is due in at a port or airport.', columns: [{ label: 'Due in' }, { label: 'Shipment' }, { label: 'Client' }, { label: 'Where' }, { label: 'Carrier' }, { label: 'State' }],
+    { kind: 'table', title: 'In order of time', empty: 'No recorded cut-off falls in this span. A leg with none recorded is not checked, not safe.', columns: [{ label: 'Cut-off' }, { label: 'What' }, { label: 'Shipment' }, { label: 'Client' }, { label: 'Where' }, { label: 'Carrier' }, { label: 'State' }],
       rows: due.map(function (d) {
         return {
-          cells: [{ at: d.st.planned, as: span === 1 ? 'time' : 'both' }, d.s.ref, d.s.client, d.st.place, d.st.carrier,
-            d.st.done ? { text: d.late ? 'In, after the time' : 'In', tone: d.late ? 'amber' : 'ok' } : d.missed ? { text: 'Not in', tone: 'red' } : 'Waiting'],
+          cells: [{ at: d.c.at, as: span === 1 ? 'time' : 'both' }, d.c.label, d.s.ref, d.s.client, d.c.place, d.c.carrier,
+            d.passed ? { text: 'Past the cut-off', tone: 'red' } : 'Still to come'],
           open: { shipment: d.s.id },
-          button: d.st.done ? undefined : { label: 'Watch', propose: { do: 'watch', shipment: d.s.id } }
+          button: { label: 'Watch', propose: { do: 'watch', shipment: d.s.id } }
         };
       }) },
-    { kind: 'text', tone: 'muted', text: 'The carrier’s own cut-off is not on record, so this uses the planned time for goods to be received at the port or airport.' }
+    { kind: 'text', tone: 'muted', text: 'Only cut-offs a person recorded are shown. Where the carrier’s own cut-off is not on record, the leg is not checked, not safe: the planned time for goods to be received at the port or airport is not a cut-off and is never shown as one.' }
   ];
 }`;
 
@@ -120,7 +120,7 @@ function app(data) {
 }`;
 
 export const STARTERS: Starter[] = [
-  { id: 'cut-offs', def: { title: 'Cut-off times today', about: 'Which goods must be in at a port or airport today, which are in, and which have missed the time.', reads: ['shipments'], code: CUT_OFFS } },
+  { id: 'cut-offs', def: { title: 'Cut-off times today', about: 'The document, VGM and gate cut-offs a person recorded for legs leaving soon, soonest first. A leg with none recorded is not checked, not safe.', reads: ['shipments'], code: CUT_OFFS } },
   { id: 'missing', def: { title: 'Orders waiting for a detail', about: 'Open orders with no weight, volume, incoterm or date, so somebody can ask before planning starts.', reads: ['orders'], code: MISSING } },
   { id: 'week', oneClient: true, def: { title: 'One client’s week', about: 'What was delivered, what is still to arrive and what needs somebody, for one client.', reads: ['shipments', 'exceptions'], code: WEEK } },
 ];
