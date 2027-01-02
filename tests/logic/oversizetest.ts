@@ -12,8 +12,8 @@ const order = (extra: Record<string, unknown> = {}): OrderState =>
     id: 'o1',
     ref: 'o1',
     clientId: 'c1',
-    origin: 'INNSA',
-    destination: 'INMAA',
+    origin: 'BHW',
+    destination: 'GGN',
     readyAt: now,
     requiredAt: now + 7 * 24 * 3600_000,
     incoterm: 'DAP',
@@ -36,7 +36,18 @@ const big = master([{ sku: 'BIG-1', pack: 'crate', l: 10.5, w: 2.2, h: 2.4, gros
 const flagged = oversizeChecks([order()], big);
 ok('a known piece longer than the standard truck is flagged', flagged[0]?.piece?.sku === 'BIG-1' && flagged[0].piece.breaks.join() === 'length');
 ok('the envelope named is the domestic standard truck', flagged[0]?.piece?.envelope === '32 ft MXL (15 t)');
-ok('the same piece fits the longer trailer on an international order', oversizeChecks([order({ destination: 'AEJEA' })], big)[0]?.piece === null);
+// only a planned road move is checked against a truck: an ocean or air lane, or no lane
+// at all, is not checked however big the known piece is
+ok('an order planned by ocean is not checked', oversizeChecks([order({ origin: 'CNSHA', destination: 'BHW' })], big).length === 0);
+ok('an order planned by air is not checked', oversizeChecks([order({ origin: 'CHN', destination: 'DUS' })], big).length === 0);
+ok('an order with no lane is not checked', oversizeChecks([order({ destination: 'AEJEA' })], big).length === 0);
+
+// a piece may turn on the floor: short and very wide fits turned, length and width swapped
+const turned = master([{ sku: 'BIG-1', pack: 'crate', l: 2.2, w: 9.5, h: 2.4 }]);
+ok('a piece that fits turned on the floor is not flagged', oversizeChecks([order()], turned)[0]?.piece === null);
+// and one too wide even turned is named by its better orientation, not the worse one
+const stillWide = master([{ sku: 'BIG-1', pack: 'crate', l: 2.2, w: 10.5, h: 2.4 }]);
+ok('a piece too long even turned breaks length only', oversizeChecks([order()], stillWide)[0]?.piece?.breaks.join() === 'length');
 
 const wide = master([{ sku: 'BIG-1', pack: 'crate', l: 4, w: 2.6, h: 2.9, grossKg: 16000 }]);
 ok('width, height and a gross weight on file each break the envelope', oversizeChecks([order()], wide)[0]?.piece?.breaks.join() === 'width,height,weight');

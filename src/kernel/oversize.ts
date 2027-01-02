@@ -1,4 +1,5 @@
-// Oversize readiness (#2321, part of #564): flag a waiting road order whose largest single
+// Oversize readiness (#2321, part of #564): flag a waiting order whose planned mode is road
+// and whose largest single
 // package will not fit the standard truck the load builder would book, before it is tendered
 // as an ordinary load. The envelope is that truck's inside size and payload (kernel/loading.ts
 // UNIT_SPECS): the 32 ft MXL for a domestic Indian order, the 13.6 m trailer otherwise.
@@ -13,8 +14,9 @@
 // A flag is a suggestion for a person. Nothing here records, books, tenders or contacts anyone,
 // and it grants no permit and approves no route: the carrier and the relevant authorities have
 // to confirm the vehicle, the route, and any permits and escort the route requires.
+import { lanesFor } from './lanes';
 import { packOf, UNIT_SPECS, type Pack, type PackBasis } from './loading';
-import type { OrderState } from './orders';
+import { buildEquipment, type OrderState } from './orders';
 import type { ProductMaster } from './product';
 import { LOC } from './ref';
 
@@ -46,14 +48,27 @@ function envelopeFor(order: OrderState) {
 }
 
 /**
- * One check per waiting open road order, soonest required first. A piece breaks the envelope
- * when a known dimension exceeds the truck's inside size, or a gross weight on file exceeds its
- * payload. Where several known pieces break it, the one furthest past the envelope (by the
- * largest ratio of size or weight to the limit) is named.
+ * Whether the order's planned mode is road: the first lane the Orders screen would plan it
+ * on, judged by the equipment the load builder would book for that lane (an ocean or air leg
+ * makes it that mode, however many road legs feed it). No lane, no planned road move, so the
+ * order is not checked against a truck at all.
+ */
+export function plannedRoad(order: OrderState): boolean {
+  const lane = lanesFor(order.origin, order.destination, order.clientId)[0];
+  return lane != null && buildEquipment(lane.id, order.weightKg, order.volumeCbm).mode === 'road';
+}
+
+/**
+ * One check per waiting open order whose planned mode is road, soonest required first. A piece
+ * breaks the envelope when a known dimension exceeds the truck's inside size in both floor
+ * orientations — a piece may turn on the floor, length and width swapping, before it is called
+ * too long or too wide (height never swaps) — or a gross weight on file exceeds its payload.
+ * Where several known pieces break it, the one furthest past the envelope (by the largest ratio
+ * of size or weight to the limit, in its better orientation) is named.
  */
 export function oversizeChecks(orders: Iterable<OrderState>, master?: ProductMaster): OversizeCheck[] {
   const waiting = [...orders]
-    .filter((o) => o.status === 'Open' && o.origin !== o.destination && LOC[o.origin] && LOC[o.destination])
+    .filter((o) => o.status === 'Open' && o.origin !== o.destination && LOC[o.origin] && LOC[o.destination] && plannedRoad(o))
     .sort((a, b) => a.requiredAt - b.requiredAt || a.id.localeCompare(b.id));
   return waiting.map((order) => {
     const env = envelopeFor(order);
@@ -68,9 +83,20 @@ export function oversizeChecks(orders: Iterable<OrderState>, master?: ProductMas
       }
       const item = master?.items.get(master.merged?.get(line.sku) ?? line.sku);
       const grossKg = found.basis === 'master' && item?.grossKg != null && item.grossKg > 0 ? item.grossKg : undefined;
+      // the piece may turn on the floor: judge length and width in the orientation that
+      // comes closest to fitting, and name the breaks in that orientation
+      const floor: [OversizeBreak, number][] =
+        Math.max(found.pack.l / env.l, found.pack.w / env.w) <= Math.max(found.pack.w / env.l, found.pack.l / env.w)
+          ? [
+              ['length', found.pack.l / env.l],
+              ['width', found.pack.w / env.w],
+            ]
+          : [
+              ['length', found.pack.w / env.l],
+              ['width', found.pack.l / env.w],
+            ];
       const ratios: [OversizeBreak, number][] = [
-        ['length', found.pack.l / env.l],
-        ['width', found.pack.w / env.w],
+        ...floor,
         ['height', found.pack.h / env.h],
         ...(grossKg != null ? [['weight', grossKg / env.payloadKg] as [OversizeBreak, number]] : []),
       ];
