@@ -157,3 +157,8 @@ ok('the practice recoveries arrive on demand', reaches('src/kernel/recovery.ts')
 // The tamper-evident chain (#2123) is only read when histories are sealed or verified: the kernel
 // loads chain.ts on demand inside sealHistories, so no static import may reach it from the entry.
 ok('the tamper-evident chain arrives on demand', reaches('src/kernel/chain.ts') === '', reaches('src/kernel/chain.ts'));
+
+// The Academy lesson engine (#2123) is only shown on the Academy screens and read when a lesson
+// starts: the kernel reads lesson progress from kernel/lessonprogress.ts and loads academy.ts on
+// demand inside startLesson, so no static import may reach it from the entry.
+ok('the Academy lesson engine arrives with its screens', reaches('src/kernel/academy.ts') === '', reaches('src/kernel/academy.ts'));

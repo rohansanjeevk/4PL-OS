@@ -106,7 +106,8 @@ import { unitsFor } from './audit';
 import { mentionable, mentionsFor, noteAggregate, noteErrors, NOTE_SHIPMENT, peopleFromLog, projectNotes, type Note, type NoteTarget, type Person } from './notes';
 import { accruals, archivedBilled, makeContractFor, matchInvoices, projectAudit, type AccrualRow, type CardState, type Invoice, type InvoiceState, type LegContract, type RateCard } from './audit';
 import { projectionWorkersAvailable, runProjectionTask } from './projectionworkers';
-import { nextAttempt, planLessonStart, projectLessons, type Lesson, type LessonProgress } from './academy';
+import type { Lesson } from './academy';
+import { nextAttempt, projectLessons, type LessonProgress } from './lessonprogress';
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 
@@ -2446,7 +2447,9 @@ export function KernelProvider({ children, backend: prepared }: { children: Reac
   const startLesson = useCallback(
     async (lesson: Lesson, trackId: string) => {
       const attempt = nextAttempt(lessons, me, lesson.id);
-      const r = planLessonStart(lesson, trackId, { learner: me, lessonId: lesson.id, attempt, now: clock.now(), canSimulate: wsRef.current === 'sandbox' });
+      const now = clock.now();
+      const { planLessonStart } = await import('./academy');
+      const r = planLessonStart(lesson, trackId, { learner: me, lessonId: lesson.id, attempt, now, canSimulate: wsRef.current === 'sandbox' });
       if (!r.ok) throw new Error(r.reason);
       const batch: StoredDoc = { kind: 'batch', source: 'manual', label: `Academy lesson: ${lesson.title}`, events: r.events };
       await put(`events/bat_${hash(r.events[0].id)}`, batch as unknown as Record<string, unknown>);
