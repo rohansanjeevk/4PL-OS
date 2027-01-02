@@ -1,0 +1,55 @@
+import { ok, done } from './_ok';
+import { practicePickContention, PRACTICE_PICK_CONTENTION_DEFINITION } from '../../src/kernel/metrics';
+import { projectWms, sampleWms, pickListFromOrder, practicePickOrder, nextPick, type WmsEvent, type WmsState } from '../../src/kernel/wms';
+import type { KernelEvent } from '../../src/kernel/types';
+
+const now = Date.UTC(2026, 11, 22, 12);
+let n = 0;
+const wrap = (e: WmsEvent): KernelEvent => ({ ...e, id: `practice-event-${n++}`, aggregateId: '_wms', shipmentId: '_wms', occurredAt: now, recordedAt: now, source: 'manual', actor: 'practice' }) as KernelEvent;
+const baseEvents = sampleWms({ canSimulate: true, now }).map(wrap);
+const customer = 'wc-kiran';
+const events = [...baseEvents];
+for (let i = 0; i < 5; i++) {
+  const state = projectWms(events);
+  const order = practicePickOrder(state, customer);
+  events.push(wrap(pickListFromOrder(order, customer, state, true)));
+}
+const full = projectWms(events);
+const baseline = JSON.stringify({ pallets: [...full.pallets], picks: [...full.picks] });
+const result = practicePickContention(full, 'sandbox', '4pl', true)!;
+ok('multiple practice lists competing for the same stored item produce a combined shortfall', result.some((x) => x.customerId === customer && x.sku === 'RICE-25KG' && x.remainingPallets > x.storedPallets), JSON.stringify(result));
+ok('the comparison does not change stock or picks', JSON.stringify({ pallets: [...full.pallets], picks: [...full.picks] }) === baseline);
+const openPick = [...full.picks.values()].find((p) => p.customerId === customer && p.status === 'open')!;
+const next = nextPick(full, openPick.pickId)!;
+const afterPick = projectWms([...events, wrap({ type: 'WMS_PICKED', pickId: openPick.pickId, sku: next.sku, location: next.location, at: now })]);
+const after = practicePickContention(afterPick, 'sandbox', '4pl', true)!.find((x) => x.customerId === customer && x.sku === next.sku);
+const beforePick = result.find((x) => x.customerId === customer && x.sku === next.sku);
+ok('a real projected practice pick reduces remaining need and stored stock together', !!beforePick && !!after && after.remainingPallets === beforePick.remainingPallets - 1 && after.storedPallets === beforePick.storedPallets - 1);
+
+ok('live workspace, shipper teams and disabled simulation expose no results', practicePickContention(full, 'live', '4pl', true) === null && practicePickContention(full, 'sandbox', 'shipper', true) === null && practicePickContention(full, 'sandbox', '4pl', false) === null);
+const fake = (o: Partial<WmsState> = {}) => ({ customers: new Map([['C', { id: 'C', site: 'WH', simulated: true }]]), asns: new Map([['A', { customerId: 'C', simulated: true }]]), pallets: new Map(), picks: new Map(), ...o }) as unknown as WmsState;
+const pallet = (location: string, customerId = 'C', asnId = 'A') => ({ site: 'WH', location, customerId, sku: 'SKU', asnId, units: 10, at: 10 });
+const pick = (pickId: string, pallets: number, picked: unknown[] = [], simulated = true) => ({ pickId, customerId: 'C', simulated, status: 'open', orderRef: pickId, lines: [{ sku: 'SKU', pallets, units: pallets * 10 }], picked });
+const two = fake({ pallets: new Map([['1', pallet('1')], ['2', pallet('2')]]), picks: new Map([['P1', pick('P1', 2)], ['P2', pick('P2', 2)]]) } as unknown as Partial<WmsState>);
+const row = practicePickContention(two, 'sandbox', '4pl', true)![0];
+ok('remaining demand is compared once with shared stock', row?.remainingPallets === 4 && row.storedPallets === 2);
+const picked = fake({ pallets: new Map([['2', pallet('2')]]), picks: new Map([['P1', pick('P1', 2, [pallet('1')])], ['P2', pick('P2', 2)]]) } as unknown as Partial<WmsState>);
+const partial = practicePickContention(picked, 'sandbox', '4pl', true)![0];
+ok('already-picked pallets reduce only their own list demand', partial?.remainingPallets === 3 && partial.storedPallets === 1);
+const noCompetition = fake({ pallets: new Map([['1', pallet('1')], ['2', pallet('2')], ['3', pallet('3')], ['4', pallet('4')]]), picks: two.picks } as Partial<WmsState>);
+ok('sufficient shared stock does not produce a shortfall', practicePickContention(noCompetition, 'sandbox', '4pl', true)!.length === 0);
+const mixed = fake({ pallets: two.pallets, picks: new Map([['P1', pick('P1', 2)], ['P2', pick('P2', 2, [], false)]]) } as unknown as Partial<WmsState>);
+ok('mixed real and simulated pick lists are not treated as practice-only', practicePickContention(mixed, 'sandbox', '4pl', true)!.length === 0);
+const unknown = fake({ pallets: two.pallets, picks: new Map([['P1', pick('P1', 2)], ['P2', { ...pick('P2', 0), lines: [{ sku: 'SKU', pallets: 0, units: 10 }] }]]) } as unknown as Partial<WmsState>);
+ok('unknown pallet quantities do not become a made-up shortage', practicePickContention(unknown, 'sandbox', '4pl', true)!.length === 0);
+const foreign = fake({ pallets: new Map([['1', pallet('1', 'C', 'UNKNOWN')]]), picks: two.picks } as Partial<WmsState>);
+ok('stock without simulated provenance is omitted', practicePickContention(foreign, 'sandbox', '4pl', true)!.length === 0);
+const otherCustomer = { id: 'D', site: 'WH', simulated: true };
+const isolated = fake({ customers: new Map([['C', { id: 'C', site: 'WH', simulated: true }], ['D', otherCustomer]]), asns: new Map([['A', { customerId: 'C', simulated: true }], ['B', { customerId: 'D', simulated: true }]]), pallets: new Map([['1', pallet('1')], ['2', pallet('2', 'D', 'B')]]), picks: new Map([['P1', pick('P1', 2)], ['P2', { ...pick('P2', 2), customerId: 'D' }]]) } as unknown as Partial<WmsState>);
+ok('different customers do not compete even for the same item code', practicePickContention(isolated, 'sandbox', '4pl', true)!.length === 0);
+const finished = fake({ pallets: two.pallets, picks: new Map([['P1', pick('P1', 2)], ['P2', { ...pick('P2', 2), status: 'dispatched' }]]) } as unknown as Partial<WmsState>);
+ok('a dispatched list no longer competes for stock', practicePickContention(finished, 'sandbox', '4pl', true)!.length === 0);
+const samePallet = fake({ pallets: new Map([['1', pallet('1')]]), picks: new Map([['P1', pick('P1', 2, [pallet('1')])], ['P2', pick('P2', 2)]]) } as unknown as Partial<WmsState>);
+ok('a pallet duplicated between stored and picked data is not double counted', practicePickContention(samePallet, 'sandbox', '4pl', true)!.length === 0);
+ok('the quantity definition states that stock is not reserved', PRACTICE_PICK_CONTENTION_DEFINITION.includes('not a reservation'));
+done();

@@ -14,6 +14,7 @@ import { cx } from './bits';
 import { abs, day, signedH } from './format';
 import { exceptionShape, milestoneShape } from './journeyshapes';
 import { markPath, type MarkShape } from './markshape';
+import { PracticeMilestoneReview } from './PracticeMilestoneReview';
 
 const H = 3600_000;
 const D = 24 * H;
@@ -291,6 +292,7 @@ export function Journey({ s, now, live, exceptions, errs, knownAt, onOpen }: { s
     <section className="px-4 pb-3 pt-3.5" aria-label="Journey" data-testid="journey">
       <h3 className="text-section font-semibold">{head}</h3>
       <p className="mt-0.5 text-small text-muted" data-testid="journey-why">{sub}</p>
+      <PracticeMilestoneReview shipment={s} currentView={live} />
       {views.length > 1 && (
         <div className="mt-2.5 inline-flex rounded-control border border-line p-0.5" role="group" aria-label="Part of the journey">
           {views.map(([v, l]) => (

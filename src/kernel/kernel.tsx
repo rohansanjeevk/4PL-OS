@@ -90,6 +90,8 @@ import { isNegotiationEvent } from './negotiationseam';
 import type { Subject } from './negotiation';
 import { fitSteps } from './twin';
 import type { Rehearsal, Trial } from './agents/rehearse';
+import { guardLivePrices } from './liveprice';
+import { guardCredits } from './credit';
 import { guardShared, sharedLeft, stampShared } from './sharedlimit';
 import { decisionEvents, guardRoom, projectLimits, projectPlans, spentAlone, type Plan, type PlanState } from './ops';
 import { earnedKinds, projectBars, standings } from './autonomy';
@@ -1264,13 +1266,12 @@ export function KernelProvider({ children, backend: prepared }: { children: Reac
     const written = pending as KernelEvent[];
     const sharedNo = tm.sharedClockRefusal(written); // Evolution's events reach live too: never on a set clock
     if (sharedNo) throw new clock.ClockRefused(sharedNo);
-    // The checks that load on demand (#2123) load here, before the checks below, so nothing is awaited
+    // What every write is checked against comes with the page (#2263): a save must not wait for a file, or fail for want of one.
+    // The checks that only some writes need load on demand (#2123) here, before the checks below, so nothing is awaited
     // between those checks and `held`. If one cannot load (the connection has gone, or this tab was left
     // open over a new version), the write stops here with a plain message: no check is skipped, and
     // nothing is written or held.
     let negotiation: typeof import('./negotiation') | null;
-    let liveprice: typeof import('./liveprice');
-    let credit: typeof import('./credit');
     let taught: typeof import('./agents/taught') | null = null;
     let dutyMods: Awaited<ReturnType<typeof loadDuties>> | null = null;
     const byAgent = isAgentDoc(written);
@@ -1279,10 +1280,6 @@ export function KernelProvider({ children, backend: prepared }: { children: Reac
       if (isTaughtDoc(written)) taught = await import('./agents/taught');
       // the Carrier desk's counter-offers (#1185), beside the other loads
       negotiation = pending.some(isNegotiationEvent) ? await import('./negotiation') : null;
-      // the Live made-up-price guard (#1513), on every write, so the guard below runs exactly as now
-      liveprice = await import('./liveprice');
-      // the dispute-credit guard (#1590), on every write
-      credit = await import('./credit');
       if (byAgent) dutyMods = await loadDuties(dutiesIn(written));
     } catch {
       throw new Error('That could not be saved: part of the app did not load, so nothing was written. Check your connection, reload the page, and try again.');
@@ -1300,9 +1297,9 @@ export function KernelProvider({ children, backend: prepared }: { children: Reac
       // the approval beside a counter-offer has passed the agents' gate above
       negotiation?.guardNegotiation(pending as KernelEvent[], bookingCtx.current(), (e) => e.type === 'AGENT_DECIDED' || e.type === 'AGENT_DONE');
     }
-    liveprice.guardLivePrices(written, () => bookingCtx.current(), wsRef.current); // Live: no price from a formula (#1513)
+    guardLivePrices(written, () => bookingCtx.current(), wsRef.current); // Live: no price from a formula (#1513)
     guardAutopilot(written, () => bookingCtx.current()); // the autopilot is held to the same limits and record (#1209)
-    credit.guardCredits(written, () => roomLog.current()); // a credit is never more than its bill (#1590)
+    guardCredits(written, () => roomLog.current()); // a credit is never more than its bill (#1590)
     guardRoom(written, () => roomLog.current(), clock.now(), wsRef.current, () => bookingCtx.current().me); // the ops room's ceiling and Live approval (#1395, #1573)
     const aloneInr = guardShared(written, () => roomLog.current(), clock.now(), wsRef.current, guardedRef.current); // and the one limit every agent shares (#1459)
     // a live event document has its own path, so the sandbox and live copies of one event never share one (#303)

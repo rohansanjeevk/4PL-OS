@@ -2,7 +2,8 @@
 // person sets for a shipment or a client, and the readings beside a claim. The judging is in kernel/sensors.ts.
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useKernel } from '@/kernel/kernel';
-import { CLIENT_SENSOR_LIMITS, SAMPLE_LIMITS, describe, filterClientLimits, legAt, limitsOf, type ClientLimitsQueue } from '@/kernel/sensors';
+import { sensorSummary } from '@/kernel/metrics';
+import { CLIENT_SENSOR_LIMITS, SAMPLE_LIMITS, describe, excursions, filterClientLimits, legAt, limitsOf, readingsOf, type ClientLimitsQueue } from '@/kernel/sensors';
 import { EMPTY_FORM, formOf, limitsFromForm, limitsText, sensorView, thin, type LimitsForm, type MeasureSeries, type SensorView } from '@/kernel/sensorview';
 import { allowsEvent } from '@/kernel/roles';
 import { practiceSensorLastReadings } from '@/kernel/sensorpractice';
@@ -382,6 +383,16 @@ export function SensorLimitsEditor() {
     });
   };
   const hasSample = k.events.some((e) => e.type === 'SENSOR_READINGS' && e.provider === 'sample');
+  const sum = useMemo(
+    () =>
+      sensorSummary(
+        k.list.map((sh) => {
+          const rs = readingsOf(sh, k.now);
+          return { readings: rs.length, devices: [...new Set(rs.map((r) => r.deviceId))], judged: !!limitsOf(sh), excursions: rs.length ? excursions(sh, k.now).length : 0 };
+        }),
+      ),
+    [k.list, k.now],
+  );
   return (
     <div data-testid="sensor-limits">
       <div className="mt-5 flex flex-wrap items-center gap-2">
@@ -401,6 +412,14 @@ export function SensorLimitsEditor() {
         Readings from a tracker are judged against the shipment's own limits, or its client's when it has none. A client with no limits has nothing judged. Only admins change a client's limits; anyone who runs shipments can set one shipment's.
         {k.canSimulate ? ' Sandbox: sample readings and limits are practice data, not real.' : ''}
       </p>
+      {sum.shipments > 0 && (
+        <p className="mt-1 text-[12.5px] text-muted" data-testid="sensor-summary">
+          {sum.shipments} shipment{sum.shipments === 1 ? '' : 's'} with readings from {sum.trackers} tracker{sum.trackers === 1 ? '' : 's'} ({sum.readings.toLocaleString('en-IN')} readings) · {sum.judged} judged against limits
+          {sum.unjudged ? ` · ${sum.unjudged} with readings but no limits, so nothing on ${sum.unjudged === 1 ? 'it' : 'them'} is judged` : ''}
+          {sum.excursions ? ` · ${sum.excursions} excursion${sum.excursions === 1 ? '' : 's'} on ${sum.shipmentsWithExcursions} shipment${sum.shipmentsWithExcursions === 1 ? '' : 's'}` : ' · no excursions'}
+          {k.canSimulate ? ' · practice readings are simulated' : ''}
+        </p>
+      )}
       <QueueFilter options={queueOptions} value={queue} onChange={setQueue} total={set.length} shown={shown.length} groupLabel="Cargo sensor limits queue" countTestId="sensor-limits-queue-count" className="mt-2" />
       <div className="overflow-x-auto">
       <table className="mt-2 w-full text-[12.5px]" aria-label="Cargo sensor limits by client">

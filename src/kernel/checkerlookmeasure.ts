@@ -9,7 +9,11 @@ export interface Rate { caught: number; of: number; pct: number; lo: number; hi:
 export interface LookScore {
   kinds: { kind: string; planted: number; rules: Rate; look: Rate; both: Rate }[];
   planted: { rules: Rate; look: Rate; both: Rate };
+  inOrder: { kind: string; cases: number; rules: Rate; look: Rate; both: Rate }[];
   falseAlarms: { rules: Rate; look: Rate; both: Rate };
+  /** What the look adds over the rules alone: planted caught only by the look, and in-order cases alarmed only
+   *  by the look. This is the gain a live round has to justify against its cost and false alarms. */
+  addedByLook: { planted: Rate; falseAlarms: Rate };
   unreadable: number;
   cost: { totalUsd: number; perCaseUsd: number; timed: number; meanMs: number; slowestMs: number };
 }
@@ -46,27 +50,41 @@ export function scoreLookReplies(cases: readonly LookCase[]): LookScore {
     meanMs: timed.length ? Math.round(timed.reduce((a, c) => a + (c.ms ?? 0), 0) / timed.length) : 0,
     slowestMs: timed.length ? Math.max(...timed.map((c) => c.ms ?? 0)) : 0,
   };
-  return { kinds, planted: tally(planted), falseAlarms: tally(scored.filter((c) => !c.planted)), unreadable: scored.filter((c) => c.unreadable).length, cost };
+  const fine = scored.filter((c) => !c.planted);
+  const inOrder = [...new Set(fine.map((c) => c.kind))].sort().map((kind) => {
+    const rows = fine.filter((c) => c.kind === kind);
+    return { kind, cases: rows.length, ...tally(rows) };
+  });
+  const added = (rows: typeof scored) => rate(rows.filter((r) => r.lookCaught && !r.rulesCaught).length, rows.length);
+  return { kinds, planted: tally(planted), inOrder, falseAlarms: tally(fine), addedByLook: { planted: added(planted), falseAlarms: added(fine) }, unreadable: scored.filter((c) => c.unreadable).length, cost };
 }
 
 /** The round as a table to post or file. The source must be declared: a stand-in score read as a live one would be a
- *  wrong number with a confident face, so the report says which it is in its first line and never defaults. */
+ *  wrong number with a confident face, so the report says which it is in its first line, on every score line (an
+ *  excerpt must not lose the label), and never defaults. */
 export function lookScoreReport(score: LookScore, source: 'stand-in' | 'live'): string {
+  const tag = source === 'live' ? '(live)' : '(stand-in)';
   const r = (x: Rate) => (x.of ? `${x.caught}/${x.of} (${x.pct}%, 95% ${x.lo}–${x.hi})` : 'none');
-  const row = (name: string, t: { rules: Rate; look: Rate; both: Rate }) => `| ${name} | ${r(t.rules)} | ${r(t.look)} | ${r(t.both)} |`;
+  const row = (name: string, t: { rules: Rate; look: Rate; both: Rate }) => `| ${name} ${tag} | ${r(t.rules)} | ${r(t.look)} | ${r(t.both)} |`;
   const cost = score.cost.timed || score.cost.totalUsd
-    ? `Cost $${score.cost.totalUsd} in all, $${score.cost.perCaseUsd} a case; time mean ${score.cost.meanMs} ms, slowest ${score.cost.slowestMs} ms over ${score.cost.timed} timed replies.`
-    : 'Cost and time were not supplied, so none is shown.';
+    ? `Cost ${tag} $${score.cost.totalUsd} in all, $${score.cost.perCaseUsd} a case; time mean ${score.cost.meanMs} ms, slowest ${score.cost.slowestMs} ms over ${score.cost.timed} timed replies.`
+    : `Cost and time ${tag} were not supplied, so none is shown.`;
   return [
     source === 'live' ? 'Claude look, live replies.' : 'Claude look, stand-in replies only: this measures the scoring, not Claude.',
     '',
-    '| Planted kind | Rules alone | Look alone | Both |',
+    `| Planted kind ${tag} | Rules alone | Look alone | Both |`,
     '|---|---|---|---|',
     ...score.kinds.map((k) => row(k.kind, k)),
     row('**All planted**', score.planted),
     '',
-    `False alarms on in-order cases: rules ${r(score.falseAlarms.rules)}, look ${r(score.falseAlarms.look)}, both ${r(score.falseAlarms.both)}.`,
-    `Unreadable replies: ${score.unreadable}.`,
+    `| In-order kind ${tag} | Rules alone | Look alone | Both |`,
+    '|---|---|---|---|',
+    ...score.inOrder.map((k) => row(k.kind, k)),
+    row('**All in-order**', score.falseAlarms),
+    '',
+    `False alarms on in-order cases ${tag}: rules ${r(score.falseAlarms.rules)}, look ${r(score.falseAlarms.look)}, both ${r(score.falseAlarms.both)}.`,
+    `What the look adds over the rules ${tag}: ${r(score.addedByLook.planted)} planted caught only by the look; ${r(score.addedByLook.falseAlarms)} in-order alarmed only by the look.`,
+    `Unreadable replies ${tag}: ${score.unreadable}.`,
     cost,
   ].join('\n');
 }
