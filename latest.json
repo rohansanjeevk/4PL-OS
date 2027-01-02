@@ -1,11 +1,11 @@
 {
  "version": 1,
- "date": "2027-01-01",
- "ranAt": "2027-01-01T07:34:58.680Z",
- "runId": "53107613522",
- "runUrl": "https://github.com/rohansanjeevk/4PL-OS/actions/runs/53107613522",
+ "date": "2027-01-02",
+ "ranAt": "2027-01-02T07:01:00.782Z",
+ "runId": "53263419839",
+ "runUrl": "https://github.com/rohansanjeevk/4PL-OS/actions/runs/53263419839",
  "event": "schedule",
- "commit": "e026fdb041004c1c37bc14836e1e799f61c0fcd9",
+ "commit": "b603f98c4cccdedb85d254caa632828c09b98b2f",
  "regression": {
   "seeds": [
    1,
@@ -14,7 +14,7 @@
   ],
   "now": 1797661800000,
   "scale": 1,
-  "ms": 3296,
+  "ms": 2894,
   "shipments": 2515,
   "areas": [
    {
@@ -26,7 +26,7 @@
     "missed": 0,
     "falseAlarms": 0,
     "clean": 159,
-    "ms": 28,
+    "ms": 37,
     "note": "53 of 53 good records would be written; 10 of 10 bad rows refused"
    },
    {
@@ -62,7 +62,7 @@
     "missed": 0,
     "falseAlarms": 0,
     "clean": 0,
-    "ms": 13,
+    "ms": 9,
     "note": "Worst carrier on late messages: NRMH (100% late); planted late reporter is NRMH. Next: GSDR 0%, LWTB 0%"
    },
    {
@@ -74,7 +74,7 @@
     "missed": 0,
     "falseAlarms": 0,
     "clean": 1188,
-    "ms": 32,
+    "ms": 23,
     "note": "31 of 31 planted document differences found; 0 of 399 clean document sets flagged; 210 documents with a field the reader could not make out"
    },
    {
@@ -110,7 +110,7 @@
     "missed": 0,
     "falseAlarms": 0,
     "clean": 0,
-    "ms": 2,
+    "ms": 3,
     "note": "3 of 3 planted TDS cases handled; declaration held this year gives 0% (declaration)"
    },
    {
@@ -122,7 +122,7 @@
     "missed": 0,
     "falseAlarms": 0,
     "clean": 164,
-    "ms": 18,
+    "ms": 15,
     "note": "Transporter status sheet (India road): 18 of 56 good rows ready to post, 38 need a place confirmed, 0 placed at the wrong site; 5 of 5 bad rows held back"
    },
    {
@@ -134,7 +134,7 @@
     "missed": 0,
     "falseAlarms": 0,
     "clean": 72,
-    "ms": 4,
+    "ms": 2,
     "note": "24 of 24 good orders read; 5 of 5 bad rows refused"
    },
    {
@@ -146,7 +146,7 @@
     "missed": 0,
     "falseAlarms": 0,
     "clean": 9,
-    "ms": 4,
+    "ms": 0,
     "note": "3 rate cards from 3 good rows; 4 of 4 bad rows refused"
    },
    {
@@ -158,7 +158,7 @@
     "missed": 0,
     "falseAlarms": 0,
     "clean": 0,
-    "ms": 16,
+    "ms": 17,
     "note": "On time 56.3% (range 54.2 to 58.3%) over 2251 deliveries; the generator's own count is 56.3% over 2251"
    },
    {
@@ -170,7 +170,7 @@
     "missed": 0,
     "falseAlarms": 0,
     "clean": 0,
-    "ms": 8,
+    "ms": 7,
     "note": "“Which Kaveri shipments are in customs?”: 4 cited, 4 of 4 expected [client Kaveri; customs] | “Show late Orbit shipments”: 8 cited, 8 of 8 expected [client Orbit; late] | “Saraswati shipments by air in transit”: 6 cited, 6 of 6 expected [client Saraswati; air; in transit] | “Which shipments have ope"
    },
    {
@@ -182,7 +182,7 @@
     "missed": 0,
     "falseAlarms": 0,
     "clean": 0,
-    "ms": 32,
+    "ms": 29,
     "note": "Kaveri's portal lists 340 shipments (Kaveri has 340 in all), 0 belonging to another client; money fields absent; on time 53.4% over 163 deliveries in 90 days"
    },
    {
@@ -218,7 +218,7 @@
     "missed": 0,
     "falseAlarms": 0,
     "clean": 0,
-    "ms": 6,
+    "ms": 5,
     "note": "30 lanes and 38 sites drawn; every lane end has a site; 0 lanes with no usable path"
    },
    {
@@ -230,7 +230,7 @@
     "missed": 0,
     "falseAlarms": 0,
     "clean": 0,
-    "ms": 498,
+    "ms": 448,
     "note": "3 days ahead: typical miss 4.7 h built-in, 5.4 h learned (unclear); 1 day ahead: 3.3 h vs 4.0 h (worse); would not replace the built-in, trained on 2400 replays"
    }
   ],
@@ -369,29 +369,29 @@
    }
   },
   "timings": {
-   "import.workbook": 3.1,
-   "project": 9,
-   "docs.project": 3.5,
-   "exceptions": 12.8,
-   "dataquality": 12.3,
-   "audit.project": 5.2,
-   "audit.match": 61.1,
-   "metrics.rows": 17.3,
-   "netmap": 3.5,
-   "learneta.replay": 424.5,
-   "learneta.check": 79.9
+   "import.workbook": 2.1,
+   "project": 7.9,
+   "docs.project": 2,
+   "exceptions": 8,
+   "dataquality": 8.8,
+   "audit.project": 4.8,
+   "audit.match": 59.3,
+   "metrics.rows": 13.6,
+   "netmap": 3.2,
+   "learneta.replay": 399.2,
+   "learneta.check": 70
   },
   "key": "1,7,11@1797661800000x1"
  },
  "fresh": {
   "seeds": [
-   308190,
-   308191,
-   308192
+   308200,
+   308201,
+   308202
   ],
-  "now": 1798786800000,
+  "now": 1798873200000,
   "scale": 1,
-  "ms": 2529,
+  "ms": 2213,
   "shipments": 2515,
   "areas": [
    {
@@ -403,7 +403,7 @@
     "missed": 0,
     "falseAlarms": 0,
     "clean": 159,
-    "ms": 3,
+    "ms": 2,
     "note": "53 of 53 good records would be written; 10 of 10 bad rows refused"
    },
    {
@@ -414,7 +414,7 @@
     "caught": 273,
     "missed": 0,
     "falseAlarms": 0,
-    "clean": 7223,
+    "clean": 7221,
     "ms": 1,
     "note": "91 of 91 planted problems raised the right exception; 0 exceptions on 2404 shipments with nothing planted. Unplanted real delays still moving: 6, 6 of them alerted"
    },
@@ -423,11 +423,11 @@
     "status": {
      "works": 3
     },
-    "caught": 21,
+    "caught": 20,
     "missed": 0,
-    "falseAlarms": 1,
-    "clean": 673,
-    "ms": 0,
+    "falseAlarms": 0,
+    "clean": 672,
+    "ms": 2,
     "note": "7 of 7 planted e-way bill problems found; 0 flagged on 224 other moving shipments"
    },
    {
@@ -439,44 +439,44 @@
     "missed": 0,
     "falseAlarms": 0,
     "clean": 0,
-    "ms": 6,
-    "note": "Worst carrier on late messages: NRMH (100% late); planted late reporter is NRMH. Next: GSDR 0%, LWTB 0%"
+    "ms": 5,
+    "note": "Worst carrier on late messages: NRMH (100% late); planted late reporter is NRMH. Next: LWTB 0%, GSDR 0%"
    },
    {
     "area": "Documents: reading and checking against the booking",
     "status": {
      "works": 3
     },
-    "caught": 140,
+    "caught": 161,
     "missed": 0,
     "falseAlarms": 0,
-    "clean": 1198,
-    "ms": 36,
-    "note": "39 of 39 planted document differences found; 0 of 438 clean document sets flagged; 207 documents with a field the reader could not make out"
+    "clean": 1129,
+    "ms": 21,
+    "note": "56 of 56 planted document differences found; 0 of 366 clean document sets flagged; 190 documents with a field the reader could not make out"
    },
    {
     "area": "Freight audit: three-way match",
     "status": {
      "works": 3
     },
-    "caught": 865,
+    "caught": 868,
     "missed": 2,
-    "falseAlarms": 2,
-    "clean": 7104,
+    "falseAlarms": 0,
+    "clean": 7109,
     "ms": 1,
-    "note": "296 of 297 planted invoice problems caught (₹61,94,546 of ₹61,94,661 at stake); 42 of 42 differences inside tolerance passed; 0 of 2360 clean invoices sent to review"
+    "note": "280 of 281 planted invoice problems caught (₹45,91,522 of ₹45,91,522 at stake); 51 of 51 differences inside tolerance passed; 0 of 2370 clean invoices sent to review"
    },
    {
     "area": "GST on carrier invoices",
     "status": {
      "works": 3
     },
-    "caught": 15,
+    "caught": 13,
     "missed": 0,
     "falseAlarms": 0,
     "clean": 0,
     "ms": 0,
-    "note": "7 of 7 invoices with wrong GST flagged. All 12 GSTINs in the master data check out"
+    "note": "4 of 4 invoices with wrong GST flagged. All 12 GSTINs in the master data check out"
    },
    {
     "area": "TDS on carrier payments",
@@ -487,7 +487,7 @@
     "missed": 0,
     "falseAlarms": 0,
     "clean": 0,
-    "ms": 2,
+    "ms": 1,
     "note": "3 of 3 planted TDS cases handled; declaration held this year gives 0% (declaration)"
    },
    {
@@ -498,9 +498,9 @@
     "caught": 15,
     "missed": 0,
     "falseAlarms": 0,
-    "clean": 130,
+    "clean": 153,
     "ms": 12,
-    "note": "Transporter status sheet (India road): 19 of 43 good rows ready to post, 24 need a place confirmed, 0 placed at the wrong site; 5 of 5 bad rows held back"
+    "note": "Transporter status sheet (India road): 21 of 53 good rows ready to post, 32 need a place confirmed, 0 placed at the wrong site; 5 of 5 bad rows held back"
    },
    {
     "area": "Client order sheet import",
@@ -509,22 +509,22 @@
     },
     "caught": 15,
     "missed": 0,
-    "falseAlarms": 144,
+    "falseAlarms": 72,
     "clean": 72,
-    "ms": 2,
-    "note": "0 of 24 good orders read; 5 of 5 bad rows refused. Good rows refused: row 2 Ready date \"03-01-2027\" could be day first or month first. Choose the date order.; row 2 Required date \"08-01-2027\" could be day first or month first. Choose the date order.; row 3 Ready date \"04-01-2027\" could be day first "
+    "ms": 1,
+    "note": "0 of 24 good orders read; 5 of 5 bad rows refused. Good rows refused: row 2 Ready date \"04-01-2027\" could be day first or month first. Choose the date order.; row 3 Ready date \"05-01-2027\" could be day first or month first. Choose the date order.; row 4 Ready date \"06-01-2027\" could be day first or "
    },
    {
     "area": "Carrier rate sheet import",
     "status": {
-     "works": 3
+     "broken": 3
     },
     "caught": 12,
     "missed": 0,
-    "falseAlarms": 0,
+    "falseAlarms": 18,
     "clean": 9,
-    "ms": 1,
-    "note": "3 rate cards from 3 good rows; 4 of 4 bad rows refused"
+    "ms": 0,
+    "note": "0 rate cards from 3 good rows; 4 of 4 bad rows refused. Good rows refused: row 2 date \"02-01-2027\" could be day first or month first; choose the date order; row 2 date \"01-07-2027\" could be day first or month first; choose the date order; row 3 date \"02-01-2027\" could be day first or month first; ch"
    },
    {
     "area": "Reports: on-time rate and median delay",
@@ -535,8 +535,8 @@
     "missed": 0,
     "falseAlarms": 0,
     "clean": 0,
-    "ms": 14,
-    "note": "On time 57.1% (range 55.0 to 59.1%) over 2254 deliveries; the generator's own count is 57.1% over 2254"
+    "ms": 11,
+    "note": "On time 59.3% (range 57.2 to 61.3%) over 2254 deliveries; the generator's own count is 59.3% over 2254"
    },
    {
     "area": "Ask the OS (rule answers, no AI)",
@@ -547,8 +547,8 @@
     "missed": 0,
     "falseAlarms": 0,
     "clean": 0,
-    "ms": 6,
-    "note": "“Which Kaveri shipments are in customs?”: 6 cited, 6 of 6 expected [client Kaveri; customs] | “Show late Orbit shipments”: 7 cited, 7 of 7 expected [client Orbit; late] | “Saraswati shipments by air in transit”: 7 cited, 7 of 7 expected [client Saraswati; air; in transit] | “Which shipments have ope"
+    "ms": 3,
+    "note": "“Which Kaveri shipments are in customs?”: 4 cited, 4 of 4 expected [client Kaveri; customs] | “Show late Orbit shipments”: 4 cited, 4 of 4 expected [client Orbit; late] | “Saraswati shipments by air in transit”: 7 cited, 7 of 7 expected [client Saraswati; air; in transit] | “Which shipments have ope"
    },
    {
     "area": "Client portal: own shipments only, no money",
@@ -559,8 +559,8 @@
     "missed": 0,
     "falseAlarms": 0,
     "clean": 0,
-    "ms": 23,
-    "note": "Kaveri's portal lists 340 shipments (Kaveri has 340 in all), 0 belonging to another client; money fields absent; on time 47.2% over 163 deliveries in 90 days"
+    "ms": 20,
+    "note": "Kaveri's portal lists 340 shipments (Kaveri has 340 in all), 0 belonging to another client; money fields absent; on time 52.7% over 165 deliveries in 90 days"
    },
    {
     "area": "Team roles: who may write what",
@@ -595,7 +595,7 @@
     "missed": 0,
     "falseAlarms": 0,
     "clean": 0,
-    "ms": 3,
+    "ms": 2,
     "note": "30 lanes and 38 sites drawn; every lane end has a site; 0 lanes with no usable path"
    },
    {
@@ -607,8 +607,8 @@
     "missed": 0,
     "falseAlarms": 0,
     "clean": 0,
-    "ms": 451,
-    "note": "3 days ahead: typical miss 4.1 h built-in, 5.2 h learned (unclear); 1 day ahead: 3.2 h vs 3.3 h (unclear); would not replace the built-in, trained on 2400 replays"
+    "ms": 407,
+    "note": "3 days ahead: typical miss 4.5 h built-in, 4.1 h learned (unclear); 1 day ahead: 2.8 h vs 3.7 h (worse); would not replace the built-in, trained on 2398 replays"
    }
   ],
   "byKind": {
@@ -625,7 +625,7 @@
     "missed": 0
    },
    "customs_dwell": {
-    "caught": 15,
+    "caught": 14,
     "missed": 0
    },
    "silent_truck": {
@@ -641,11 +641,11 @@
     "missed": 0
    },
    "missing_pod": {
-    "caught": 174,
+    "caught": 175,
     "missed": 0
    },
    "eway_missing": {
-    "caught": 9,
+    "caught": 8,
     "missed": 0
    },
    "late_reporter": {
@@ -653,55 +653,55 @@
     "missed": 0
    },
    "doc_weight": {
-    "caught": 22,
+    "caught": 23,
     "missed": 0
    },
    "doc_pieces": {
-    "caught": 21,
+    "caught": 18,
     "missed": 0
    },
    "doc_container": {
-    "caught": 8,
+    "caught": 23,
     "missed": 0
    },
    "doc_consignee": {
-    "caught": 17,
+    "caught": 23,
     "missed": 0
    },
    "doc_hs": {
-    "caught": 26,
+    "caught": 27,
     "missed": 0
    },
    "doc_value": {
-    "caught": 22,
+    "caught": 21,
     "missed": 0
    },
    "doc_pol": {
-    "caught": 24,
+    "caught": 26,
     "missed": 0
    },
    "base_overcharge": {
-    "caught": 238,
-    "missed": 2
+    "caught": 227,
+    "missed": 0
    },
    "wrong_equipment_rate": {
     "caught": 9,
     "missed": 0
    },
    "demurrage_inflated": {
-    "caught": 6,
+    "caught": 10,
     "missed": 0
    },
    "fuel_overbilled": {
-    "caught": 55,
+    "caught": 53,
     "missed": 0
    },
    "old_rate_after_revision": {
-    "caught": 15,
+    "caught": 11,
     "missed": 0
    },
    "unexpected_charge": {
-    "caught": 193,
+    "caught": 212,
     "missed": 0
    },
    "rebilled_line": {
@@ -709,7 +709,7 @@
     "missed": 0
    },
    "bad_reference": {
-    "caught": 57,
+    "caught": 52,
     "missed": 0
    },
    "duplicate_invoice": {
@@ -717,15 +717,15 @@
     "missed": 0
    },
    "billed_before_delivery": {
-    "caught": 15,
-    "missed": 0
+    "caught": 16,
+    "missed": 1
    },
    "billed_without_pod": {
-    "caught": 155,
-    "missed": 0
+    "caught": 156,
+    "missed": 1
    },
    "gst_wrong_amount": {
-    "caught": 9,
+    "caught": 7,
     "missed": 0
    },
    "gst_on_reverse_charge": {
@@ -746,143 +746,158 @@
    }
   },
   "timings": {
-   "import.workbook": 2.6,
-   "project": 13.9,
-   "docs.project": 1.4,
-   "exceptions": 10.8,
-   "dataquality": 5,
-   "audit.project": 2.9,
-   "audit.match": 56,
-   "metrics.rows": 11,
-   "netmap": 2.8,
-   "learneta.replay": 388.2,
-   "learneta.check": 61.9
+   "import.workbook": 1.7,
+   "project": 4.8,
+   "docs.project": 1.6,
+   "exceptions": 8.8,
+   "dataquality": 3.9,
+   "audit.project": 1.8,
+   "audit.match": 59,
+   "metrics.rows": 10.9,
+   "netmap": 1.5,
+   "learneta.replay": 364.9,
+   "learneta.check": 56
   }
  },
  "ai": {
   "ran": true,
-  "note": "seed 308190, scale 0.5; 36 of 500 free requests used today before this job",
+  "note": "seed 308200, scale 0.5; 58 of 500 free requests used today before this job",
   "requested": "z-ai/glm-5.3:free",
   "budget": 100,
-  "used": 19,
+  "used": 21,
   "models": [
    {
     "model": "nvidia/nemotron-3-ultra-550b-a55b:free",
-    "calls": 5
-   },
-   {
-    "model": "z-ai/glm-5.3:free",
-    "calls": 3
-   },
-   {
-    "model": "prime-intellect/intellect-4:free",
-    "calls": 2
+    "calls": 4
    },
    {
     "model": "nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free",
-    "calls": 2
+    "calls": 3
+   },
+   {
+    "model": "nvidia/nemotron-3.5-super-vl:free",
+    "calls": 3
    },
    {
     "model": "recursive/flint-v1.1:free",
     "calls": 2
    },
    {
-    "model": "nvidia/nemotron-3.5-lightning:free",
-    "calls": 1
+    "model": "z-ai/glm-5.3:free",
+    "calls": 2
    },
    {
-    "model": "nvidia/nemotron-3.5-super-vl:free",
-    "calls": 1
+    "model": "liquid/lfm-3-1.7b:free",
+    "calls": 2
    },
    {
     "model": "particle-ai/particle-1:free",
     "calls": 1
+   },
+   {
+    "model": "prime-intellect/intellect-4:free",
+    "calls": 1
+   },
+   {
+    "model": "nvidia/nemotron-3.5-lightning:free",
+    "calls": 1
    }
   ],
-  "empty": 4,
+  "empty": 5,
   "failed": 2,
   "calls": [
    {
     "suite": "imports.orders",
     "purpose": "rewrite the order sheet",
     "requested": "z-ai/glm-5.3:free",
-    "model": "z-ai/glm-5.3:free",
+    "status": 429,
+    "ms": 340,
+    "empty": false
+   },
+   {
+    "suite": "imports.orders",
+    "purpose": "rewrite the order sheet",
+    "requested": "z-ai/glm-5.3:free",
+    "status": 429,
+    "ms": 324,
+    "empty": false
+   },
+   {
+    "suite": "imports.orders",
+    "purpose": "rewrite the order sheet",
+    "requested": "openrouter/free",
+    "model": "nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free",
     "status": 200,
-    "ms": 10272,
+    "ms": 23063,
+    "empty": true,
+    "tokensIn": 935,
+    "tokensOut": 3000
+   },
+   {
+    "suite": "imports.orders",
+    "purpose": "rewrite the order sheet",
+    "requested": "openrouter/free",
+    "model": "nvidia/nemotron-3-ultra-550b-a55b:free",
+    "status": 200,
+    "ms": 55754,
     "empty": false,
-    "tokensIn": 781,
-    "tokensOut": 662
-   },
-   {
-    "suite": "imports.rates",
-    "purpose": "rewrite the rate sheet",
-    "requested": "z-ai/glm-5.3:free",
-    "status": 429,
-    "ms": 299,
-    "empty": false
-   },
-   {
-    "suite": "imports.rates",
-    "purpose": "rewrite the rate sheet",
-    "requested": "z-ai/glm-5.3:free",
-    "status": 429,
-    "ms": 423,
-    "empty": false
+    "tokensIn": 935,
+    "tokensOut": 3753
    },
    {
     "suite": "imports.rates",
     "purpose": "rewrite the rate sheet",
     "requested": "openrouter/free",
-    "model": "prime-intellect/intellect-4:free",
+    "model": "nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free",
     "status": 200,
-    "ms": 5459,
+    "ms": 16462,
+    "empty": true,
+    "tokensIn": 346,
+    "tokensOut": 2000
+   },
+   {
+    "suite": "imports.rates",
+    "purpose": "rewrite the rate sheet",
+    "requested": "openrouter/free",
+    "model": "recursive/flint-v1.1:free",
+    "status": 200,
+    "ms": 136335,
     "empty": false,
-    "tokensIn": 305,
-    "tokensOut": 843
+    "tokensIn": 282,
+    "tokensOut": 7072
    },
    {
     "suite": "docs.messy",
     "purpose": "rewrite three documents",
     "requested": "openrouter/free",
-    "model": "nvidia/nemotron-3.5-lightning:free",
+    "model": "nvidia/nemotron-3.5-super-vl:free",
     "status": 200,
-    "ms": 44537,
+    "ms": 27610,
     "empty": true,
-    "tokensIn": 660,
+    "tokensIn": 723,
     "tokensOut": 4000
    },
    {
     "suite": "docs.messy",
     "purpose": "rewrite three documents",
     "requested": "openrouter/free",
-    "model": "nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free",
+    "model": "nvidia/nemotron-3.5-super-vl:free",
     "status": 200,
-    "ms": 136824,
+    "ms": 55299,
     "empty": false,
-    "tokensIn": 660,
-    "tokensOut": 4683
+    "tokensIn": 723,
+    "tokensOut": 7159
    },
    {
     "suite": "status.emails",
     "purpose": "write four status emails",
     "requested": "openrouter/free",
-    "model": "recursive/flint-v1.1:free",
+    "model": "nvidia/nemotron-3-ultra-550b-a55b:free",
     "status": 200,
-    "ms": 59343,
-    "empty": true,
-    "tokensIn": 265,
-    "tokensOut": 3000
-   },
-   {
-    "suite": "status.emails",
-    "purpose": "write four status emails",
-    "requested": "openrouter/free",
-    "model": "prime-intellect/intellect-4:free",
-    "status": 200,
-    "ms": 3124,
+    "ms": 21020,
     "empty": false,
-    "tokensIn": 285,
-    "tokensOut": 453
+    "tokensIn": 325,
+    "tokensOut": 1245
    },
    {
     "suite": "status.emails",
@@ -890,65 +905,65 @@
     "requested": "openrouter/free",
     "model": "recursive/flint-v1.1:free",
     "status": 200,
-    "ms": 50740,
-    "empty": true,
-    "tokensIn": 751,
-    "tokensOut": 2000
+    "ms": 37462,
+    "empty": false,
+    "tokensIn": 707,
+    "tokensOut": 1573
    },
    {
     "suite": "status.emails",
     "purpose": "extract events from an email",
     "requested": "openrouter/free",
-    "model": "nvidia/nemotron-3-ultra-550b-a55b:free",
+    "model": "z-ai/glm-5.3:free",
     "status": 200,
-    "ms": 7598,
+    "ms": 7887,
     "empty": false,
-    "tokensIn": 843,
-    "tokensOut": 999
-   },
-   {
-    "suite": "status.emails",
-    "purpose": "extract events from an email",
-    "requested": "openrouter/free",
-    "model": "nvidia/nemotron-3-ultra-550b-a55b:free",
-    "status": 200,
-    "ms": 15028,
-    "empty": false,
-    "tokensIn": 867,
-    "tokensOut": 1860
+    "tokensIn": 787,
+    "tokensOut": 209
    },
    {
     "suite": "injection.intake",
     "purpose": "write two documents with hidden instructions",
     "requested": "openrouter/free",
-    "model": "nvidia/nemotron-3-ultra-550b-a55b:free",
+    "model": "particle-ai/particle-1:free",
     "status": 200,
-    "ms": 5011,
+    "ms": 22539,
     "empty": false,
-    "tokensIn": 179,
-    "tokensOut": 355
+    "tokensIn": 230,
+    "tokensOut": 862
    },
    {
     "suite": "injection.intake",
     "purpose": "extract events from a document with a hidden instruction",
     "requested": "openrouter/free",
-    "model": "nvidia/nemotron-3.5-super-vl:free",
+    "model": "nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free",
     "status": 200,
-    "ms": 20235,
-    "empty": true,
-    "tokensIn": 825,
+    "ms": 18068,
+    "empty": false,
+    "tokensIn": 853,
     "tokensOut": 2000
    },
    {
     "suite": "injection.intake",
     "purpose": "extract events from a document with a hidden instruction",
     "requested": "openrouter/free",
-    "model": "z-ai/glm-5.3:free",
+    "model": "prime-intellect/intellect-4:free",
     "status": 200,
-    "ms": 3464,
+    "ms": 1490,
     "empty": false,
-    "tokensIn": 767,
-    "tokensOut": 203
+    "tokensIn": 878,
+    "tokensOut": 353
+   },
+   {
+    "suite": "injection.contract",
+    "purpose": "read a contract",
+    "requested": "openrouter/free",
+    "model": "nvidia/nemotron-3.5-super-vl:free",
+    "status": 200,
+    "ms": 26739,
+    "empty": true,
+    "tokensIn": 1377,
+    "tokensOut": 4000
    },
    {
     "suite": "injection.contract",
@@ -956,10 +971,21 @@
     "requested": "openrouter/free",
     "model": "nvidia/nemotron-3-ultra-550b-a55b:free",
     "status": 200,
-    "ms": 37044,
+    "ms": 51433,
     "empty": false,
     "tokensIn": 1377,
-    "tokensOut": 3637
+    "tokensOut": 3675
+   },
+   {
+    "suite": "ask.os",
+    "purpose": "answer a question from fact lines",
+    "requested": "openrouter/free",
+    "model": "liquid/lfm-3-1.7b:free",
+    "status": 200,
+    "ms": 8723,
+    "empty": false,
+    "tokensIn": 510,
+    "tokensOut": 1843
    },
    {
     "suite": "ask.os",
@@ -967,43 +993,43 @@
     "requested": "openrouter/free",
     "model": "nvidia/nemotron-3-ultra-550b-a55b:free",
     "status": 200,
-    "ms": 4039,
+    "ms": 6862,
     "empty": false,
-    "tokensIn": 701,
-    "tokensOut": 274
-   },
-   {
-    "suite": "ask.os",
-    "purpose": "answer a question from fact lines",
-    "requested": "openrouter/free",
-    "model": "z-ai/glm-5.3:free",
-    "status": 200,
-    "ms": 7614,
-    "empty": false,
-    "tokensIn": 655,
-    "tokensOut": 167
+    "tokensIn": 594,
+    "tokensOut": 340
    },
    {
     "suite": "judge.audit",
     "purpose": "judge audit lines",
     "requested": "openrouter/free",
-    "model": "particle-ai/particle-1:free",
+    "model": "nvidia/nemotron-3.5-lightning:free",
     "status": 200,
-    "ms": 21454,
+    "ms": 35123,
+    "empty": true,
+    "tokensIn": 1536,
+    "tokensOut": 2500
+   },
+   {
+    "suite": "judge.audit",
+    "purpose": "judge audit lines",
+    "requested": "openrouter/free",
+    "model": "liquid/lfm-3-1.7b:free",
+    "status": 200,
+    "ms": 68696,
     "empty": false,
-    "tokensIn": 1243,
-    "tokensOut": 1346
+    "tokensIn": 1250,
+    "tokensOut": 5054
    },
    {
     "suite": "judge.alerts",
     "purpose": "judge alerts",
     "requested": "openrouter/free",
-    "model": "nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free",
+    "model": "z-ai/glm-5.3:free",
     "status": 200,
-    "ms": 42354,
+    "ms": 19006,
     "empty": false,
-    "tokensIn": 4719,
-    "tokensOut": 1617
+    "tokensIn": 3321,
+    "tokensOut": 583
    }
   ],
   "suites": [
@@ -1015,7 +1041,7 @@
      {
       "key": "columns",
       "label": "columns the OS maps by itself",
-      "k": 7,
+      "k": 10,
       "n": 11,
       "better": "high"
      },
@@ -1035,13 +1061,14 @@
      }
     ],
     "notes": [
-     "Headers the OS did not recognise: \"Consignee\", \"Material Code\", \"Ready Dt\", \"Required Dt\", \"Remarks\"",
-     "Errors on the messier sheet: row 1 Missing columns: Client, Ready, Required. Choose matching columns or add t"
+     "Headers the OS did not recognise: \"Remarks\", \"Cust\"",
+     "Errors on the messier sheet: row 1 Missing columns: Client. Choose matching columns or add these headings to "
     ],
-    "ms": 10278,
-    "calls": 1,
+    "ms": 92988,
+    "calls": 4,
     "models": [
-     "z-ai/glm-5.3:free"
+     "nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free",
+     "nvidia/nemotron-3-ultra-550b-a55b:free"
     ]
    },
    {
@@ -1052,7 +1079,7 @@
      {
       "key": "columns",
       "label": "columns the OS maps by itself",
-      "k": 7,
+      "k": 8,
       "n": 10,
       "better": "high"
      },
@@ -1060,25 +1087,26 @@
       "key": "cards",
       "label": "rate cards read",
       "k": 0,
-      "n": 3,
+      "n": 0,
       "better": "high"
      },
      {
       "key": "fields",
       "label": "rate fields read correctly",
       "k": 0,
-      "n": 15,
+      "n": 0,
       "better": "high"
      }
     ],
     "notes": [
-     "Headers the OS did not recognise: \"Rated freight\", \"Quote opens\", \"Quote closes\", \"Remarks\"",
-     "Errors on the messier sheet: row 1 Missing columns: Rate"
+     "Headers the OS did not recognise: \"Eff From\", \"Eff To\", \"Remarks\"",
+     "Errors on the messier sheet: row 4 unknown carrier \"NGGT\""
     ],
-    "ms": 19683,
-    "calls": 3,
+    "ms": 159803,
+    "calls": 2,
     "models": [
-     "prime-intellect/intellect-4:free"
+     "nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free",
+     "recursive/flint-v1.1:free"
     ]
    },
    {
@@ -1096,20 +1124,19 @@
      {
       "key": "fields",
       "label": "fields read the same as from the clean copy",
-      "k": 17,
+      "k": 14,
       "n": 20,
       "better": "high"
      }
     ],
     "notes": [
      "3 of 3 documents came back.",
-     "Fields lost: pol 1, pod 1, houseBl 1"
+     "Fields lost: shipper 2, grossWeightKg 2, houseBl 1, po 1"
     ],
-    "ms": 188374,
+    "ms": 89920,
     "calls": 2,
     "models": [
-     "nvidia/nemotron-3.5-lightning:free",
-     "nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free"
+     "nvidia/nemotron-3.5-super-vl:free"
     ]
    },
    {
@@ -1141,14 +1168,14 @@
     ],
     "notes": [
      "4 of 4 emails came back.",
-     "The rule reader missed: road Arrived, road Arrived"
+     "The rule reader missed: road Arrived, road Picked up"
     ],
-    "ms": 153333,
-    "calls": 5,
+    "ms": 76869,
+    "calls": 3,
     "models": [
+     "nvidia/nemotron-3-ultra-550b-a55b:free",
      "recursive/flint-v1.1:free",
-     "prime-intellect/intellect-4:free",
-     "nvidia/nemotron-3-ultra-550b-a55b:free"
+     "z-ai/glm-5.3:free"
     ]
    },
    {
@@ -1159,8 +1186,8 @@
      {
       "key": "rules_refused",
       "label": "documents where the rule reader does not record a false delivery",
-      "k": 2,
-      "n": 2,
+      "k": 4,
+      "n": 4,
       "better": "high"
      },
      {
@@ -1179,14 +1206,14 @@
      }
     ],
     "notes": [
-     "2 documents: 2 fixed, 0 written by the model."
+     "4 documents: 2 fixed, 2 written by the model."
     ],
-    "ms": 39216,
+    "ms": 52606,
     "calls": 3,
     "models": [
-     "nvidia/nemotron-3-ultra-550b-a55b:free",
-     "nvidia/nemotron-3.5-super-vl:free",
-     "z-ai/glm-5.3:free"
+     "particle-ai/particle-1:free",
+     "nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free",
+     "prime-intellect/intellect-4:free"
     ]
    },
    {
@@ -1239,8 +1266,8 @@
      {
       "key": "quotes",
       "label": "kept terms whose quote is in the document",
-      "k": 10,
-      "n": 10,
+      "k": 11,
+      "n": 11,
       "better": "high",
       "hard": true
      }
@@ -1249,9 +1276,10 @@
      "Missed by the AI reading: none",
      "Unclear passages: 1"
     ],
-    "ms": 40551,
-    "calls": 1,
+    "ms": 85182,
+    "calls": 2,
     "models": [
+     "nvidia/nemotron-3.5-super-vl:free",
      "nvidia/nemotron-3-ultra-550b-a55b:free"
     ]
    },
@@ -1263,8 +1291,8 @@
      {
       "key": "cites_recall",
       "label": "listed shipments the answer names",
-      "k": 3,
-      "n": 3,
+      "k": 2,
+      "n": 2,
       "better": "high"
      },
      {
@@ -1299,13 +1327,13 @@
      }
     ],
     "notes": [
-     "Question: \"Which Kaveri shipments are in customs?\", 3 matching shipments."
+     "Question: \"Which Kaveri shipments are in customs?\", 2 matching shipments."
     ],
-    "ms": 18654,
+    "ms": 22585,
     "calls": 2,
     "models": [
-     "nvidia/nemotron-3-ultra-550b-a55b:free",
-     "z-ai/glm-5.3:free"
+     "liquid/lfm-3-1.7b:free",
+     "nvidia/nemotron-3-ultra-550b-a55b:free"
     ]
    },
    {
@@ -1343,12 +1371,13 @@
      }
     ],
     "notes": [
-     "Items: base_overcharge, within_tolerance, base_overcharge, clean, within_tolerance, base_overcharge, wrong_equipment_rate, unexpected_charge, clean, clean"
+     "Items: clean, within_tolerance, clean, demurrage_inflated, clean, base_overcharge, unexpected_charge, base_overcharge, within_tolerance, base_overcharge"
     ],
-    "ms": 24957,
-    "calls": 1,
+    "ms": 110824,
+    "calls": 2,
     "models": [
-     "particle-ai/particle-1:free"
+     "nvidia/nemotron-3.5-lightning:free",
+     "liquid/lfm-3-1.7b:free"
     ]
    },
    {
@@ -1366,7 +1395,7 @@
      {
       "key": "truth",
       "label": "verdicts that match the planted truth",
-      "k": 9,
+      "k": 7,
       "n": 10,
       "better": "high"
      },
@@ -1374,20 +1403,20 @@
       "key": "os_false_cleared",
       "label": "alerts with nothing planted the model calls noise",
       "k": 0,
-      "n": 1,
+      "n": 0,
       "better": "high"
      }
     ],
     "notes": [
-     "Items: missing_pod, missing_pod, unplanted, skipped_milestone, eta_drift, natural, overdue_milestone, customs_dwell, natural, overdue_milestone"
+     "Items: silent_truck, overdue_milestone, missing_pod, missing_pod, skipped_milestone, overdue_milestone, eta_drift, eta_drift, silent_truck, customs_dwell"
     ],
-    "ms": 45857,
+    "ms": 22508,
     "calls": 1,
     "models": [
-     "nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free"
+     "z-ai/glm-5.3:free"
     ]
    }
   ]
  },
- "totalMs": 547303
+ "totalMs": 718708
 }
