@@ -42,7 +42,7 @@ jobs:
     outputs:
       found: ${{ steps.mine.outputs.found }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           persist-credentials: false
       - uses: ./.github/actions/setup
@@ -53,7 +53,7 @@ jobs:
           TP_BUDGET: ${{ inputs.budget }}
           TP_MODEL: ${{ inputs.model }}
         run: pnpm test:mining
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: mining
           path: tests/program/out/
@@ -71,7 +71,7 @@ jobs:
       GH_TOKEN: ${{ github.token }}
       REPO: ${{ github.repository }}
     steps:
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with:
           name: mining
           path: out

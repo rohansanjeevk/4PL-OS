@@ -154,7 +154,7 @@ jobs:
     environment:
       name: github-pages
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           sparse-checkout: scripts
       - name: Build the page from the uptime record and the incidents
@@ -165,7 +165,7 @@ jobs:
           git fetch -q --depth=1 origin status-data && git archive FETCH_HEAD checks | tar -x || mkdir -p checks
           gh issue list --label incident --state all --limit 200 --json number,createdAt,closedAt,author,body,comments > incidents.json || echo '[]' > incidents.json
           node scripts/status-page.mjs checks incidents.json site
-      - uses: actions/upload-pages-artifact@v3
+      - uses: actions/upload-pages-artifact@v5
         with:
           path: site
-      - uses: actions/deploy-pages@v4
+      - uses: actions/deploy-pages@v5
