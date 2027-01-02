@@ -3,7 +3,8 @@ import type { WmsState, WmsPick, WmsPallet } from './wms';
 import type { TeamKind } from './teamkind';
 import type { Workspace } from './work';
 
-export interface PracticePickContention { customerId: string; sku: string; remainingPallets: number; storedPallets: number }
+export interface PracticePickOrderRef { pickId: string; orderRef: string }
+export interface PracticePickContention { customerId: string; sku: string; remainingPallets: number; storedPallets: number; orders: PracticePickOrderRef[] }
 interface Demand { remaining: number; picks: Set<string>; unknown: boolean }
 
 /** A warning is not a reservation or a decision about which list gets stock. */
@@ -19,12 +20,13 @@ export function practicePickContention(st: WmsState, ws: Workspace, teamKind: Te
     const allPicks = picksByCustomer.get(customer.id) ?? [];
     const pallets = stockByCustomer.get(customer.id) ?? [];
     const isPracticePallet = (p: { customerId: string; site: string; asnId: string }) => p.customerId === customer.id && p.site === customer.site && st.asns.get(p.asnId)?.customerId === customer.id && st.asns.get(p.asnId)?.simulated === true;
-    if (new Set(allPicks.map((p) => p.pickId)).size !== allPicks.length || allPicks.some((p) => p.simulated !== true || !['open', 'picking', 'picked', 'dispatched'].includes(p.status) || !Array.isArray(p.lines) || !Array.isArray(p.picked) || p.lines.some((l) => typeof l.sku !== 'string' || !l.sku.trim()) || p.picked.some((x) => !isPracticePallet(x) || !p.lines.some((l) => l.sku === x.sku))) || pallets.some((p) => !isPracticePallet(p) || typeof p.sku !== 'string' || !p.sku.trim())) continue;
+    if (new Set(allPicks.map((p) => p.pickId)).size !== allPicks.length || allPicks.some((p) => p.simulated !== true || typeof p.pickId !== 'string' || !p.pickId.trim() || typeof p.orderRef !== 'string' || !['open', 'picking', 'picked', 'dispatched'].includes(p.status) || !Array.isArray(p.lines) || !Array.isArray(p.picked) || p.lines.some((l) => typeof l.sku !== 'string' || !l.sku.trim()) || p.picked.some((x) => !isPracticePallet(x) || !p.lines.some((l) => l.sku === x.sku))) || pallets.some((p) => !isPracticePallet(p) || typeof p.sku !== 'string' || !p.sku.trim())) continue;
     const locations = pallets.map((p) => JSON.stringify([p.site, p.location]));
     if (new Set(locations).size !== locations.length) continue;
     const palletKeys = [...pallets, ...allPicks.flatMap((p) => p.picked)].map((p) => JSON.stringify([p.site, p.location, p.asnId, p.at]));
     if (new Set(palletKeys).size !== palletKeys.length) continue;
     const active = allPicks.filter((p) => p.status === 'open' || p.status === 'picking');
+    const activeById = new Map(active.map((p) => [p.pickId, p]));
     const demand = new Map<string, Demand>();
     const stored = new Map<string, number>();
     for (const p of pallets) stored.set(p.sku, (stored.get(p.sku) ?? 0) + 1);
@@ -51,7 +53,10 @@ export function practicePickContention(st: WmsState, ws: Workspace, teamKind: Te
     for (const [sku, item] of demand) {
       if (item.unknown || item.picks.size < 2) continue;
       const storedPallets = stored.get(sku) ?? 0;
-      if (item.remaining > storedPallets) out.push({ customerId: customer.id, sku, remainingPallets: item.remaining, storedPallets });
+      if (item.remaining > storedPallets) {
+        const orders = [...item.picks].map((id) => ({ pickId: id, orderRef: activeById.get(id)!.orderRef.trim() })).sort((a, b) => a.orderRef.localeCompare(b.orderRef) || a.pickId.localeCompare(b.pickId));
+        out.push({ customerId: customer.id, sku, remainingPallets: item.remaining, storedPallets, orders });
+      }
     }
   }
   return out;
