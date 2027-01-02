@@ -44,7 +44,7 @@ import { projectDocks } from './docks';
 import { projectWeather, warningErrors, type WarningEntry, type WeatherWarning } from './weather';
 import { projectContracts, withContractPenalties, withContractTargets, type ContractState } from './contractseam';
 import { blockedCarriers, blockText, projectOnboarding, type Block, type Onboarding } from './onboarding';
-import { activeDisruptions, projectSupply, supplierHits, supplyRisk, type SupplyMap, type SupplyRisk } from './suppliers';
+import { activeDisruptions, projectSupply, supplierHits, supplyRisk, type SupplyMap, type SupplyRisk } from './supplyseam';
 import { projectInventory } from './inventory';
 import { ordersByShipment } from './stock';
 import { allows, lower, refused, roleForEvent, RoleError, type Role } from './roles';

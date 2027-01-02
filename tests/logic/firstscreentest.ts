@@ -230,3 +230,8 @@ ok('the learned ETA training arrives with its screen', reaches('src/kernel/learn
 // projection and the booking comparison from kernel/docseam.ts, so no static import may
 // reach docs.ts from the entry.
 ok('the document reader arrives on demand', reaches('src/kernel/docs.ts') === '', reaches('src/kernel/docs.ts'));
+
+// Supplier risk (#2123) concentration and the sample map are only shown on the Supplier risk
+// screens: the kernel reads the supplier map and lines at risk from kernel/supplyseam.ts, so
+// no static import may reach suppliers.ts from the entry.
+ok('the supplier concentration arrives with its screens', reaches('src/kernel/suppliers.ts') === '', reaches('src/kernel/suppliers.ts'));

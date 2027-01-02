@@ -250,8 +250,8 @@ export type KernelEvent =
   | (Base & import('./sqltables').QueryEvent)
   | (Base & import('./stock').StockEvent)
   | (Base & import('./stockpolicy').StockPolicyEvent) // inventory optimisation: recorded inputs, service levels, policy proposals and decisions (#714)
-  | (Base & import('./suppliers').SupplierEvent)
   | (Base & import('./supplyplan').SupplyPlanEvent) // supply planning: sources, supplier commitments, gap options chosen (#713)
+  | (Base & import('./supplyseam').SupplierEvent)
   | (Base & import('./surcharges').SurchargeEvent)
   | (Base & import('./tariff').TariffEvent) // the customs tariff, exemptions and the shipments that claim them (#460)
   | (Base & import('./taxmarkets').TaxMarketEvent) // billing entities and tax rates beyond India (#559), admin only
