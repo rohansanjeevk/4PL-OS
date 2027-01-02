@@ -1266,6 +1266,9 @@ export function KernelProvider({ children, backend: prepared }: { children: Reac
     if (sharedNo) throw new clock.ClockRefused(sharedNo);
     // a taught routine (#1190) is written only as its own code writes it now, test on past cases included
     if (isTaughtDoc(written)) (await import('./agents/taught')).guardTaught(written, teachCtx.current());
+    // the Carrier desk's counter-offers (#1185) load on demand (#2123) here, beside the other loads and
+    // before the checks below, so nothing is awaited between those checks and `held`
+    const negotiation = pending.some(isNegotiationEvent) ? await import('./negotiation') : null;
     const byAgent = isAgentDoc(written);
     if (byAgent) {
       const mods = await loadDuties(dutiesIn(written));
@@ -1277,10 +1280,7 @@ export function KernelProvider({ children, backend: prepared }: { children: Reac
     // the booking agent's limits (#1173): a booking event is written only when the log and the limits allow exactly it
     const booking = pending.some((e) => isBookingEvent(e) || isNegotiationEvent(e));
     if (booking) {
-      // its counter-offers (#1185) load on demand (#2123), before the first guard runs, so every
-      // negotiation event is still checked exactly as now, in the same order, before it is written,
-      // with nothing awaited between the guards and `held`
-      const negotiation = pending.some(isNegotiationEvent) ? await import('./negotiation') : null;
+      // every negotiation event is still checked exactly as now, in the same order, before it is written
       guardBooking(pending as KernelEvent[], bookingCtx.current());
       // the approval beside a counter-offer has passed the agents' gate above
       negotiation?.guardNegotiation(pending as KernelEvent[], bookingCtx.current(), (e) => e.type === 'AGENT_DECIDED' || e.type === 'AGENT_DONE');
