@@ -1,6 +1,8 @@
 // The shapes marks take beside their colour (#1537): each about its own middle, about as large as the circle it stands for.
 import { ok, done } from './_ok';
 import { DOT_SHAPE, markCorners, markPath, triangleSdf } from '../../src/ui/markshape';
+import { PARTICLE } from '../../src/kernel/processflow';
+import { particleShape } from '../../src/ui/viz/particles';
 
 const area = (p: [number, number][]) => Math.abs(p.reduce((a, [x, y], i) => a + x * p[(i + 1) % p.length][1] - p[(i + 1) % p.length][0] * y, 0) / 2);
 for (const [shape, n] of [['triangle', 3], ['diamond', 4]] as const) {
@@ -24,4 +26,5 @@ ok('nothing solid reaches the edge of its picture', wide(tri, -tri.height / 2) =
 const hollow = triangleSdf(24, 2);
 ok('the ring is an outline: clear in its middle, solid on its foot', at(hollow, 0, 0) < SOLID && at(hollow, 0, 12) >= SOLID - 32 && wide(hollow, 11.5) > 30, String(wide(hollow, 11.5)));
 ok('a dot changes shape by its own classes, and a circle needs none', DOT_SHAPE.circle === '' && DOT_SHAPE.triangle.includes('clip-path') && DOT_SHAPE.diamond.includes('clip-path') && DOT_SHAPE.triangle !== DOT_SHAPE.diamond);
+ok('process-flow overdue particles are triangles, waiting and ordinary particles circles', particleShape(PARTICLE.overdue) === 'triangle' && particleShape(PARTICLE.waiting) === 'circle' && particleShape(PARTICLE.item) === 'circle' && particleShape(PARTICLE.stream) === 'circle');
 done();

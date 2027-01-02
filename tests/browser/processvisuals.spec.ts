@@ -26,6 +26,8 @@ test('process flow: live dots from the hub, a table, a still frame and a stage l
   await expect(flow.getByTestId('flow-drawer')).toHaveText(/Drawn with WebGPU|Drawn with WebGL|Drawn in 2D|could not start/, { timeout: 30_000 });
   await expect(flow.getByTestId('flow-legend')).toContainText(/Each dot is (one item|up to \d+ items)/);
   await expect(flow.getByTestId('flow-legend')).toContainText('Simulated data');
+  await expect(flow.getByTestId('flow-legend').locator('[data-shape="triangle"]')).toHaveCount(1);
+  await expect(flow.getByTestId('flow-legend').locator('[data-shape="circle"]')).toHaveCount(2);
   // the stage counts are the card's own (the simulator keeps moving, so both are read together)
   const countOf = async (loc: import('@playwright/test').Locator) => /(\d+) not acknowledged/.exec(await loc.innerText())?.[1];
   await expect
