@@ -19,7 +19,13 @@
     <meta name="twitter:card" content="summary_large_image" />
   </head>
   <body>
-    <div id="root"></div>
+    <!-- shown only while the page has not started, and not in its first seconds; the page takes its place -->
+    <style>
+      .slow { visibility: hidden; margin: 0; padding: 24px; font: 18px/1.4 system-ui, sans-serif; animation: slow 0s 8s forwards; }
+      .slow a { text-decoration: underline; }
+      @keyframes slow { to { visibility: visible; } }
+    </style>
+    <div id="root"><p class="slow">This page is still loading. If nothing appears, check your connection and <a href="">reload the page</a>.</p></div>
     <noscript>This page reads your list inside your browser, so it needs JavaScript switched on.</noscript>
     <script type="module" src="/src/late/main.tsx"></script>
   </body>

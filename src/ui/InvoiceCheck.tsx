@@ -8,13 +8,14 @@
 // clears them, and the browser asks first. Invoices may also be PDFs (#1349): their text, or a scan's by OCR, is read in the
 // page into rows (kernel/prospectpdf.ts) that a person confirms (ProspectPdf.tsx) before they count as the invoice file.
 // It takes no kernel and no store, so it cannot write to them.
-import { lazy, Suspense, useEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from 'react';
+import { Suspense, useEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from 'react';
 import { auditProspect, FINDING_LABEL, headline, PROSPECT_FIELDS, prospectColumns, prospectMissing, readProspectInvoices, readProspectRates, readProspectShipments, reportSheets, type ProspectFile, type ProspectLeg, type ProspectLine, type ProspectPack, type ProspectRate, type ProspectRead, type ProspectReport } from '@/kernel/prospect';
 import { SAMPLE_PROSPECT, sampleProspect } from '@/kernel/prospectsample';
 import { toWorkbook, type SheetMapping } from '@/kernel/sheets';
 import { money } from '@/kernel/audit';
 import type { PdfFile } from '@/kernel/prospectpdf';
 import type { PdfAgreement } from '@/kernel/prospectratespdf';
+import { lazyAgain, LoadAgain } from './again';
 import { Btn, cx, Stat, Waiting } from './bits';
 import { OwnOpen } from './OwnOpen';
 import { ExportXlsx, loadXlsx, NoReader, readFileRows, saveFile } from './xlsx';
@@ -26,8 +27,8 @@ import { chooseColumn, type GaveWay } from './columnchoice';
 import { FILE_HELP, labelOf, plainly, termsIn } from './freightwords';
 
 // only a prospect with PDFs needs the reader and its table
-const PdfReview = lazy(() => import('./ProspectPdf').then((m) => ({ default: m.PdfReview })));
-const RatesReview = lazy(() => import('./ProspectRatesPdf').then((m) => ({ default: m.RatesReview })));
+const PdfReview = lazyAgain(() => import('./ProspectPdf').then((m) => ({ default: m.PdfReview })));
+const RatesReview = lazyAgain(() => import('./ProspectRatesPdf').then((m) => ({ default: m.RatesReview })));
 
 type Slot = {
   name: string;
@@ -168,8 +169,9 @@ export function InvoiceCheck({ now, samples, ratesOptional = false, words, runSa
   // a rate file that was chosen has to be readable, even where none is needed
   const ready = !!reads.invoices?.items.length && (st.files.rates || !ratesOptional ? !!reads.rates?.items.length : true) && !reads.invoices?.refused && !reads.rates?.refused && !st.review && !st.rateReview;
 
+  // the reader itself is loaded before any file is opened: when it does not arrive, no file is to blame for it
   const readPdfs = async (files: { name: string; blob: Blob }[], sample: boolean) => {
-    const [{ readPdfPlaced, PdfRefused }, { addPdfFiles, readInvoicePdf }] = await Promise.all([import('@/kernel/docscan'), import('@/kernel/prospectpdf')]);
+    const [{ readPdfPlaced, PdfRefused }, { addPdfFiles, readInvoicePdf }] = await Promise.all([import('@/kernel/docscan').then(async (m) => (await m.loadPdfJs(), m)), import('@/kernel/prospectpdf')]);
     const read: PdfFile[] = [];
     const blobs: Record<string, Blob> = {};
     for (const [i, { name, blob }] of files.entries()) {
@@ -192,7 +194,7 @@ export function InvoiceCheck({ now, samples, ratesOptional = false, words, runSa
   };
   // rate agreements the same way (#1402): read in the page, and no part of the audit until a person confirms the rows
   const readRatePdfs = async (files: { name: string; blob: Blob }[], sample: boolean) => {
-    const [{ readPdfPlaced, PdfRefused }, { addRatePdfs, readRatesPdf }] = await Promise.all([import('@/kernel/docscan'), import('@/kernel/prospectratespdf')]);
+    const [{ readPdfPlaced, PdfRefused }, { addRatePdfs, readRatesPdf }] = await Promise.all([import('@/kernel/docscan').then(async (m) => (await m.loadPdfJs(), m)), import('@/kernel/prospectratespdf')]);
     const read: PdfAgreement[] = [];
     const blobs: Record<string, Blob> = {};
     for (const [i, { name, blob }] of files.entries()) {
@@ -380,14 +382,18 @@ export function InvoiceCheck({ now, samples, ratesOptional = false, words, runSa
     <FileSlot key={f} f={f} bare={bare} onBills={() => set({ ...st, files: { ...st.files, [f]: { ...st.files[f]!, bills: true } }, report: null })} asked={bare && !!need(f)?.columns} help={f === 'shipments' ? words.shipments : undefined} slot={st.files[f]} result={reads[f]} asksAll={f === 'rates' && asksAll} listsAll={st.listsAll} onListsAll={onListsAll} busy={!!step} onOpen={(files) => openAll(f, files)} onReview={() => set({ ...st, ...(f === 'rates' ? { rateReview: st.files.rates?.agreements } : { review: st.files[f]?.pdf?.files }) })} onMap={onMap(f)} onRemove={() => onRemove(f)} />
   );
   const review = st.review && (
+        <LoadAgain what="The page that shows what was read from your PDFs did not load." kept="Your files are still here.">
         <Suspense fallback={<Waiting className="p-5">Opening the rows…</Waiting>}>
           <PdfReview files={st.review} blobs={st.blobs ?? {}} replaces={st.files.invoices && !st.files.invoices.pdf ? st.files.invoices.name : undefined} onChange={(change) => set({ ...kept, review: change(kept.review ?? []) })} onConfirm={confirmPdfs} onCancel={() => set({ ...st, review: undefined })} />
         </Suspense>
+        </LoadAgain>
   );
   const rateReview = st.rateReview && (
+        <LoadAgain what="The page that shows the rates read from your PDFs did not load." kept="Your files are still here.">
         <Suspense fallback={<Waiting className="p-5">Opening the rates…</Waiting>}>
           <RatesReview files={st.rateReview} blobs={st.blobs ?? {}} replaces={st.files.rates && !st.files.rates.agreements ? st.files.rates.name : undefined} onChange={(change) => set({ ...kept, rateReview: change(kept.rateReview ?? []) })} onConfirm={confirmRates} onCancel={() => set({ ...st, rateReview: undefined })} />
         </Suspense>
+        </LoadAgain>
   );
   const status = (
     <>

@@ -1,14 +1,15 @@
 // The public page's shell (#1621): the opening, the check itself, what it needs and cannot do, and how to reach us. The check is
 // the app's own (ui/InvoiceCheck.tsx), with words for the person whose invoices they are. No store, no sign-in, no tracking: a
 // visitor's files are read here, held in memory and gone when the page closes.
-import { lazy, Suspense, useRef, useState, type CSSProperties } from 'react';
+import { Suspense, useRef, useState, type CSSProperties } from 'react';
+import { lazyAgain, LoadAgain } from '@/ui/again';
 import { Waiting } from '@/ui/bits';
 import type { CheckWords } from '@/ui/InvoiceCheck';
 import Opening from './Opening';
 import { LIMITS, MAIL, mailto, Next, Steps } from './Steps';
 
 // the opening is on screen before the readers and the audit arrive
-const InvoiceCheck = lazy(() => import('@/ui/InvoiceCheck').then((m) => ({ default: m.InvoiceCheck })));
+const InvoiceCheck = lazyAgain(() => import('@/ui/InvoiceCheck').then((m) => ({ default: m.InvoiceCheck })));
 
 // the whole app on made-up data, with no account (#1625)
 const APP = '/?try';
@@ -57,9 +58,11 @@ export function Check() {
             <p className="mt-1 max-w-[70ch] text-small text-muted">Three short steps. The check follows written rules, so a person should look at each finding before raising it.</p>
           </div>
         </section>
-        <Suspense fallback={<Waiting className="p-5">Getting the check ready…</Waiting>}>
-          <InvoiceCheck now={now} samples="files" ratesOptional words={WORDS} runSample={sample} onReport={() => requestAnimationFrame(() => show(end.current))} report={end} next={(buttons) => <Next buttons={buttons} />} layout={(p) => <Steps p={p} />} />
-        </Suspense>
+        <LoadAgain last what="The check did not load." turn={sample} onAgain={() => tool.current?.focus({ preventScroll: true })}>
+          <Suspense fallback={<Waiting className="p-5">Getting the check ready…</Waiting>}>
+            <InvoiceCheck now={now} samples="files" ratesOptional words={WORDS} runSample={sample} onReport={() => requestAnimationFrame(() => show(end.current))} report={end} next={(buttons) => <Next buttons={buttons} />} layout={(p) => <Steps p={p} />} />
+          </Suspense>
+        </LoadAgain>
         <section aria-labelledby="next" className="bg-panel px-5 py-8">
           <div className="mx-auto max-w-[1000px] space-y-2 text-body">
             <h2 id="next" className="text-section font-semibold">
