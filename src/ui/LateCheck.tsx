@@ -331,7 +331,7 @@ function Answer({ read, asks, st, words, onWho, onSaved, onUpdates }: { read: Li
   const who = st.who.trim();
   const range = s.cell.lo != null && s.cell.hi != null ? `${PAST_PROMISED.format(s.cell.value!)}, likely range ${PAST_PROMISED.format(s.cell.lo)} to ${PAST_PROMISED.format(s.cell.hi)}` : '';
   return (
-    <section className="bg-bg p-5 max-sm:px-0" aria-label="What the list shows">
+    <section className="bg-bg p-5 max-sm:px-0 max-sm:pt-3" aria-label="What the list shows">
       <div ref={page} className="mx-auto max-w-[1000px] rounded-card border border-line bg-panel p-6 max-sm:rounded-none max-sm:border-x-0 max-sm:p-4 print:border-0 print:p-0" data-testid="list-report">
         <header>
           <p className="text-small text-muted">
@@ -352,7 +352,7 @@ function Answer({ read, asks, st, words, onWho, onSaved, onUpdates }: { read: Li
             ))}
           </div>
         )}
-        <div className="my-3 grid grid-cols-2 rounded-card border border-line md:grid-cols-4 [&>div:nth-child(2)]:max-md:border-r-0 [&>div:nth-child(n+3)]:max-md:border-t [&>div:nth-child(n+3)]:max-md:border-line max-sm:[&>div]:px-3" data-testid="list-figures">
+        <div className="my-3 max-sm:mt-2 grid grid-cols-2 rounded-card border border-line md:grid-cols-4 [&>div:nth-child(2)]:max-md:border-r-0 [&>div:nth-child(n+3)]:max-md:border-t [&>div:nth-child(n+3)]:max-md:border-line max-sm:[&>div]:px-3" data-testid="list-figures">
           <Stat label={PAST_PROMISED.name} value={n0(s.late)} sub={range || 'nothing to judge'} tone={s.late ? 'red' : undefined} />
           <Stat label="Judged" value={n0(s.judged)} sub="shipments with both dates" />
           <Stat label="Typical days late" value={s.middle == null ? 'None' : s.middle.toLocaleString('en-IN')} sub={s.middle == null ? 'none was late' : `the middle of the late ones; the longest was ${n0(s.worst)}`} />

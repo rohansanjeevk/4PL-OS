@@ -130,7 +130,25 @@ button { font: inherit; color: inherit; }
   main[data-route='exceptions'] :where(button, select, input:not([type='checkbox'], [type='radio'], [type='range'], [type='file'], [type='hidden'])),
   main[data-route='mywork'] :where(button, select, input:not([type='checkbox'], [type='radio'], [type='range'], [type='file'], [type='hidden'])),
   main[data-route='ops'] :where(button, select, input:not([type='checkbox'], [type='radio'], [type='range'], [type='file'], [type='hidden'])),
-  main[data-route='shipments'] :where(button, select, input:not([type='checkbox'], [type='radio'], [type='range'], [type='file'], [type='hidden'])) { min-height: 44px !important; }
+  main[data-route='shipments'] :where(button, select, input:not([type='checkbox'], [type='radio'], [type='range'], [type='file'], [type='hidden'])),
+  main[data-route='audit'] nav[aria-label='Audit views'] :where(button, select, input:not([type='checkbox'], [type='radio'], [type='range'], [type='file'], [type='hidden'])),
+  main[data-route='audit'] [data-testid='client-billing'] :where(button, select, input:not([type='checkbox'], [type='radio'], [type='range'], [type='file'], [type='hidden'])),
+  aside[data-testid='shipment-drawer'] :where(button, select, input:not([type='checkbox'], [type='radio'], [type='range'], [type='file'], [type='hidden'])) { min-height: 44px !important; }
+  main[data-route='audit'] [data-testid='client-billing'] label:has(> input[type='checkbox']),
+  aside[data-testid='shipment-drawer'] label:has(> input[type='checkbox']) { display: inline-flex; min-height: 44px; align-items: center; }
+  /* Morning round (#1470): a table that matters is a list of cards on a phone, not a sideways scroll. The
+     column name travels with each cell (data-label); desk widths keep the table. */
+  table.phone-cards { display: block; width: 100%; overflow: visible; }
+  table.phone-cards thead { display: none; }
+  table.phone-cards tbody { display: grid; gap: 8px; padding: 0 0 12px; }
+  table.phone-cards-inset tbody { padding: 0 20px 12px; }
+  table.phone-cards tr { display: block; border: 1px solid var(--line); border-radius: var(--r-card); padding: 6px 10px; background: var(--panel); }
+  table.phone-cards td { display: flex; min-width: 0 !important; align-items: center; justify-content: space-between; gap: 16px; border: 0; padding: 3px 0; text-align: right; }
+  table.phone-cards td::before { content: attr(data-label); flex: 0 1 45%; color: var(--muted); font-weight: 500; text-align: left; }
+  table.phone-cards td:empty { display: none; }
+  table.phone-cards td[colspan] { display: block; text-align: left; }
+  table.phone-cards td[colspan]::before { content: none; }
+  table.phone-cards td > * { min-width: 0; }
 }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }
 /* Motion. Entrances only, over in a third of a second, and nothing waits for them: what arrives can be clicked from its
