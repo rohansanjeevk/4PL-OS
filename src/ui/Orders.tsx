@@ -53,6 +53,7 @@ import { abs, day, dur, rel } from './format';
 import { hash } from '@/kernel/ids';
 import { REFERENCE_FILL, WINDOW_D, findConsolidations, type Candidate } from '@/kernel/consolidate';
 import { combineFit } from '@/kernel/loading';
+import { backhaulMatches } from '@/kernel/backhaul';
 
 // Parcels (#698) load when the tab is opened
 const ParcelsView = lazy(async () => ({ default: (await import('./Parcels')).ParcelsView }));
@@ -221,6 +222,7 @@ function OrderList({ onPlanned }: { onPlanned: (loadId: string) => void }) {
         </div>
       </div>
       <div className="scroll-y scroll-x min-h-0 flex-1">
+        {show === 'open' && <BackhaulMatches orders={orderStates} now={orderNow} onOpenOrder={(id) => setSel(new Set([id]))} />}
         {show === 'open' && <Consolidations onPlan={(os) => setPlanning(os)} />}
         <table className="w-full min-w-[960px] border-collapse">
           <thead>
@@ -300,6 +302,67 @@ function OrderList({ onPlanned }: { onPlanned: (loadId: string) => void }) {
       {creating && <NewOrder onClose={() => setCreating(false)} />}
       {importing && <ImportOrders onClose={() => setImporting(false)} />}
     </div>
+  );
+}
+
+
+// ---------------- backhaul matching (#2306) ----------------
+// Suggestions only: a match never books, tenders or contacts anyone. The carrier has to confirm
+// the truck is free after delivery, fits the goods and is willing before anything is planned.
+function BackhaulMatches({ orders, now, onOpenOrder }: { orders: Map<string, OrderState>; now: number; onOpenOrder: (id: string) => void }) {
+  const k = useKernel();
+  const ui = useUi();
+  const [open, setOpen] = useState(true);
+  const matches = useMemo(() => backhaulMatches(k.shipments.values(), orders.values(), now), [k.shipments, orders, now]);
+  if (!matches.length) return null;
+  const km = (v: number) => `${Math.round(v).toLocaleString('en-IN')} km`;
+  return (
+    <section className="border-b border-line bg-panel" aria-label="Return loads for arriving trucks">
+      <button className="flex w-full flex-wrap items-baseline gap-x-3 gap-y-1 px-5 py-2.5 text-left hover:bg-hover" onClick={() => setOpen((v) => !v)} aria-expanded={open}>
+        <Chevron open={open} className="self-center" />
+        <span className="text-section font-semibold">Return loads for arriving trucks</span>
+        {k.workspace === 'sandbox' && <span className="rounded-[3px] bg-sel px-1.5 text-[11px] text-muted">simulated</span>}
+        <span className="text-[12.5px] text-muted">
+          {matches.length} suggestion{matches.length === 1 ? '' : 's'}: a truck arriving where an order waits, so it need not return empty. A match is a suggestion for a person, never a booking or a tender.
+        </span>
+      </button>
+      {open && (
+        <div className="space-y-2 px-5 pb-4">
+          <p className="max-w-[120ch] text-[12.5px] text-muted">
+            The carrier has to confirm the truck is free after delivery, fits the goods and is willing to take the order before anything is planned. Nothing here is recorded, tendered, booked or contacted.
+            {k.workspace === 'sandbox' ? ' Practice figures here are simulated.' : ''}
+          </p>
+          {matches.slice(0, 6).map((m) => {
+            const order = orders.get(m.orderId);
+            const shipment = k.shipments.get(m.shipmentId);
+            if (!order) return null;
+            return (
+              <div key={`${m.shipmentId}-${m.legSeq}-${m.orderId}`} className="rounded-[5px] border border-line bg-raise p-3">
+                <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
+                  <span className="font-semibold">{PARTY[m.partyId]?.name ?? m.partyId}</span>
+                  <span className="text-muted">
+                    arriving at {LOC[m.place]?.name ?? m.place} {abs(m.arriveAt)} · order <span className="mono">{order.ref}</span> for {CLIENT[order.clientId]?.short ?? order.clientId}, {LOC[order.origin]?.name ?? order.origin} → {LOC[order.destination]?.name ?? order.destination}
+                    {m.returnsHome ? ' · back towards where the truck came from' : ''}
+                  </span>
+                  <span className="ml-auto flex flex-wrap items-center gap-x-2 gap-y-1">
+                    <Btn kind="line" onClick={() => onOpenOrder(order.id)}>Open order {order.ref}</Btn>
+                    {shipment && (
+                      <Btn kind="line" onClick={() => ui.select(shipment.id)}>
+                        Open shipment {shipment.plan.ref}
+                      </Btn>
+                    )}
+                  </span>
+                </div>
+                <p className="tnum mt-1 text-[12.5px] text-muted">
+                  Wait {m.waitH < 0.5 ? 'none' : dur(m.waitH * 3600_000)} · depart {abs(m.departAt)} · {dur(m.slackH * 3600_000)} in hand at departure (not a delivery promise) · loaded {km(m.loadedKm)} (estimate) · empty km avoided about {km(m.emptyKmAvoided)} (estimate from place distance)
+                </p>
+              </div>
+            );
+          })}
+          {matches.length > 6 && <p className="text-[12px] text-muted">The 6 best suggestions of {matches.length}, return-home first.</p>}
+        </div>
+      )}
+    </section>
   );
 }
 
