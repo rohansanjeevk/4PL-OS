@@ -56,6 +56,7 @@ import { combineFit } from '@/kernel/loading';
 import { backhaulMatches } from '@/kernel/backhaul';
 import { departureAdvice } from '@/kernel/departure';
 import { streetTurnMatches } from '@/kernel/streetturn';
+import { oversizeChecks } from '@/kernel/oversize';
 import { roadTimeSettings } from '@/kernel/roadtime';
 
 // Parcels (#698) load when the tab is opened
@@ -228,6 +229,7 @@ function OrderList({ onPlanned }: { onPlanned: (loadId: string) => void }) {
         {show === 'open' && <BackhaulMatches orders={orderStates} now={orderNow} onOpenOrder={(id) => setSel(new Set([id]))} />}
         {show === 'open' && <WhenToLeave orders={orderStates} now={orderNow} onOpenOrder={(id) => setSel(new Set([id]))} />}
         {show === 'open' && <StreetTurns orders={orderStates} now={orderNow} onOpenOrder={(id) => setSel(new Set([id]))} />}
+        {show === 'open' && <OversizeFlags orders={orderStates} onOpenOrder={(id) => setSel(new Set([id]))} />}
         {show === 'open' && <Consolidations onPlan={(os) => setPlanning(os)} />}
         <table className="w-full min-w-[960px] border-collapse">
           <thead>
@@ -522,6 +524,72 @@ function StreetTurns({ orders, now, onOpenOrder }: { orders: Map<string, OrderSt
             );
           })}
           {matches.length > 6 && <p className="text-[12px] text-muted">The 6 with the shortest wait for the goods, of {matches.length}.</p>}
+        </div>
+      )}
+    </section>
+  );
+}
+
+// ---------------- oversize readiness (#2321) ----------------
+// Suggestions only: a flag never books, tenders or contacts anyone, and grants no permit and
+// approves no route. Only orders whose planned mode is road are checked, only a known package
+// size can flag (a guessed size is listed as not checked), and a piece may turn on the floor.
+function OversizeFlags({ orders, onOpenOrder }: { orders: Map<string, OrderState>; onOpenOrder: (id: string) => void }) {
+  const k = useKernel();
+  const master = useProductMaster();
+  const [open, setOpen] = useState(true);
+  const checks = useMemo(() => oversizeChecks(orders.values(), master), [orders, master]);
+  const flagged = checks.filter((c) => c.piece != null);
+  const unchecked = checks.filter((c) => c.piece == null && c.uncheckedSkus.length > 0);
+  if (!flagged.length && !unchecked.length) return null;
+  const m = (v: number) => `${v.toFixed(2)} m`;
+  return (
+    <section className="border-b border-line bg-panel" aria-label="Oversize readiness">
+      <button className="flex w-full flex-wrap items-baseline gap-x-3 gap-y-1 px-5 py-2.5 text-left hover:bg-hover" onClick={() => setOpen((v) => !v)} aria-expanded={open}>
+        <Chevron open={open} className="self-center" />
+        <span className="text-section font-semibold">Oversize readiness</span>
+        {k.workspace === 'sandbox' && <span className="rounded-[3px] bg-sel px-1.5 text-[11px] text-muted">simulated</span>}
+        <span className="text-[12.5px] text-muted">
+          {flagged.length} waiting road order{flagged.length === 1 ? '' : 's'} whose largest known package will not fit a standard truck
+          {unchecked.length ? `; ${unchecked.length} more not checked, because a package size is a guess` : ''}. A flag is a suggestion for a person, never a booking.
+        </span>
+      </button>
+      {open && (
+        <div className="space-y-2 px-5 pb-4">
+          <p className="max-w-[120ch] text-[12.5px] text-muted">
+            Only orders whose planned mode is road are checked, against the standard truck the load builder would book, and a piece may turn on the floor before it is called too long or too wide. Only a known package size can flag an order; a guessed size is listed as not checked, so no flag beside an unchecked item does not show the order fits. A flag grants no permit and approves no route: the carrier and the relevant authorities have to confirm the vehicle, the route, and any permits and escort the route requires. Nothing here is recorded, tendered, booked or contacted.
+            {k.workspace === 'sandbox' ? ' Practice figures here are simulated.' : ''}
+          </p>
+          {flagged.slice(0, 6).map((c) => {
+            const order = orders.get(c.orderId);
+            const piece = c.piece!;
+            if (!order) return null;
+            return (
+              <div key={c.orderId} className="rounded-[5px] border border-line bg-raise p-3">
+                <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
+                  <span className="mono font-semibold">{order.ref}</span>
+                  <span className="text-muted">
+                    for {CLIENT[order.clientId]?.short ?? order.clientId}, {LOC[order.origin]?.name ?? order.origin} → {LOC[order.destination]?.name ?? order.destination} · required {day(order.requiredAt)}
+                  </span>
+                  <span className="ml-auto">
+                    <Btn kind="line" onClick={() => onOpenOrder(order.id)}>Tick order {order.ref}</Btn>
+                  </span>
+                </div>
+                <p className="tnum mt-1 text-[12.5px] text-muted">
+                  Largest known package {piece.sku} ({piece.description}) is {m(piece.pack.l)} × {m(piece.pack.w)} × {m(piece.pack.h)}
+                  {piece.grossKg != null ? `, ${piece.grossKg.toLocaleString('en-IN')} kg gross` : ''} ({piece.basis === 'sample' ? 'sample size' : 'size on file'}), too {piece.breaks.join(', too ')} for a {piece.envelope}
+                  {c.uncheckedSkus.length ? ` · also not checked: ${c.uncheckedSkus.join(', ')}` : ''}
+                </p>
+              </div>
+            );
+          })}
+          {flagged.length > 6 && <p className="text-[12px] text-muted">The 6 soonest-required of {flagged.length} flagged orders.</p>}
+          {unchecked.length > 0 && (
+            <p className="text-[12px] text-muted">
+              Not checked, because a package size is a guess: {unchecked.slice(0, 6).map((c) => `${orders.get(c.orderId)?.ref ?? c.orderId} (${c.uncheckedSkus.join(', ')})`).join(' · ')}
+              {unchecked.length > 6 ? ` and ${unchecked.length - 6} more` : ''}. A guessed size is never guessed into a flag.
+            </p>
+          )}
         </div>
       )}
     </section>

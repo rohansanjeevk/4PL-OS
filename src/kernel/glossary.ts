@@ -54,6 +54,7 @@ const ALL: Term[] = [
   { term: 'Master data', plain: 'The lists everything else refers to: clients, carriers, places and lanes. Kept as records like everything else, with who added what.' },
   { term: 'Milestone', plain: 'A step in a journey that gets reported: picked up, departed, arrived, cleared customs, delivered.' },
   { term: 'Network design', plain: 'Working out where gateways and warehouses should be, and which route each flow should take, for the lowest cost within service and carbon limits.' },
+  { term: 'Oversize', plain: 'A single package too large or heavy for the standard truck, so it needs a special vehicle, route, permits or escort. A flag is a suggestion for a person: it grants no permit and approves no route.' },
   { term: 'Own index', plain: 'A price index built from the prices carriers asked for and were paid on the team’s own lanes, so the team has a benchmark of its own.' },
   { term: 'PAN', aka: ['permanent account number'], plain: 'The tax number every Indian taxpayer has. Without a carrier’s PAN, more tax must be kept back from its payments.' },
   { term: 'Payment run', plain: 'A list of carrier invoices to pay on one day, drafted from what is due and approved by an admin before anyone is paid.' },
