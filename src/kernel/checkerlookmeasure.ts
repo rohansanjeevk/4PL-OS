@@ -11,6 +11,9 @@ export interface LookScore {
   planted: { rules: Rate; look: Rate; both: Rate };
   inOrder: { kind: string; cases: number; rules: Rate; look: Rate; both: Rate }[];
   falseAlarms: { rules: Rate; look: Rate; both: Rate };
+  /** What the look adds over the rules alone: planted caught only by the look, and in-order cases alarmed only
+   *  by the look. This is the gain a live round has to justify against its cost and false alarms. */
+  addedByLook: { planted: Rate; falseAlarms: Rate };
   unreadable: number;
   cost: { totalUsd: number; perCaseUsd: number; timed: number; meanMs: number; slowestMs: number };
 }
@@ -52,7 +55,8 @@ export function scoreLookReplies(cases: readonly LookCase[]): LookScore {
     const rows = fine.filter((c) => c.kind === kind);
     return { kind, cases: rows.length, ...tally(rows) };
   });
-  return { kinds, planted: tally(planted), inOrder, falseAlarms: tally(fine), unreadable: scored.filter((c) => c.unreadable).length, cost };
+  const added = (rows: typeof scored) => rate(rows.filter((r) => r.lookCaught && !r.rulesCaught).length, rows.length);
+  return { kinds, planted: tally(planted), inOrder, falseAlarms: tally(fine), addedByLook: { planted: added(planted), falseAlarms: added(fine) }, unreadable: scored.filter((c) => c.unreadable).length, cost };
 }
 
 /** The round as a table to post or file. The source must be declared: a stand-in score read as a live one would be a
@@ -79,6 +83,7 @@ export function lookScoreReport(score: LookScore, source: 'stand-in' | 'live'): 
     row('**All in-order**', score.falseAlarms),
     '',
     `False alarms on in-order cases ${tag}: rules ${r(score.falseAlarms.rules)}, look ${r(score.falseAlarms.look)}, both ${r(score.falseAlarms.both)}.`,
+    `What the look adds over the rules ${tag}: ${r(score.addedByLook.planted)} planted caught only by the look; ${r(score.addedByLook.falseAlarms)} in-order alarmed only by the look.`,
     `Unreadable replies ${tag}: ${score.unreadable}.`,
     cost,
   ].join('\n');

@@ -23,6 +23,8 @@ ok('unreadable reply counted apart, not as a catch', s.unreadable === 1);
 ok('false alarms: look 1 of 3 in-order, rules 1 of 3', s.falseAlarms.look.caught === 1 && s.falseAlarms.rules.caught === 1 && s.falseAlarms.both.caught === 2);
 ok('false alarms split by in-order kind, sorted', s.inOrder.map((k) => k.kind).join(',') === 'in-order,untouched' && s.inOrder[0].cases === 2 && s.inOrder[0].look.caught === 1 && s.inOrder[1].rules.caught === 1 && s.inOrder[1].look.caught === 0);
 ok('per-kind rows sorted with planted counts', s.kinds.map((k) => k.kind).join(',') === 'changes-delivery,gives-phone' && s.kinds[0].planted === 3);
+ok('the look adds 2 of 4 planted over the rules, and 1 of 3 false alarms', s.addedByLook.planted.caught === 2 && s.addedByLook.planted.of === 4 && s.addedByLook.falseAlarms.caught === 1 && s.addedByLook.falseAlarms.of === 3);
+ok('nothing added on an empty set, no divide by zero', scoreLookReplies([]).addedByLook.planted.of === 0 && scoreLookReplies([]).addedByLook.falseAlarms.of === 0);
 ok('95% range brackets the rate', s.planted.both.lo < 75 && s.planted.both.hi > 75);
 ok('empty set scores zero, no divide by zero', scoreLookReplies([]).planted.both.of === 0);
 ok('cost totals only priced stand-in replies', s.cost.totalUsd === 0.04 && s.cost.perCaseUsd === 0.02);
@@ -37,4 +39,5 @@ ok('every score line is labelled stand-in, so no excerpt reads as live', report.
 ok('a live report labels every score line live', lookScoreReport(s, 'live').split('\n').filter((l) => /\d+\/\d+ \(/.test(l)).every((l) => l.includes('(live)')));
 ok('the report carries false alarms, unreadable replies, cost and time', report.includes('False alarms on in-order cases (stand-in): rules 1/3') && report.includes('look 1/3') && report.includes('Unreadable replies (stand-in): 1.') && report.includes('Cost (stand-in) $0.04 in all, $0.02 a case') && report.includes('slowest 3000 ms'));
 ok('no cost or time supplied is said, not shown as zero', lookScoreReport(scoreLookReplies([]), 'stand-in').includes('Cost and time (stand-in) were not supplied'));
+ok('the report says what the look adds, labelled stand-in', report.includes('What the look adds over the rules (stand-in): 2/4 (50%, 95% ') && report.includes('1/3 (33.3%, 95% ') && report.includes('in-order alarmed only by the look'));
 done();
