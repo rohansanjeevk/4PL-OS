@@ -40,6 +40,7 @@ export const CARD_TAB: Record<string, string | undefined> = {
   'client-lifecycle': 'lifecycle',
   'warehouse-for-customers': 'storage',
   'duty-financing': 'pay',
+  'backhaul-matching': 'orders',
 };
 
 /** Master data governance (#727). Health is filled in by the caller from
@@ -163,6 +164,24 @@ export function clientLifeCard(health: string, attention: boolean): ProcessCard 
     route: 'analytics',
     click: ['Client lifecycle'],
     academyTrack: 'admin',
+    health,
+    attention,
+  };
+}
+
+/** Backhaul matching (#2306). Health is filled in by the caller from `backhaulMatches`
+ *  (kernel/backhaul.ts): suggestions waiting on the Orders screen now. */
+export function backhaulCard(health: string, attention: boolean): ProcessCard {
+  return {
+    id: 'backhaul-matching',
+    issue: 2306,
+    title: 'Backhaul matching',
+    framework: 'Return-load matching: a road truck arriving at a place is paired with a waiting order leaving that place, so the truck need not return empty. A match is a suggestion for a person, never a booking or a tender: whether the truck is free after delivery, fits the goods and is willing is not in the log and the carrier has to confirm it. Empty km avoided is an estimate from place distance, never added to measured figures.',
+    what: 'On the Orders screen, arriving trucks beside the waiting orders they could take home: carrier, arrival place and time, wait, time in hand at departure (not a delivery promise), loaded km and empty km avoided as estimates. Return-home matches first, one suggestion per order and per arriving leg, pooled orders left out. Nothing is recorded, tendered, booked or contacted.',
+    stages: ['See the suggestions', 'Check the wait and time in hand', 'Ask the carrier to confirm', 'Plan the order the usual way'],
+    route: 'orders',
+    click: ['Orders'],
+    academyTrack: 'road',
     health,
     attention,
   };

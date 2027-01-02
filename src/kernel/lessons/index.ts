@@ -22,12 +22,13 @@ import { PASSPORT_TRACK } from './passport';
 import { EVOLUTION_TRACK } from './evolution';
 import { PREDICTIONS_LESSON } from './predictions';
 import { ASK_SCREEN_TRACK } from './askscreen';
+import { BACKHAUL_LESSON } from './backhaul';
 
 // the lessons on features merged since 20 December (#699) are added to these tracks by `withNewLessons`
 export const TRACKS: Track[] = withNewLessons([
   FIRST_DAY,
   { ...TOWER, lessons: [...TOWER.lessons, HABITS_LESSON] }, // what your own decisions show (#1413)
-  ROAD,
+  { ...ROAD, lessons: [...ROAD.lessons, BACKHAUL_LESSON] }, // return loads for arriving trucks (#2306)
   OCEAN_AIR,
   { ...MONEY, lessons: [...MONEY.lessons, BEFORE_PAYING_LESSON] }, // checking invoices as they arrive (#1403)
   CLIENTS_CARRIERS,

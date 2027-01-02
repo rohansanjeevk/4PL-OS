@@ -11,7 +11,7 @@ import { ibpCycleCard, projectIbpCycles } from '@/kernel/ibpcycle';
 import { capaCard, projectCapa } from '@/kernel/capa';
 import { Def, Drill } from './Explore';
 import { Btn, Chevron, cx, Empty, PageHead, rowOpen } from './bits';
-import { categoryCard, clientLifeCard, contractLifeCard, costServeCard, masterDataCard, riskResilienceCard, supplyPlanCard, CARD_TAB, type ProcessCard } from '@/kernel/processhub';
+import { backhaulCard, categoryCard, clientLifeCard, contractLifeCard, costServeCard, masterDataCard, riskResilienceCard, supplyPlanCard, CARD_TAB, type ProcessCard } from '@/kernel/processhub';
 import { clientLifeViews, projectClientLife } from '@/kernel/clientlife';
 import { bridge as soeBridge, plannedWeeks, projectSoe, soeCard } from '@/kernel/soe';
 import { adoptedPolicies, projectStockPolicy, stockPolicyCard } from '@/kernel/stockpolicy';
@@ -28,6 +28,7 @@ import { CLIENTS } from '@/kernel/ref';
 import { dataIndicesCard, sampleDataIndices } from '@/kernel/dataindices';
 import { projectWms, wmsCard } from '@/kernel/wms';
 import { dutyFinCard, projectDutyFin } from '@/kernel/dutyfin';
+import { backhaulMatches } from '@/kernel/backhaul';
 
 const hrs = (h: number) => (Math.abs(h) >= 48 ? `${(h / 24).toFixed(1)} d` : `${h.toFixed(Math.abs(h) < 10 ? 1 : 0)} h`);
 const pct = (v: number) => `${Math.round(v * 100)}%`;
@@ -107,6 +108,7 @@ function ProcessCards() {
   const wms = useMemo(() => projectWms(k.events), [k.events]);
   const wmsOpenPicks = [...wms.picks.values()].filter((x) => x.status !== 'dispatched').length;
   const awaiting = [...cycles.values()].filter((c) => !c.decision?.signedAt).length;
+  const backhaul = useMemo(() => backhaulMatches(k.shipments.values(), k.orders.values(), k.now), [k.shipments, k.orders, k.now]);
   const cards: ProcessCard[] = [
     ibpCycleCard(`${cycles.size} cycles · ${awaiting} awaiting sign-off${k.workspace === 'sandbox' ? ' (simulated)' : ''}`, awaiting > 0),
     capaCard(`${capa.size} quality cases · ${outstanding} open actions${k.workspace === 'sandbox' ? ' (simulated workspace)' : ''}`, outstanding > 0),
@@ -168,6 +170,12 @@ function ProcessCards() {
     dataIndicesCard(
       k.workspace === 'sandbox' ? `${sampleDataIndices(k.now).length} simulated lane indices above the 5-team and 20-observation thresholds` : 'Simulated sandbox slice only; no live licensed index or API key yet',
       false,
+    ),
+    backhaulCard(
+      backhaul.length
+        ? `${backhaul.length} return-load suggestion${backhaul.length === 1 ? '' : 's'} on the Orders screen${k.workspace === 'sandbox' ? ' (simulated)' : ''} · about ${Math.round(backhaul.reduce((n, m) => n + m.emptyKmAvoided, 0)).toLocaleString('en-IN')} empty km avoided if every carrier confirms (estimate)`
+        : 'No arriving truck matches a waiting order right now',
+      backhaul.length > 0,
     ),
   ];
   return (
