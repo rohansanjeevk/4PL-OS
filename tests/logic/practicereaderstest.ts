@@ -2,8 +2,8 @@ import { ok, done } from './_ok';
 import { PRACTICE_READERS, runPracticeReader } from '../../src/kernel/practicereaders';
 
 ok('every practice reader is listed once, alphabetically, and marked simulated',
-  PRACTICE_READERS.length === 15
-  && new Set(PRACTICE_READERS.map((r) => r.id)).size === 15
+  ['container-rfid', 'dynamics', 'fourkites', 'netsuite', 'ondc-quotes', 'ondc-status', 'otm', 'overhaul', 'project44', 'rail-rake', 'road-documents', 'sap', 'sap-tm', 'tive', 'ulip', 'zoho'].every((id) => PRACTICE_READERS.some((r) => r.id === id))
+  && new Set(PRACTICE_READERS.map((r) => r.id)).size === PRACTICE_READERS.length
   && PRACTICE_READERS.every((r) => r.simulated && r.reads.length > 0)
   && PRACTICE_READERS.map((r) => r.name).join('|') === [...PRACTICE_READERS.map((r) => r.name)].sort((a, b) => a.toLowerCase().localeCompare(b.toLowerCase())).join('|'),
   PRACTICE_READERS.map((r) => r.name).join(', '));

@@ -41,6 +41,7 @@ export const PRACTICE_READERS: PracticeReaderInfo[] = [
   { id: 'sap', name: 'SAP S/4HANA', reads: 'Sales orders and deliveries (OData) into order and delivery candidates', simulated: true },
   { id: 'sap-tm', name: 'SAP TM', reads: 'Freight orders (OData) matched to practice loads', simulated: true },
   { id: 'tive', name: 'Tive', reads: 'A device data stream into a sensor reading candidate', simulated: true },
+  { id: 'ulip', name: 'ULIP-style status', reads: 'Invented consignment status into a milestone candidate (not a ULIP specification)', simulated: true },
   { id: 'zoho', name: 'Zoho Books', reads: 'Sales orders into order candidates', simulated: true },
 ];
 
@@ -245,6 +246,17 @@ export async function runPracticeReader(id: string, ws: Workspace): Promise<Prac
       const links = [{ deviceId: 'SIM-TIVE-001', shipmentId: 'practice-shipment', providerShipmentId: 'SIM-PROVIDER-SHIPMENT' }];
       const r = m.readTivePractice(ws, s.text, links, ships, NOW);
       const broken = m.readTivePractice(ws, s.text.replace('SIM-TIVE-001', 'UNKNOWN-DEVICE'), links, ships, NOW);
+      out.candidates = r.events.map(eventLine);
+      out.refused = refusedLines(r.refused);
+      out.brokenRefused = refusedLines(broken.refused);
+      break;
+    }
+    case 'ulip': {
+      const m = await sources.practiceUlip.load();
+      const s = m.ulipPracticeSample(ws);
+      const link = { consignmentRef: 'SIM-CONSIGNMENT-1', shipmentId: 'practice-shipment', partyId: 'DLV' };
+      const r = m.readUlipPractice(ws, s.text, [link], ships, NOW);
+      const broken = m.readUlipPractice(ws, s.text.replace('SIM-CONSIGNMENT-1', 'UNKNOWN-1'), [link], ships, NOW);
       out.candidates = r.events.map(eventLine);
       out.refused = refusedLines(r.refused);
       out.brokenRefused = refusedLines(broken.refused);
