@@ -56,7 +56,7 @@ import type { MonthEnd } from './monthend';
 import { projectTargets } from './slabudget';
 import { projectBoards, type Board, type PinSource } from './boards';
 import { cleanValues, costModelFrom, projectLateness, type LatenessSettings, type LatenessValues } from './lateness';
-import { awardErrors, cardsFor, projectRfqs, type Award, type RfqEvent, type RfqState } from './rfq';
+import { awardErrors, cardsFor, projectRfqs, type Award, type RfqEvent, type RfqState } from './rfqseam';
 import type { CostModel } from './twin';
 import { projectClaims, recoveredByShipment, type Claim, type ClaimState } from './claims';
 import { projectEvolve, SEED, type EvolveState } from './evolve';
@@ -68,7 +68,7 @@ import { sources } from './sources';
 import { applyFactors } from './carbonfactors';
 import { applyReference, type Client, type CustomRef, type Location, type Party } from './ref';
 import { applyLanes, laneById, laneErrors, lanesFor, laneServes, type Lane } from './lanes';
-import { checkGroup, planGroups, projectReplan, REPLAN_EVENT_TYPES, replanKey, toCheck } from './replan';
+import { planGroups, projectReplan, REPLAN_EVENT_TYPES, replanKey, toCheck } from './replanseam';
 import { projectRoadTime } from './roadtime';
 import { creditErrors, draftInvoice, projectBilling, revenueFor, sharedRevenue, type BillRow, type ClientInvoiceState, type ClientRate, type DraftInvoiceOptions, type InvoiceLineOut } from './billing';
 import { cleanGstSettings, collected, creditSplit, projectGst, type GstSettings } from './gst';
@@ -1175,6 +1175,7 @@ export function KernelProvider({ children, backend: prepared }: { children: Reac
     const timer = setTimeout(() => void (async () => {
       for (const g of todo) replanChecked.current.add(`${replanKey(g.key, g.fingerprint)}|${th}`);
       for (const g of todo) {
+        const { checkGroup } = await import('./replan');
         const p = await checkGroup(g, replan.thresholds, ord.orders).catch(() => null);
         if (!p) continue;
         const t = clock.now();

@@ -8,8 +8,7 @@ import { connectorsHere } from '@/kernel/ai';
 import { CLIENTS, PARTIES } from '@/kernel/ref';
 import { ARRIVES, connectionPlan, feedSources, filterImports, HOLDS, projectDataPlan, projectImports, ROUTE_WORD, SYSTEMS, type ArriveId, type DataPlan, type FeedEnv, type Holds, type ImportQueue, type SystemId } from '@/kernel/datafeeds';
 import { practice4pl, practiceShipper } from '@/kernel/connectpractice';
-import { connectPracticeOptions, runConnectPractice } from '@/kernel/connectpracticereaders';
-import type { PracticeReaderRun } from '@/kernel/practicereaders';
+import { connectPracticeOptions, tryConnectPractice, type ConnectPracticeAttempt } from '@/kernel/connectpracticereaders';
 import { untouched, withdrawEvents } from '@/kernel/shipsheet';
 import { useUi } from './Shell';
 import { openTab } from './paths';
@@ -141,7 +140,7 @@ function PlanView({ env, have, go, pick }: { env: FeedEnv; have: ReturnType<type
   const saved = useMemo(() => projectDataPlan(k.events), [k.events]);
   const [draft, setDraft] = useState<DataPlan | null>(null);
   const [msg, setMsg] = useState('');
-  const [practiceRuns, setPracticeRuns] = useState<Record<string, PracticeReaderRun>>({});
+  const [practiceRuns, setPracticeRuns] = useState<Record<string, ConnectPracticeAttempt | { state: 'loading' }>>({});
   const p = draft ?? saved ?? { systems: [], arrives: [], carriers: [] };
   const flip = <T,>(l: T[], x: T) => (l.includes(x) ? l.filter((y) => y !== x) : [...l, x]);
   const items = connectionPlan(p, env, have);
@@ -190,9 +189,16 @@ function PlanView({ env, have, go, pick }: { env: FeedEnv; have: ReturnType<type
                   <div className="mt-2 space-y-2" aria-label="Simulated system samples">
                     <p className="text-small text-muted">These samples are simulated and stay in this page. A live connection needs a sign-in or key kept on the server (#1206).</p>
                     {practiceOptions.map(option => {
-                      const run = practiceRuns[option.id];
+                      const attempt = practiceRuns[option.id];
+                      const run = attempt?.state === 'ready' ? attempt.run : undefined;
                       return <div key={option.id} className="text-small">
-                        <Btn kind="line" onClick={() => void runConnectPractice(option.id, k.workspace).then(run => setPracticeRuns(previous => ({ ...previous, [option.id]: run })))}>Try a sample from {option.name}</Btn>
+                        <Btn kind="line" disabled={attempt?.state === 'loading'} onClick={() => {
+                          setPracticeRuns(previous => ({ ...previous, [option.id]: { state: 'loading' } }));
+                          void tryConnectPractice(option.id, k.workspace).then(result => setPracticeRuns(previous => ({ ...previous, [option.id]: result })));
+                        }}>Try a sample from {option.name}</Btn>
+                        {attempt?.state === 'loading' && <p role="status">Loading the practice sample…</p>}
+                        {attempt?.state === 'unavailable' && <p role="alert">{attempt.message}</p>}
+
                         {run && <div className="mt-1" data-testid={`connect-practice-${option.id}`}>
                           <p className="font-medium">Simulated candidates</p>
                           {run.candidates.length ? <ul className="list-disc pl-5">{run.candidates.map((c, i) => <li key={i}>{c}</li>)}</ul> : <p>None.</p>}

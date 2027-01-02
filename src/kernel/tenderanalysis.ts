@@ -1,4 +1,5 @@
-import { validCounter, type CounterLimits, type LaneRanking } from './rfq';
+import { validCounter, type CounterLimits } from './rfqseam';
+import type { LaneRanking } from './rfq';
 
 const money = (x: number) => '₹' + Math.round(x).toLocaleString('en-IN');
 const pct = (x: number) => Math.round(x * 100) + '%';

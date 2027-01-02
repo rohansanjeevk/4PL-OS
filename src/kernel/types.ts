@@ -229,10 +229,10 @@ export type KernelEvent =
   | (Base & import('./raterequest').RateRequestEvent) // weekly rate requests to transporters by link (#406)
   | (Base & import('./readersetting').DocReaderEvent) // the team’s document reader choice, Private or With Claude (#1368), admin only
   | (Base & import('./recovery').RecoveryEvent) // recovery ledger and gainshare terms (#566)
-  | (Base & import('./replan').ReplanEvent) // re-planning proposals and their thresholds (#696)
+  | (Base & import('./replanseam').ReplanEvent) // re-planning proposals and their thresholds (#696)
   | (Base & import('./returns').ReturnEvent)
   | (Base & import('./review').ReviewEvent)
-  | (Base & import('./rfq').RfqEvent)
+  | (Base & import('./rfqseam').RfqEvent)
   | (Base & import('./risk').RiskEvent) // risk register and continuity playbooks (#723)
   | (Base & import('./roadtime').RoadTimeEvent) // road speeds, rests and city no-entry hours (#459)
   | (Base & import('./scenario').ScenarioEvent)
