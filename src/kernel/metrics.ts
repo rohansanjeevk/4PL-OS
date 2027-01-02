@@ -1627,3 +1627,7 @@ export const PRACTICE_ONDC_BATCH_DEFINITION = 'Unique simulated milestone candid
 export function practiceOndcBatchCounts(preview: { candidates: readonly unknown[]; duplicates: number; conflicts: readonly unknown[] }) {
   return { unique: preview.candidates.length, duplicates: preview.duplicates, conflicts: preview.conflicts.length };
 }
+
+/** Possible reversals compare finite actuals for strictly ordered planned steps within one simulated leg. */
+export { practiceMilestoneOrder } from './practicemilestoneorder';
+export const PRACTICE_MILESTONE_ORDER_DEFINITION = 'Possible timing mismatches compare reported actual times for strictly ordered planned steps within the same simulated leg. Missing or invalid times are not assessed, and equally planned steps are not ordered against one another.';
