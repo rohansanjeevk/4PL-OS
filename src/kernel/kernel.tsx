@@ -41,7 +41,7 @@ import { applySla, type SlaChange, shipSla } from './sla';
 import { gatesFrom, passThroughLines, termsErrors, type DieselEntry, type DieselPrice, type Gate } from './surcharges';
 import type { DisputeRecord } from './dispute';
 import { projectDocks } from './docks';
-import { projectWeather, warningErrors, type WarningEntry, type WeatherWarning } from './weather';
+import { projectWeather, warningErrors, type WarningEntry, type WeatherWarning } from './weatherseam';
 import { projectContracts, withContractPenalties, withContractTargets, type ContractState } from './contractseam';
 import { blockedCarriers, blockText, projectOnboarding, type Block, type Onboarding } from './onboarding';
 import { activeDisruptions, projectSupply, supplierHits, supplyRisk, type SupplyMap, type SupplyRisk } from './supplyseam';

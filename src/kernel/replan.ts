@@ -29,7 +29,7 @@ import type { LoadState, OrderState } from './orders';
 import { DEFAULT_TRIP_SETTINGS, TRIP_TRUCKS } from './triptrucks';
 import type { FixedPlan, FixedTrip, Trip, TripOrder, TripPlan, TripPoint, TripSettings } from './trips';
 import { windowsAt, type RoadTimeSettings, type TruckSize } from './roadtime';
-import { coveredPlaces, WEATHER_KIND_LABEL, WEATHER_ROAD_SHARE, type WeatherWarning } from './weather';
+import { coveredPlaces, WEATHER_KIND_LABEL, WEATHER_ROAD_SHARE, type WeatherWarning } from './weatherseam';
 
 const H = 36e5;
 const D = 24 * H;
