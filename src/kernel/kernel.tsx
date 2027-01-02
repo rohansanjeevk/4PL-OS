@@ -21,7 +21,7 @@ import { CLIENT_SENSOR_LIMITS, SAMPLE_LIMITS, cleanLimits, readingsId, sampleRea
 import { CLIENT, CLIENTS, LOC, PARTIES, PARTY } from './ref';
 import { aiBlock, projectAiSettings } from './aipolicy';
 import { AiError, checkerLook, setAiBlock, suggestDamage as claudeDamage } from './ai';
-import { compactionPlan, fitDoc, removable } from './compaction';
+import { fitDoc } from './docfit';
 import { checkEway, ewayDigits, type EwayInput } from './eway';
 import type { Candidate, StagingItem } from './intake';
 import type { MilestoneCode } from './types';
@@ -1954,7 +1954,11 @@ export function KernelProvider({ children, backend: prepared }: { children: Reac
     if (!queue.current || !isAdmin) return 0;
     const q = queue.current;
     const open = new Set(exceptions.filter((x) => x.state === 'open' || x.state === 'acknowledged').map((x) => x.shipmentId));
-    const plan = compactionPlan({ shipments, docs, archiveDocs, open, billed: new Set(billing.billed.keys()), ws: wsRef.current, now: clock.now(), afterMs: 3 * D });
+    const now = clock.now();
+    // the compaction plan (#2123) loads on demand: only an admin compacting reads it, so it does not
+    // download with the first screen; the plan is still made from this snapshot at the time above
+    const { compactionPlan, removable } = await import('./compaction');
+    const plan = compactionPlan({ shipments, docs, archiveDocs, open, billed: new Set(billing.billed.keys()), ws: wsRef.current, now, afterMs: 3 * D });
     const written = new Set<string>();
     let n = 0;
     for (const step of plan.steps) {
