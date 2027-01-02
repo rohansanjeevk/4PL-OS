@@ -26,6 +26,7 @@ export function PracticeEdi() {
   const [aperakMessage, setAperakMessage] = useState('');
   const [ifcsumMessage, setIfcsumMessage] = useState('');
   const [bolMessage, setBolMessage] = useState('');
+  const [scheduleMessage, setScheduleMessage] = useState('');
   const rejections = useMemo(() => projectPracticeEdiRejections(k.events), [k.events]);
   if (!k.canSimulate) return null;
   const options = [...k.shipments.values()].filter(s => !!s.plan.sim && s.events.every(e => e.ws !== 'live'));
@@ -301,6 +302,25 @@ export function PracticeEdi() {
       setBolMessage(`Simulated X12 211 bill of lading: ${c.billOfLading} dated ${c.date} ${c.time}, carrier ${c.carrierCode}, prepaid, carrier reference ${c.carrierReference}, purchase order ${c.purchaseOrder}, shipper ${c.shipper}, consignee ${c.consignee}. Lines: ${items}. Total ${c.totalQuantity} CT, ${c.totalWeightKg} kg. Review only: nothing was recorded, and no bill of lading or booking was recorded.`);
     } catch (e) { setBolMessage(`Sample refused: ${(e as Error).message}`); }
   };
+  const previewIftsai = async () => {
+    setScheduleMessage('');
+    try {
+      const edi = await sources.practiceEdi.load();
+      const file = edi.practiceEdiSample(k.workspace, 'iftsai');
+      const result = edi.readPracticeEdi(k.workspace, file.name, file.text, k.shipments, tm.viewNow(), [...k.loads.values()]);
+      const c = result.scheduleCandidate;
+      const isoDate = (value: string) => /^\d{4}-\d{2}-\d{2}$/.test(value) && new Date(`${value}T00:00:00Z`).toISOString().slice(0, 10) === value;
+      if (result.status !== 'ok' || result.format !== 'IFTSAI' || !c?.simulated || result.events.length || result.staging
+        || result.tenderCandidate || result.dispatchCandidate || result.shipNoticeCandidate || result.shippingOrderCandidate || result.loadTenderCandidate || result.despatchAdviceCandidate || result.transportInstructionCandidate || result.functionalAckCandidate || result.oceanStatusCandidate || result.applicationErrorCandidate || result.consolidationSummaryCandidate || result.billOfLadingCandidate
+        || result.counts.milestones || result.counts.staged || result.counts.ignored || result.counts.known || result.counts.invoices
+        || !c.documentId || !isoDate(c.documentDate) || !c.voyage || c.voyage === c.documentId || c.mode !== 'maritime' || !c.carrier
+        || !/^[A-Z]{5}$/.test(c.loadPort.code) || !c.loadPort.name || !/^[A-Z]{5}$/.test(c.dischargePort.code) || !c.dischargePort.name
+        || c.loadPort.code === c.dischargePort.code || !isoDate(c.departureDate) || !isoDate(c.arrivalDate)
+        || c.departureDate < c.documentDate || c.arrivalDate < c.departureDate)
+        throw new Error(result.reason ?? 'The sample does not read as one review candidate.');
+      setScheduleMessage(`Simulated EDIFACT IFTSAI forwarding schedule: document ${c.documentId} dated ${c.documentDate}, voyage ${c.voyage} by ${c.mode}, carrier ${c.carrier}, ${c.loadPort.name} (${c.loadPort.code}) to ${c.dischargePort.name} (${c.dischargePort.code}), departing ${c.departureDate}, arriving ${c.arrivalDate}. Review only: nothing was recorded, and no schedule or booking was recorded.`);
+    } catch (e) { setScheduleMessage(`Sample refused: ${(e as Error).message}`); }
+  };
   const run = async (kind: 'x12-210' | 'invoic', broken = false) => {
     setBusy(true); setMessage('');
     try {
@@ -416,6 +436,14 @@ export function PracticeEdi() {
         <Btn kind="line" onClick={() => preview211()}>Preview 211 sample</Btn>
       </div>
       {bolMessage && <p role="status">{bolMessage}</p>}
+    </section>
+    <section aria-label="Practice forwarding schedule EDI preview" className="space-y-2">
+      <h3 className="font-medium">Practice forwarding schedule message (EDIFACT IFTSAI)</h3>
+      <p>Preview a simulated forwarding schedule. Review only: nothing is recorded, and no schedule or booking is recorded.</p>
+      <div className="flex flex-wrap gap-2">
+        <Btn kind="line" onClick={() => previewIftsai()}>Preview IFTSAI sample</Btn>
+      </div>
+      {scheduleMessage && <p role="status">{scheduleMessage}</p>}
     </section>
     <h3 className="font-medium">Refused practice messages</h3>
     {rejections.length ? <ul>{rejections.map(e => <li key={e.id}>{e.name}: {e.reason}</li>)}</ul> : <p>No practice messages refused.</p>}

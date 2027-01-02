@@ -334,3 +334,21 @@ test('a synthetic 211 preview records no bill of lading', async ({ app }) => {
   expect(await storedEvents()).toBe(before);
   expect(app.errors).toEqual([]);
 });
+
+test('a synthetic IFTSAI preview records no schedule', async ({ app }) => {
+  const { page } = app;
+  await page.addInitScript(() => localStorage.setItem('fourpl.autoSim', '0'));
+  await app.open('intake');
+  await page.getByRole('button', { name: 'Import a file' }).click();
+  const panel = page.getByRole('region', { name: 'Practice EDI examples' });
+  const schedule = panel.getByRole('region', { name: 'Practice forwarding schedule EDI preview' });
+  const storedEvents = () => page.evaluate(() => Object.values(JSON.parse(localStorage.getItem('fourpl-os-local-v1') ?? '{}') as Record<string, { event?: unknown; events?: unknown[] }>).reduce((n, d) => n + (d.event ? 1 : (d.events?.length ?? 0)), 0));
+  const before = await storedEvents();
+  await schedule.getByRole('button', { name: 'Preview IFTSAI sample' }).click();
+  await expect(schedule.getByRole('status')).toContainText('Simulated EDIFACT IFTSAI forwarding schedule');
+  await expect(schedule.getByRole('status')).toContainText('SIM-SCHEDULE-001 dated 2026-12-16, voyage SIMVOY1 by maritime');
+  await expect(schedule.getByRole('status')).toContainText('SIMULATED LOAD PORT (INNSA) to SIMULATED DISCHARGE PORT (INMUN), departing 2026-12-18, arriving 2026-12-20');
+  await expect(schedule.getByRole('status')).toContainText('nothing was recorded, and no schedule or booking was recorded');
+  expect(await storedEvents()).toBe(before);
+  expect(app.errors).toEqual([]);
+});
