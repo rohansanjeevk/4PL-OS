@@ -1,0 +1,3 @@
+## Payment runs stay off the first screen (#2123)
+
+`kernel/kernel.tsx` statically imported `projectPay` from `kernel/payables.ts`, although the kernel only reads the payment runs when practice findings are seeded in the sandbox. It now loads the module on demand inside `addPracticeFindings`, beside the findings load and before any event is built or written, so payables arrive with the payables screens instead of downloading with `/?try`. No figure, event or timing rule changes: the same runs are read from the same projection at the same time `t` taken when the action starts, and the write still goes through every `put` guard with nothing awaited between the checks and `held` — the load is in the action, before `putBatch` is called, not inside `put()`.

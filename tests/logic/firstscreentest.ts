@@ -169,7 +169,7 @@ ok('the Academy lesson engine arrives with its screens', reaches('src/kernel/aca
 // may reach it from the entry.
 ok('the counter-offers arrive on demand', reaches('src/kernel/negotiation.ts') === '', reaches('src/kernel/negotiation.ts'));
 
-// Goods returns (#2123) are only shown on the Returns screen and read when a client invoice is
-// drafted: the kernel loads returns.ts on demand inside draftClientInvoice, so no static import
-// may reach it from the entry.
-ok('goods returns arrive with their screen', reaches('src/kernel/returns.ts') === '', reaches('src/kernel/returns.ts'));
+// Payment runs (#2123) are only shown on the payables screens and read by the kernel when practice
+// findings are seeded in the sandbox: the kernel loads payables.ts on demand inside
+// addPracticeFindings, so no static import may reach it from the entry.
+ok('the payment runs arrive on demand', reaches('src/kernel/payables.ts') === '', reaches('src/kernel/payables.ts'));
