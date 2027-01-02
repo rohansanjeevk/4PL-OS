@@ -14,7 +14,7 @@ export function projectPracticeEdiRejections(events: readonly KernelEvent[]) {
   return events.filter((e): e is Extract<KernelEvent, { type: 'PRACTICE_EDI_REJECTED' }> => e.type === 'PRACTICE_EDI_REJECTED' && e.ws !== 'live').sort((a, b) => b.recordedAt - a.recordedAt);
 }
 
-export type PracticeEdiKind = 'x12-214' | 'iftsta' | 'x12-210' | 'invoic' | 'x12-990' | 'x12-945' | 'x12-856' | 'x12-940' | 'x12-204' | 'desadv' | 'iftmin' | 'x12-997' | 'x12-315' | 'aperak' | 'ifcsum' | 'x12-211' | 'iftsai';
+export type PracticeEdiKind = 'x12-214' | 'iftsta' | 'x12-210' | 'invoic' | 'x12-990' | 'x12-945' | 'x12-856' | 'x12-940' | 'x12-204' | 'desadv' | 'iftmin' | 'x12-997' | 'x12-315' | 'aperak' | 'ifcsum' | 'x12-211' | 'iftsai' | 'coparn';
 export interface PracticeEdiResult {
   format: string;
   status: 'ok' | 'rejected';
@@ -154,6 +154,19 @@ export interface PracticeEdiResult {
     arrivalDate: string;
     simulated: true;
   };
+  /** A container announcement for human review, never a release, return, staging item or booking. */
+  announcementCandidate?: {
+    documentId: string;
+    documentDate: string;
+    booking: string;
+    carrier: string;
+    releasePlace: { code: string; name: string };
+    returnPlace: { code: string; name: string };
+    releaseDate: string;
+    returnDate: string;
+    containers: { id: string; type: string }[];
+    simulated: true;
+  };
   /** A transport instruction for human review, never a booking, award, staging item or event. */
   transportInstructionCandidate?: {
     instructionId: string;
@@ -290,6 +303,15 @@ export function practiceEdiSample(workspace: Workspace, kind: PracticeEdiKind): 
     'LOC+9+INNSA:::SIMULATED LOAD PORT', 'LOC+11+INMUN:::SIMULATED DISCHARGE PORT',
     'DTM+133:20261218:102', 'DTM+132:20261220:102',
     'UNT+10+SAI1000', 'UNZ+1+15908',
+  ].join("'\n") + "'" };
+  if (kind === 'coparn') return { name: 'simulated-container-announcement-coparn.edi', simulated: true, text: [
+    "UNA:+.? '", 'UNB+UNOA:1+SIMULATED-SENDER+SIMULATED-RECEIVER+261216:0600+15908', 'UNH+COP1000+COPARN:D:95B:UN',
+    'BGM+610+SIM-COPARN-001+9', 'DTM+137:20261216:102', 'RFF+BN:SIM-BOOKING-COPARN',
+    'NAD+CA+++SIMULATED CARRIER',
+    'LOC+9+INNSA:::SIMULATED RELEASE DEPOT', 'LOC+11+INMUN:::SIMULATED RETURN DEPOT',
+    'DTM+10:20261218:102', 'DTM+2:20261225:102',
+    'EQD+CN+SIMU1234567+45G1', 'EQD+CN+SIMU7654321+22G1',
+    'CNT+2:2', 'UNT+13+COP1000', 'UNZ+1+15908',
   ].join("'\n") + "'" };
   if (kind === 'x12-210') return { name: 'simulated-invoice-210.edi', simulated: true, text: [
     'ISA*00*          *00*          *02*LBD            *ZZ*4PLOS          *261216*0600*U*00401*000000905*0*P*>',
@@ -1085,6 +1107,85 @@ function readPracticeIftsai(segments: Seg[]): PracticeEdiResult {
   };
 }
 
+/**
+ * A narrow synthetic COPARN container announcement (invented sample, not a COPARN
+ * specification): BGM announcement header, document DTM, booking RFF, NAD carrier,
+ * LOC release/return depots, DTM release/return dates, one or more EQD containers
+ * and a CNT count. Only the codes in the sample are read; every other segment,
+ * element, component or code is refused. The result is a candidate for a person:
+ * no release, return, event, staging item or booking is produced.
+ */
+function readPracticeCoparn(segments: Seg[]): PracticeEdiResult {
+  const reject = (reason: string): PracticeEdiResult => ({ format: 'COPARN', status: 'rejected', reason, events: [], staging: null, counts: { milestones: 0, staged: 0, ignored: 0, known: 0, invoices: 0 } });
+  if (!/^UNH,BGM,DTM,RFF,NAD,LOC,LOC,DTM,DTM,(EQD,)+CNT,UNT$/.test(segments.map(tag).join(',')))
+    return reject('Practice COPARN supports only UNH, BGM, DTM, RFF, NAD, LOC, EQD, CNT and UNT; other segments need review.');
+  const extra = (s: Seg, from: number) => s.slice(from).some(e => e.some(c => c.trim()));
+  const whole = (v: string) => (/^[1-9]\d*$/.test(v) && Number.isSafeInteger(Number(v)) ? Number(v) : 0);
+  const id = (v: string) => /^[A-Za-z0-9][A-Za-z0-9-]{0,29}$/.test(v);
+  const name = (v: string) => /^[A-Za-z0-9][A-Za-z0-9 .&-]{0,59}$/.test(v);
+  const plain = (s: Seg, i: number) => (s[i]?.length ?? 0) <= 1;
+  const unh = segments[0];
+  if (!id(el(unh, 1)) || el(unh, 2, 0) !== 'COPARN' || el(unh, 2, 1) !== 'D' || el(unh, 2, 2) !== '95B'
+    || el(unh, 2, 3) !== 'UN' || (unh[2]?.length ?? 0) !== 4 || extra(unh, 3))
+    return reject('Unsupported UNH message header.');
+  const bgm = segments[1], documentId = el(bgm, 2);
+  if (!plain(bgm, 1) || el(bgm, 1) !== '610' || !plain(bgm, 2) || !id(documentId)
+    || !plain(bgm, 3) || el(bgm, 3) !== '9' || extra(bgm, 4))
+    return reject('Unsupported or incomplete BGM announcement header.');
+  const dateOf = (s: Seg, qualifier: string): string => {
+    const date = el(s, 1, 1);
+    const day = /^(\d{4})(\d{2})(\d{2})$/.exec(date);
+    const when = day ? new Date(Date.UTC(Number(day[1]), Number(day[2]) - 1, Number(day[3]))) : null;
+    return el(s, 1, 0) === qualifier && el(s, 1, 2) === '102' && (s[1]?.length ?? 0) === 3 && !extra(s, 2)
+      && when && when.getUTCFullYear() === Number(day![1]) && when.getUTCMonth() === Number(day![2]) - 1
+      && when.getUTCDate() === Number(day![3]) ? date : '';
+  };
+  const documentDate = dateOf(segments[2], '137');
+  const releaseDate = dateOf(segments[7], '10'), returnDate = dateOf(segments[8], '2');
+  if (!documentDate || !releaseDate || !returnDate || releaseDate < documentDate || returnDate < releaseDate)
+    return reject('Unsupported, incomplete or backwards DTM document/release/return dates.');
+  const rff = segments[3], booking = el(rff, 1, 1);
+  if (el(rff, 1, 0) !== 'BN' || !id(booking) || booking === documentId || (rff[1]?.length ?? 0) !== 2 || extra(rff, 2))
+    return reject('Unsupported or incomplete RFF booking reference.');
+  const nad = segments[4], carrier = el(nad, 4);
+  if (!plain(nad, 1) || el(nad, 1) !== 'CA' || el(nad, 2) || el(nad, 3) || !plain(nad, 4)
+    || !name(carrier) || extra(nad, 5))
+    return reject('Unsupported or incomplete NAD carrier.');
+  const place = (s: Seg, qualifier: string): { code: string; name: string } | null => {
+    const code = el(s, 2, 0), placeName = el(s, 2, 3);
+    return plain(s, 1) && el(s, 1) === qualifier && /^[A-Z]{5}$/.test(code)
+      && !el(s, 2, 1) && !el(s, 2, 2) && name(placeName) && (s[2]?.length ?? 0) === 4 && !extra(s, 3)
+      ? { code, name: placeName } : null;
+  };
+  const releasePlace = place(segments[5], '9'), returnPlace = place(segments[6], '11');
+  if (!releasePlace || !returnPlace || releasePlace.code === returnPlace.code)
+    return reject('Unsupported or incomplete LOC release/return depots.');
+  const eqds = segments.slice(9, -2);
+  const containers = eqds.map(s => ({ id: el(s, 2), type: el(s, 3) }));
+  if (!eqds.length || eqds.length > 8 || eqds.some(s => !plain(s, 1) || el(s, 1) !== 'CN'
+    || !plain(s, 2) || !/^[A-Z]{4}\d{7}$/.test(el(s, 2)) || !plain(s, 3)
+    || !['22G1', '45G1'].includes(el(s, 3)) || extra(s, 4))
+    || new Set(containers.map(c => c.id)).size !== containers.length)
+    return reject('Unsupported, duplicated or incomplete EQD containers.');
+  const cnt = segments[segments.length - 2];
+  if (el(cnt, 1, 0) !== '2' || whole(el(cnt, 1, 1)) !== containers.length || (cnt[1]?.length ?? 0) !== 2 || extra(cnt, 2))
+    return reject('Unsupported or incomplete CNT container count.');
+  const unt = segments[segments.length - 1];
+  if (!plain(unt, 1) || whole(el(unt, 1)) !== segments.length || !plain(unt, 2)
+    || el(unt, 2) !== el(unh, 1) || extra(unt, 3))
+    return reject('Unsupported or incomplete UNT trailer.');
+  const iso = (date: string) => `${date.slice(0, 4)}-${date.slice(4, 6)}-${date.slice(6, 8)}`;
+  return {
+    format: 'COPARN', status: 'ok', events: [], staging: null,
+    counts: { milestones: 0, staged: 0, ignored: 0, known: 0, invoices: 0 },
+    announcementCandidate: {
+      documentId, documentDate: iso(documentDate), booking, carrier,
+      releasePlace, returnPlace, releaseDate: iso(releaseDate), returnDate: iso(returnDate),
+      containers, simulated: true,
+    },
+  };
+}
+
 /** Reuse the server's validated parser and matching rules; nothing is stored or sent here. */
 export function readPracticeEdi(workspace: Workspace, name: string, text: string, ships: Map<string, ShipmentState>, now: number, loads: readonly LoadState[] = []): PracticeEdiResult {
   requireSandbox(workspace);
@@ -1110,6 +1211,11 @@ export function readPracticeEdi(workspace: Workspace, name: string, text: string
         if (interchange.messages.length !== 1)
           return { format: 'IFTSAI', status: 'rejected', reason: 'Practice IFTSAI requires exactly one message.', events: [], staging: null, counts: { milestones: 0, staged: 0, ignored: 0, known: 0, invoices: 0 } };
         return readPracticeIftsai(interchange.messages[0].segs);
+      }
+      if (interchange.messages.some(m => m.type === 'COPARN')) {
+        if (interchange.messages.length !== 1)
+          return { format: 'COPARN', status: 'rejected', reason: 'Practice COPARN requires exactly one message.', events: [], staging: null, counts: { milestones: 0, staged: 0, ignored: 0, known: 0, invoices: 0 } };
+        return readPracticeCoparn(interchange.messages[0].segs);
       }
       if (interchange.messages.some(m => m.type === 'IFTMIN')) {
         if (interchange.messages.length !== 1)
@@ -1197,7 +1303,7 @@ export function readPracticeEdi(workspace: Workspace, name: string, text: string
     return { ...result, events };
   }
   if (result.format !== 'IFTSTA' && result.format !== 'X12 214')
-    return { format: result.format, status: 'rejected', reason: result.reason ?? 'Only IFTSTA, X12 214, INVOIC, X12 210, X12 990, X12 945, X12 856, X12 940, X12 204, DESADV, IFTMIN, X12 997, X12 315, APERAK, IFCSUM, X12 211 and IFTSAI files are supported in this practice reader.', events: [], staging: null, counts: { milestones: 0, staged: 0, ignored: 0, known: 0, invoices: 0 } };
+    return { format: result.format, status: 'rejected', reason: result.reason ?? 'Only IFTSTA, X12 214, INVOIC, X12 210, X12 990, X12 945, X12 856, X12 940, X12 204, DESADV, IFTMIN, X12 997, X12 315, APERAK, IFCSUM, X12 211, IFTSAI and COPARN files are supported in this practice reader.', events: [], staging: null, counts: { milestones: 0, staged: 0, ignored: 0, known: 0, invoices: 0 } };
   const events = result.events.filter((e) => e.type === 'MILESTONE').map((e) => {
     const { ws: _ws, ...sandboxEvent } = e;
     return { ...sandboxEvent, source: 'sim' as const, note: `Simulated practice EDI: ${e.note ?? name}` } as KernelEvent;

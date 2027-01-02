@@ -1,0 +1,3 @@
+## Practice EDI: synthetic COPARN container announcement reader (#2299)
+
+The practice EDI reader now reads a narrow synthetic EDIFACT COPARN container announcement (empty-container release/return instruction; invented sample, not a COPARN specification) through the existing sandbox seam: booking, carrier, release/return depots and dates, and the announced containers, as a candidate for a person. Unsupported segments, codes, duplicated or untyped containers and backwards dates are refused fail-closed. Review only: no release, return, event, staging item or booking is recorded. The panel preview is the next slice.
