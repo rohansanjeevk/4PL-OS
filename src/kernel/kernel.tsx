@@ -97,7 +97,6 @@ import { earnedKinds, projectBars, standings } from './autonomy';
 import { acceptance, decidedMoves } from './overrides';
 type Panel = Awaited<ReturnType<(typeof sources)['network']['load']>>;
 import { computeRadar, ObsIndex, radarHits as radarHitsOf, radarRaisedAt, type RadarState } from './radar';
-import { duePredictions, invoiceJudgedEvent, predictionsKeptEvent, projectJudged, projectKept } from './predkeep';
 import { fxRate } from './orders';
 import { LIVE_WORLD, type Overlay, type Shock } from './world';
 import { boxes, dndHits, projectReturns, type Box } from './dnd';
@@ -1579,6 +1578,10 @@ export function KernelProvider({ children, backend: prepared }: { children: Reac
   useEffect(() => {
     if (!canWrite || status !== 'ready' || viewAt !== null) return;
     const now = clock.now();
+    let live = true;
+    void (async () => {
+    const { duePredictions, invoiceJudgedEvent, predictionsKeptEvent, projectJudged, projectKept } = await import('./predkeep'); // on demand (#2123): only this keeping effect needs it in the kernel
+    if (!live) return;
     const due = duePredictions(shipments.values(), projectKept(events), now).filter((k) => !keptSent.current.has(k.id));
     if (due.length) void (async () => {
       // conformal.ts pulls in metrics.ts, which loads with the screens that need it, not the first screen
@@ -1600,6 +1603,8 @@ export function KernelProvider({ children, backend: prepared }: { children: Reac
       keptSent.current.add(`judged|${inv.id}`);
       writeEvent(invoiceJudgedEvent(inv, audit.contractFor, fxRate(inv.ccy), now)).catch(() => keptSent.current.delete(`judged|${inv.id}`));
     }
+    })();
+    return () => { live = false; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [shipments, archived, audit, events, canWrite, status, viewAt]);
 
