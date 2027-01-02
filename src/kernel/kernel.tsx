@@ -62,7 +62,7 @@ import { projectClaims, recoveredByShipment, type Claim, type ClaimState } from 
 import { projectEvolve, SEED, type EvolveState } from './evolve';
 import { features, HistCache, NetIndex } from './features';
 import { runModule } from './sandbox';
-import { predict as predictLearned, projectLearned } from './learneta';
+import { predict as predictLearned, projectLearned } from './learnedseam';
 import type { RuleHit } from './rules';
 import { sources } from './sources';
 import { applyFactors } from './carbonfactors';
