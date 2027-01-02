@@ -1,13 +1,14 @@
 // The public delivery check's shell (#2160), beside the invoice check (src/check, #1621) and by the same promises: no store, no
 // sign-in, no tracking. The check is the app's own (ui/LateCheck.tsx); a visitor's file is read here, held in memory and gone when
 // the page closes. It speaks of no warning and no tracking updates: a list doesn't show what was known on a day, and neither is here.
-import { lazy, Suspense, useRef, useState } from 'react';
+import { Suspense, useRef, useState } from 'react';
+import { lazyAgain, LoadAgain } from '@/ui/again';
 import { Waiting } from '@/ui/bits';
 import type { LateWords } from '@/ui/LateCheck';
 import Opening from './Opening';
 
 // the opening is on screen before the readers arrive
-const LateCheck = lazy(() => import('@/ui/LateCheck').then((m) => ({ default: m.LateCheck })));
+const LateCheck = lazyAgain(() => import('@/ui/LateCheck').then((m) => ({ default: m.LateCheck })));
 
 // written here and not read from ../check/Steps, which would bring that page's parts along
 const PAGE = 'https://4pl-os.pages.dev/late';
@@ -76,9 +77,11 @@ export function Late() {
               <ToComputer className="mt-2" text="For when your list is on another computer." />
             </div>
           </section>
-          <Suspense fallback={<Waiting className="p-5">Getting the check ready…</Waiting>}>
-            <LateCheck now={now} samples words={WORDS} runSample={sample} />
-          </Suspense>
+          <LoadAgain last what="The check did not load." turn={sample} onAgain={() => tool.current?.focus({ preventScroll: true })}>
+            <Suspense fallback={<Waiting className="p-5">Getting the check ready…</Waiting>}>
+              <LateCheck now={now} samples words={WORDS} runSample={sample} />
+            </Suspense>
+          </LoadAgain>
           <section aria-labelledby="next" className="bg-panel px-5 py-8">
             <div className="mx-auto max-w-[1000px] space-y-2 text-body">
               <h2 id="next" className="text-section font-semibold">

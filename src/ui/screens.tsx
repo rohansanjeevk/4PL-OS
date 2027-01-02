@@ -3,27 +3,14 @@
 // the twins. Overview and Shipments stay in the first file: they are where people land.
 // A new top-level screen goes here, not as a static import in Shell.tsx.
 import { reportError } from '@/kernel/errorreport';
-import { Component, lazy, Suspense, type ComponentType, type ErrorInfo, type ReactNode } from 'react';
+import { Component, Suspense, type ComponentType, type ErrorInfo, type ReactNode } from 'react';
 import { WelcomeSoon } from './WelcomeHead';
+import { askForAgain, canAskAgain, isLoadFailure, lazyAgain } from './again';
 import { Btn, Waiting } from './bits';
 import { Skeleton, type Shape } from './Skeleton';
 
-/** For a screen whose file did not arrive, what makes its next showing ask for it again (#2205): React's `lazy` keeps a failure. */
-const askAgain = new WeakMap<object, () => void>();
-const on = <T extends Record<string, unknown>, K extends keyof T>(load: () => Promise<T>, name: K) => {
-  const fresh = (): ComponentType<any> =>
-    lazy(async () => {
-      try {
-        return { default: (await load())[name] as ComponentType<any> };
-      } catch (e) {
-        // only when the person asks: a new one made here would be shown, and fail, without end
-        if (e instanceof Object) askAgain.set(e, () => void (Screen = fresh()));
-        throw e;
-      }
-    });
-  let Screen = fresh();
-  return (p: any) => <Screen {...p} />;
-};
+const on = <T extends Record<string, unknown>, K extends keyof T>(load: () => Promise<T>, name: K) =>
+  lazyAgain(async () => ({ default: (await load())[name] as ComponentType<any> }));
 
 export const Exceptions = on(() => import('./Exceptions'), 'Exceptions');
 export const Globe = on(() => import('./Globe'), 'Globe');
@@ -137,15 +124,9 @@ export const PathHome = on(() => import('./PathHome'), 'PathHome');
 // What a client user sees after signing in (#12); the team never opens it
 export const ClientPortal = on(() => import('./ClientPortal'), 'ClientPortal');
 
-/**
- * A screen's file that did not arrive (#452). The standalone site is redeployed often; a page opened before a
- * deploy asks for files whose names have since changed, and the host answers with the app's page instead of a
- * script. Without this, React drops the whole app and leaves a blank page.
- */
-export function isLoadFailure(e: unknown): boolean {
-  const m = String((e as { message?: unknown } | null)?.message ?? e);
-  return /dynamically imported module|Importing a module script failed|error loading dynamically|Failed to load module script|Loading chunk|preload CSS/i.test(m);
-}
+// A screen's file that did not arrive (#452): the standalone site is redeployed often, and a page opened before a deploy asks for files
+// whose names have since changed. Without this, React drops the whole app and leaves a blank page.
+export { isLoadFailure };
 
 /** Catches a screen that failed to load or stopped with an error, so the rest of the app stays usable. */
 export class ScreenBoundary extends Component<{ children: ReactNode; compact?: boolean }, { error: unknown }> {
@@ -161,7 +142,7 @@ export class ScreenBoundary extends Component<{ children: ReactNode; compact?: b
   private reset = () => {
     const { error } = this.state;
     if (!error) return;
-    if (error instanceof Object) askAgain.get(error)?.();
+    askForAgain(error);
     this.setState({ error: null });
   };
   componentDidMount() {
@@ -175,7 +156,7 @@ export class ScreenBoundary extends Component<{ children: ReactNode; compact?: b
     if (!error) return this.props.children;
     const load = isLoadFailure(error);
     // a part loaded inside a screen keeps its failure, so only a reload helps it
-    const again = load && error instanceof Object && askAgain.has(error);
+    const again = load && canAskAgain(error);
     return (
       <div role="alert" data-testid="screen-failed" className={this.props.compact ? 'm-3 rounded-[4px] border border-line bg-raise p-3 text-[12.5px]' : 'p-6 text-[13px]'}>
         <div className="font-semibold">{load ? 'This screen could not load.' : 'This screen stopped with an error.'}</div>
