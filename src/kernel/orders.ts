@@ -19,6 +19,8 @@ export interface OrderLine {
   qty: number;
   weightKg: number;
   volumeCbm: number;
+  /** the lot or batch recorded for this line, where one was given (#2339); absent means not recorded, never inferred */
+  lotId?: string;
 }
 export interface Order {
   id: string;
