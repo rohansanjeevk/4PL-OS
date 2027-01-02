@@ -1,0 +1,3 @@
+## The month-end forecast stays off the first screen (#2123)
+
+`kernel/kernel.tsx` statically imported `projectForecasts` from `kernel/monthend.ts`, and the SLA budget imported `monthOf` from it, dragging the month-end simulation into the `/?try` first download although only the month-end screen shows it. The kept-forecast projection, `monthOf`, the `Band` type and the forecast event family moved unchanged to the light seam `kernel/forecastseam.ts`; the kernel and SLA budget read them there, and `monthend.ts` re-exports them so its screens and tests are unchanged. No figure, event or timing rule changes.
