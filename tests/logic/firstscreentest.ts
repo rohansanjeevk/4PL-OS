@@ -153,3 +153,7 @@ ok('intake arrives on demand', reaches('src/kernel/intake.ts') === '', reaches('
 // Practice recoveries (#2123) are only seeded in the sandbox: the kernel loads recovery.ts on
 // demand inside addPracticeRecoveries, so no static import may reach it from the entry.
 ok('the practice recoveries arrive on demand', reaches('src/kernel/recovery.ts') === '', reaches('src/kernel/recovery.ts'));
+
+// The tamper-evident chain (#2123) is only read when histories are sealed or verified: the kernel
+// loads chain.ts on demand inside sealHistories, so no static import may reach it from the entry.
+ok('the tamper-evident chain arrives on demand', reaches('src/kernel/chain.ts') === '', reaches('src/kernel/chain.ts'));

@@ -35,7 +35,6 @@ import { BOX_TYPES, oceanLeg } from './boxchoice';
 import type { PracticeResult } from './findings';
 import { recoveryTermsErrors } from './recoveryterms';
 import { projectPay } from './payables';
-import { makeSeal } from './chain';
 import { docHits, projectDocs, type Doc, type Mismatch, type ReplacedDoc } from './docs';
 import { hsReviewProblem, type HsReviewReason } from './docEvidence';
 import { cartonHits, projectCounts } from './cartons';
@@ -2398,6 +2397,7 @@ export function KernelProvider({ children, backend: prepared }: { children: Reac
   );  const sealHistories = useCallback(
     async (ids?: string[]) => {
       const t = clock.now();
+      const { makeSeal } = await import('./chain'); // on demand (#2123): only sealing histories needs the chain at the start
       const all = new Map([...archived, ...shipments]);
       const evs: KernelEvent[] = [];
       for (const s of ids ? ids.map((i) => all.get(i)).filter((x): x is ShipmentState => !!x) : all.values()) {
