@@ -50,7 +50,7 @@ export function Outreach() {
         {sandbox ? ' Practice: carriers and their replies are simulated.' : ' In this workspace a message leaves only when a person sends it: as a Gmail draft in the Claude version, or copied.'}
       </p>
       <p className="text-muted" data-testid="outreach-summary" title={OTHER_DEFINITIONS.outreachSummary.definition}>
-        Summary: {summary.waiting} waiting for a person{summary.oldestWaitingH != null ? ` (oldest ${hours(summary.oldestWaitingH)})` : ''} · {summary.approvedNotSent} approved, not sent · {summary.sent} sent ({summary.sentAlone} alone{summary.medianHoursDraftToSent != null ? `; median draft to send ${hours(summary.medianHoursDraftToSent)}` : ''}) · {summary.dismissed} dismissed.
+        Summary{sandbox ? ' (simulated)' : ''}: {summary.waiting} waiting for a person{summary.oldestWaitingH != null ? ` (oldest ${hours(summary.oldestWaitingH)})` : ''} · {summary.approvedNotSent} approved, not sent · {summary.sent} sent ({summary.sentAlone} alone{summary.medianDraftToSent ? `; median draft to send ${hours(summary.medianDraftToSent.hours)}, range ${hours(summary.medianDraftToSent.lo)} to ${hours(summary.medianDraftToSent.hi)}, over ${summary.medianDraftToSent.n} sent` : ''}) · {summary.dismissed} dismissed.
       </p>
       <div className="flex flex-wrap items-center gap-2">
         <Btn kind="solid" disabled={!fresh.length || !k.can('OUTREACH_DRAFTED')} onClick={draft}>
