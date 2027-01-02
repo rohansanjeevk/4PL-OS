@@ -499,6 +499,42 @@ export function capaSummary(
   };
 }
 
+/** Cargo sensor operator summary (#2285): recorded readings only, complete counts, no range. A shipment
+ *  with readings but no limits is not judged — a limit is never guessed — and no outage or device
+ *  health is inferred from gaps between readings. */
+export interface SensorSummary {
+  /** shipments with at least one recorded reading */
+  shipments: number;
+  /** distinct tracker ids across those shipments */
+  trackers: number;
+  readings: number;
+  /** shipments with readings that limits apply to */
+  judged: number;
+  /** shipments with readings and no limits: nothing on them is judged */
+  unjudged: number;
+  excursions: number;
+  /** shipments with at least one excursion */
+  shipmentsWithExcursions: number;
+  /** judged / shipments with readings; null when none has readings */
+  judgedShare: number | null;
+}
+export function sensorSummary(
+  rows: Iterable<{ readings: number; devices: readonly string[]; judged: boolean; excursions: number }>,
+): SensorSummary {
+  const all = [...rows].filter((r) => Number.isFinite(r.readings) && r.readings > 0);
+  const judged = all.filter((r) => r.judged).length;
+  return {
+    shipments: all.length,
+    trackers: new Set(all.flatMap((r) => r.devices.filter((d) => d))).size,
+    readings: all.reduce((n, r) => n + Math.floor(r.readings), 0),
+    judged,
+    unjudged: all.length - judged,
+    excursions: all.reduce((n, r) => n + (Number.isFinite(r.excursions) && r.excursions > 0 ? Math.floor(r.excursions) : 0), 0),
+    shipmentsWithExcursions: all.filter((r) => Number.isFinite(r.excursions) && r.excursions > 0).length,
+    judgedShare: all.length ? judged / all.length : null,
+  };
+}
+
 // ---------- measures ----------
 export interface Cell {
   value: number | null;
@@ -933,6 +969,7 @@ export const OTHER_DEFINITIONS: Record<string, { name: string; definition: strin
   dutyFinSummary: { name: 'Duty financing summary (simulated)', definition: 'Over the simulated duty assessments shown in the sandbox: how many the simulated lender makes a practice offer on (the same dutyOffer check as each row, so the summary and the rows never disagree), how many of those a person has requested, how many still wait, and how many get no practice offer; with the simulated duty total and illustrative fee total on the requested offers. Complete recorded counts, so no sampling range; requesting sends, borrows and pays nothing, and no margin, cost or revenue is in it.' },
   brandReturnsSummary: { name: 'Brand returns summary', definition: 'Over every recorded brand return: how many wait for pickup and how many have a pickup booked but no check-in; over checked-in returns, the share graded A and the median days from request to check-in; and how many are recorded lost or damaged, their item value in INR, and how many of those have a carrier claim opened. Complete recorded counts, so no sampling range; a held refund or replacement message is not sent, and a claim opened is not a claim settled.' },
   capaSummary: { name: 'Quality and CAPA summary', definition: 'Over every recorded quality case: how many still await an effectiveness check; how many open actions are overdue and how many fall due within 7 days; and, over cases a person has reviewed with before-and-after counts, how many improved, showed no clear change (including too few shipments to say) or got worse by the same effectiveness verdict each case shows, with the median days from opening to the last closed action. Complete recorded counts, so no sampling range; simulated practice cases are counted as recorded and their counts are not measured.' },
+  sensorSummary: { name: 'Cargo sensor summary', definition: 'Over every shipment with recorded tracker readings: how many shipments and distinct trackers they cover and how many readings there are; how many of those shipments limits apply to, and how many have readings but no limits, so nothing on them is judged and a limit is never guessed; and how many excursions the limits raise, on how many shipments. Complete recorded counts, so no sampling range; practice readings in the sandbox are simulated and counted as recorded, and no outage, expected reporting frequency or device health is inferred from gaps between readings.' },
   tenderSummary: { name: 'Lane tender summary', definition: 'Over every recorded lane tender: how many are open; how many lanes on open tenders have no bid recorded for that lane yet; how many open tenders are due within 7 days and still have such a lane; and, over finished tenders (awarded or cancelled), the share awarded, the median number of distinct carriers with a latest bid, and the median days from opening to award. Complete recorded counts, so no sampling range; practice bids in the sandbox are simulated and counted as recorded.' },
   pageDeclinedTenders: { name: 'Tender refusals', definition: 'Recorded rejected tender responses by carrier in the last 90 days. Unanswered and expired tenders are not refusals. Complete recorded counts, so no sampling range applies.' },
   pageShipmentChanges: { name: 'Shipment changes since yesterday', definition: 'Compare the shipment projection now with the event log as recorded 24 hours earlier: shipments added, removed and newly recorded as delivered. This is not every kind of change. Complete recorded counts, so no sampling range applies.' },
