@@ -210,3 +210,8 @@ ok('the Live price guard arrives on demand', reaches('src/kernel/liveprice.ts') 
 // credit.ts on demand inside put, on every write and before the first check, so no static
 // import may reach it from the entry.
 ok('the dispute-credit guard arrives on demand', reaches('src/kernel/credit.ts') === '', reaches('src/kernel/credit.ts'));
+
+// The client tracking view, delay notices and weekly summary (#2123) are only shown on the client
+// screens: the kernel reads the approved-or-skipped notice projection from kernel/noticeseam.ts,
+// so no static import may reach client.ts from the entry.
+ok('the client notices arrive with their screens', reaches('src/kernel/client.ts') === '', reaches('src/kernel/client.ts'));
