@@ -235,3 +235,9 @@ ok('the document reader arrives on demand', reaches('src/kernel/docs.ts') === ''
 // screens: the kernel reads the supplier map and lines at risk from kernel/supplyseam.ts, so
 // no static import may reach suppliers.ts from the entry.
 ok('the supplier concentration arrives with its screens', reaches('src/kernel/suppliers.ts') === '', reaches('src/kernel/suppliers.ts'));
+
+// Stock positions (#2123) are read by the kernel for supplier risk, but the move/order
+// suggestions, the sample stock and the shipment-impact walk are only shown on the stock
+// screens: the kernel reads the projection from kernel/inventoryseam.ts, so no static
+// import may reach inventory.ts from the entry.
+ok('the stock suggestions arrive with their screens', reaches('src/kernel/inventory.ts') === '', reaches('src/kernel/inventory.ts'));

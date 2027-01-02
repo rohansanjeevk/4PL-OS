@@ -186,7 +186,7 @@ export type KernelEvent =
   | (Base & import('./inbound').InboundEvent) // purchase orders with suppliers and what suppliers say about each line (#497)
   | (Base & import('./instructions').InstructionEvent)
   | (Base & import('./insurance').InsuranceEvent)
-  | (Base & import('./inventory').InventoryEvent)
+  | (Base & import('./inventoryseam').InventoryEvent)
   | (Base & import('./knowhow').KnowHowEvent) // playbooks learned from how cases were handled, and the opt-out (#547)
   | (Base & import('./labour').LabourEvent)
   | (Base & import('./lanecost').LaneCostEvent)
