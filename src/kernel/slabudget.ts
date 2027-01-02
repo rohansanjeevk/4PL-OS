@@ -9,7 +9,7 @@
 import type { ShipmentState } from './types';
 import { CLIENT } from './ref';
 import { shipSla } from './sla';
-import { monthOf } from './monthend';
+import { monthOf } from './forecastseam';
 import type { FamilyId } from './eventfamily';
 
 const H = 3600_000;

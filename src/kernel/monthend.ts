@@ -12,16 +12,13 @@ import { shipSla } from './sla';
 import { type Filter } from './analytics';
 import { wilson } from './stats';
 import { rng } from './ids';
-import type { FamilyId } from './eventfamily';
+import { monthOf, type Band, type KeptForecast } from './forecastseam';
+
+export { FORECAST_EVENT_FAMILY, monthOf, projectForecasts, type Band, type ForecastEvent, type KeptForecast } from './forecastseam';
 
 const H = 3600_000;
 const D = 24 * H;
 
-export interface Band {
-  p10: number;
-  p50: number;
-  p90: number;
-}
 export interface MonthEnd {
   month: string; // YYYY-MM, UTC
   from: number;
@@ -44,12 +41,6 @@ export interface MonthEnd {
   runs: number;
 }
 
-export const monthOf = (t: number) => {
-  const d = new Date(t);
-  const from = Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), 1);
-  const to = Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + 1, 1);
-  return { month: new Date(from).toISOString().slice(0, 7), from, to };
-};
 const grace = (s: ShipmentState) => shipSla(s).etaDriftH;
 const inScope = (s: ShipmentState, f: Pick<Filter, 'client' | 'mode'>) => (!f.client || s.plan.clientId === f.client) && (!f.mode || s.modes.includes(f.mode));
 /** A delay in hours at quantile u from a 21-point grid (0, 5%, …, 100%), linear between points. */
@@ -160,32 +151,6 @@ export function monthEnd(inp: MonthEndInput): MonthEnd {
   };
 }
 
-// ---------- kept forecasts ----------
-export type ForecastEvent = { type: 'MONTH_FORECAST_KEPT'; month: string; scope: { client?: string; mode?: string }; madeAt: number; onTime: Band; delivered: Band; exceptions: Band };
-
-/** Security-pack family of each ForecastEvent event (#487): a new type above does not type-check until it is mapped
- *  here. Feature pull requests edit this map, not `docs/security/pack.md` (refreshed in docs/publish commits). */
-export const FORECAST_EVENT_FAMILY: Record<ForecastEvent['type'], FamilyId> = {
-  MONTH_FORECAST_KEPT: 'automation',
-};
-
-export interface KeptForecast {
-  month: string;
-  scope: { client?: string; mode?: string };
-  madeAt: number;
-  by: string;
-  onTime: Band;
-  delivered: Band;
-  exceptions: Band;
-}
-export function projectForecasts(events: { type: string; actor: string }[]): KeptForecast[] {
-  const out: KeptForecast[] = [];
-  for (const e0 of events) {
-    const e = e0 as typeof e0 & Partial<ForecastEvent>;
-    if (e.type === 'MONTH_FORECAST_KEPT' && e.month && e.onTime && e.delivered && e.exceptions) out.push({ month: e.month, scope: e.scope ?? {}, madeAt: e.madeAt ?? 0, by: e.actor, onTime: e.onTime, delivered: e.delivered, exceptions: e.exceptions });
-  }
-  return out.sort((a, b) => b.madeAt - a.madeAt);
-}
 export const sameScope = (a: { client?: string; mode?: string }, b: { client?: string; mode?: string }) => (a.client ?? '') === (b.client ?? '') && (a.mode ?? '') === (b.mode ?? '');
 /** For a finished month: did the actual figure land inside the kept 10–90% range? */
 export function score(k: KeptForecast, actual: { onTime: number; delivered: number; exceptions: number }) {
