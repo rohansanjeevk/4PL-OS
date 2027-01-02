@@ -48,6 +48,12 @@ test('tight and missed hand-overs show above the shipments in flight', async ({ 
   const main = page.locator('main');
   const panel = main.locator('section[aria-label="Connection watch"]');
   await expect(panel).toBeVisible();
+  // Starts collapsed, rows a list not a table, so the Shipments table stays
+  // the first table in main and opening the first shipment row still works.
+  await expect(panel.locator('table')).toHaveCount(0);
+  await expect(panel).not.toContainText('CW-TIGHT');
+  await panel.getByRole('button', { name: 'Show connection watch' }).click();
+  await expect(panel.locator('table')).toHaveCount(0);
   await expect(panel).toContainText('simulated');
   await expect(panel).toContainText('nothing is rebooked or contacted');
   await expect(panel).toContainText('1 missed as planned, 1 tight, 0 with room to spare');
