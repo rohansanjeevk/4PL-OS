@@ -173,3 +173,8 @@ ok('the counter-offers arrive on demand', reaches('src/kernel/negotiation.ts') =
 // drafted: the kernel loads returns.ts on demand inside draftClientInvoice, so no static import
 // may reach it from the entry.
 ok('goods returns arrive with their screen', reaches('src/kernel/returns.ts') === '', reaches('src/kernel/returns.ts'));
+
+// Payment runs (#2123) are only shown on the payables screens and read by the kernel when practice
+// findings are seeded in the sandbox: the kernel loads payables.ts on demand inside
+// addPracticeFindings, so no static import may reach it from the entry.
+ok('the payment runs arrive on demand', reaches('src/kernel/payables.ts') === '', reaches('src/kernel/payables.ts'));

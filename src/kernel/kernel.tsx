@@ -34,7 +34,6 @@ import { setFx, type Ccy } from './orders';
 import { BOX_TYPES, oceanLeg } from './boxchoice';
 import type { PracticeResult } from './findings';
 import { recoveryTermsErrors } from './recoveryterms';
-import { projectPay } from './payables';
 import { docHits, projectDocs, type Doc, type Mismatch, type ReplacedDoc } from './docs';
 import { hsReviewProblem, type HsReviewReason } from './docEvidence';
 import { cartonHits, projectCounts } from './cartons';
@@ -2557,6 +2556,7 @@ export function KernelProvider({ children, backend: prepared }: { children: Reac
     const t = clock.now();
     const ships = new Map([...archived, ...shipments]);
     const { practiceFindings } = await import('./findings');
+    const { projectPay } = await import('./payables'); // on demand (#2123): only this sandbox seeding reads the payment runs at the start
     const r = practiceFindings({ canSimulate: wsRef.current === 'sandbox', now: t, ships, invoices: audit.invoices, cards: auditP.cards, contractFor: audit.contractFor, runs: projectPay(events, audit.invoices, billing.invoices, t).runs });
     if (r.events.length) await putBatch(r.events, 'sim', `${r.events.length} practice finding events`);
     return { made: r.made, skipped: r.skipped, n: r.events.length };
