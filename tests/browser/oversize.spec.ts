@@ -37,6 +37,11 @@ test('a road order with a known oversize package is flagged; a turned piece and 
     order('ov-order-1', 'PO-OV-1', 'BHW', 'GGN', 'BIG-1'),
     order('ov-order-2', 'PO-OV-2', 'BHW', 'GGN', 'WIDE-1'),
     order('ov-order-3', 'PO-OV-3', 'CNSHA', 'BHW', 'BIG-1'),
+    // three road orders whose package size is only a guess: most waiting road orders are
+    // unchecked, so that list starts collapsed
+    order('ov-order-4', 'PO-OV-4', 'BHW', 'GGN', 'GUESS-1'),
+    order('ov-order-5', 'PO-OV-5', 'BHW', 'GGN', 'GUESS-2'),
+    order('ov-order-6', 'PO-OV-6', 'BHW', 'GGN', 'GUESS-3'),
   ];
   await page.addInitScript(
     ([key, v]) => {
@@ -57,8 +62,14 @@ test('a road order with a known oversize package is flagged; a turned piece and 
   await expect(panel).toContainText('grants no permit and approves no route');
   await expect(panel).not.toContainText('PO-OV-2');
   await expect(panel).not.toContainText('PO-OV-3');
+  const uncheckedToggle = panel.getByRole('button', { name: /Not checked, because a package size is a guess \(3\)/ });
+  await expect(uncheckedToggle).toHaveAttribute('aria-expanded', 'false');
+  await expect(panel).not.toContainText('PO-OV-4');
+  await uncheckedToggle.click();
+  await expect(uncheckedToggle).toHaveAttribute('aria-expanded', 'true');
+  await expect(panel).toContainText('PO-OV-4 (GUESS-1)');
 
-  // Ticking the order writes no tender, booking, order or message. (The page does keep its
+  // Selecting the order writes no tender, booking, order or message. (The page does keep its
   // arrival prediction on load, PREDICTIONS_KEPT, and that flush can land during the click,
   // so the whole stored length is not the measure.)
   const actedTypes = () =>
@@ -71,7 +82,7 @@ test('a road order with a known oversize package is flagged; a turned piece and 
         .sort();
     });
   const before = await actedTypes();
-  await panel.getByRole('button', { name: 'Tick order PO-OV-1' }).click();
+  await panel.getByRole('button', { name: 'Select order PO-OV-1' }).click();
   await expect(main.getByLabel('Select PO-OV-1')).toBeChecked();
   await page.waitForTimeout(600); // let any debounced storage flush land before comparing
   expect(await actedTypes()).toEqual(before);

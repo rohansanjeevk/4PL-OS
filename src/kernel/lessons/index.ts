@@ -25,12 +25,13 @@ import { ASK_SCREEN_TRACK } from './askscreen';
 import { BACKHAUL_LESSON } from './backhaul';
 import { DEPARTURE_LESSON } from './departure';
 import { STREET_TURN_LESSON } from './streetturn';
+import { OVERSIZE_LESSON } from './oversize';
 
 // the lessons on features merged since 20 December (#699) are added to these tracks by `withNewLessons`
 export const TRACKS: Track[] = withNewLessons([
   FIRST_DAY,
   { ...TOWER, lessons: [...TOWER.lessons, HABITS_LESSON] }, // what your own decisions show (#1413)
-  { ...ROAD, lessons: [...ROAD.lessons, BACKHAUL_LESSON, DEPARTURE_LESSON] }, // return loads (#2306), when to leave (#2310)
+  { ...ROAD, lessons: [...ROAD.lessons, BACKHAUL_LESSON, DEPARTURE_LESSON, OVERSIZE_LESSON] }, // return loads (#2306), when to leave (#2310), oversize (#2321)
   { ...OCEAN_AIR, lessons: [...OCEAN_AIR.lessons, STREET_TURN_LESSON] }, // street turns (#2314)
   { ...MONEY, lessons: [...MONEY.lessons, BEFORE_PAYING_LESSON] }, // checking invoices as they arrive (#1403)
   CLIENTS_CARRIERS,
