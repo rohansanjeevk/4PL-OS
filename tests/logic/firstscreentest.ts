@@ -200,3 +200,8 @@ ok('prediction keeping arrives on demand', reaches('src/kernel/predkeep.ts') ===
 // shown on the team screens: the kernel loads plans.ts on demand inside the plan gate, before the
 // limit is checked, so no static import may reach it from the entry.
 ok('the team plan limits arrive on demand', reaches('src/kernel/plans.ts') === '', reaches('src/kernel/plans.ts'));
+
+// The Live made-up-price guard (#2123) is only read when a write is checked: the kernel loads
+// liveprice.ts on demand inside put, on every write and before the first check, so no static
+// import may reach it from the entry.
+ok('the Live price guard arrives on demand', reaches('src/kernel/liveprice.ts') === '', reaches('src/kernel/liveprice.ts'));
