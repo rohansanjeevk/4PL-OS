@@ -22,7 +22,7 @@ import { CLIENT, CLIENTS, LOC, PARTIES, PARTY } from './ref';
 import { aiBlock, projectAiSettings } from './aipolicy';
 import { AiError, checkerLook, setAiBlock, suggestDamage as claudeDamage } from './ai';
 import { fitDoc } from './docfit';
-import { checkEway, ewayDigits, type EwayInput } from './eway';
+import type { EwayInput } from './eway';
 import type { Candidate, StagingItem } from './intake';
 import type { MilestoneCode } from './types';
 import { buildEquipment, oneClient, nextToTender, projectOrders, scorecards, simResponse, tenderEvent, type Equipment, type LoadState, type Order, type OrderState, type Ranked, type Scorecard, type TenderState } from './orders';
@@ -1861,6 +1861,7 @@ export function KernelProvider({ children, backend: prepared }: { children: Reac
   };
   const recordEway: KernelApi['recordEway'] = async (shipmentId, legSeq, x, from) => {
     const t = clock.now();
+    const { checkEway, ewayDigits } = await import('./eway');
     const { errors } = checkEway(shipments.get(shipmentId)?.legs.find((l) => l.seq === legSeq), x, t);
     if (errors.length || x.validUntil == null) throw new Error(errors.join(' '));
     const number = ewayDigits(x.number);
