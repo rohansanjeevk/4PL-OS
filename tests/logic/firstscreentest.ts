@@ -178,3 +178,7 @@ ok('goods returns arrive with their screen', reaches('src/kernel/returns.ts') ==
 // findings are seeded in the sandbox: the kernel loads payables.ts on demand inside
 // addPracticeFindings, so no static import may reach it from the entry.
 ok('the payment runs arrive on demand', reaches('src/kernel/payables.ts') === '', reaches('src/kernel/payables.ts'));
+
+// Compaction (#2123) is only run by an admin: the kernel reads fitDoc from kernel/docfit.ts on every
+// write and loads compaction.ts on demand inside compact(), so no static import may reach it.
+ok('the compaction plan arrives on demand', reaches('src/kernel/compaction.ts') === '', reaches('src/kernel/compaction.ts'));

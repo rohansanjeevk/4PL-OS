@@ -26,34 +26,9 @@ import type { RawDoc } from './store';
 import type { KernelEvent, ShipmentState, StoredDoc } from './types';
 import { eventKey, inWorkspace, type Workspace } from './work';
 
-/** Below the store's 256 KB, with room for how the store itself counts a document. */
-export const DOC_CAP = 250 * 1024;
-const enc = new TextEncoder();
-export const docBytes = (v: unknown) => enc.encode(JSON.stringify(v)).length;
-
-/** One document to write, or an event batch split into parts that each fit under `cap`. A batch that fits keeps its
- * path; a split one is written as `<path>_p1`, `<path>_p2` and so on, the same parts for the same events. Anything
- * that is not an event batch is returned as it is (the store decides about a single oversized event). */
-export function fitDoc(path: string, data: Record<string, unknown>, cap = DOC_CAP): { path: string; data: Record<string, unknown> }[] {
-  const d = data as Partial<Extract<StoredDoc, { kind: 'batch' }>>;
-  if (!path.startsWith('events/') || d.kind !== 'batch' || !Array.isArray(d.events) || docBytes(data) <= cap) return [{ path, data }];
-  const base = docBytes({ ...data, events: [] });
-  const parts: KernelEvent[][] = [];
-  let cur: KernelEvent[] = [];
-  let size = base;
-  for (const e of d.events) {
-    const b = docBytes(e) + (cur.length ? 1 : 0); // the comma before it
-    if (cur.length && size + b > cap) {
-      parts.push(cur);
-      cur = [];
-      size = base;
-    }
-    cur.push(e);
-    size += docBytes(e) + (cur.length > 1 ? 1 : 0);
-  }
-  if (cur.length) parts.push(cur);
-  return parts.map((events, i) => ({ path: `${path}_p${i + 1}`, data: { ...data, events } }));
-}
+// `fitDoc` and its cap live in kernel/docfit.ts (#2123), which the kernel reads on every write;
+// they are re-exported here so this module's tests and readers are unchanged.
+export { DOC_CAP, docBytes, fitDoc } from './docfit';
 
 export interface CompactionInput {
   /** this workspace's projected shipments */
