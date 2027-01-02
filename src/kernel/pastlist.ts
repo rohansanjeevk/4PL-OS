@@ -286,10 +286,11 @@ const wordsSay = (c: string): Taken | undefined => {
   const said = clean(c);
   return RETURNED.test(said) ? 'returned' : CANCELLED.test(said) ? 'cancelled' : undefined;
 };
-/** A column that is about the shipment and nothing but this: "Returned?", "RTO date", "Cancelled". Not "POD returned" or "Returned crates". */
+/** A column that is about the shipment and nothing but this: "Returned?", "RTO date", "Cancelled". Not "POD returned", "Returned crates"
+ *  or "E-way bill cancelled": that paper can be cancelled and made again while the goods travel. */
 const flagOf = (h: string): { of: Taken; sure: boolean } | undefined => {
   const w = wordsOf(h);
-  if (new RegExp(`\\b(?:${THINGS}|containers?|boxes|cartons?|package|assets?|material|returnable|charges?|amount|cost|fee|value|policy|window|by|due|address|reason|load|trip|vehicle|truck|invoice|payment|remarks?|status)\\b`).test(w)) return undefined;
+  if (new RegExp(`\\b(?:${THINGS}|containers?|boxes|cartons?|package|assets?|material|returnable|charges?|amount|cost|fee|value|policy|window|by|due|address|reason|load|trip|vehicle|truck|invoice|payment|remarks?|status|e ?way|ewb)\\b`).test(w)) return undefined;
   // "Return date" is often the day the empty box went back, and a count is of pieces: these are asked about, and decide nothing
   const sure = !/\breturn\b|\b(?:qty|quantity|units?|pcs|pieces|items|count|weight|number|no)\b/.test(w);
   return /\b(?:return|returned|returns|rto|refused|rejected)\b/.test(w) ? { of: 'returned', sure } : /\bcancell?\w*\b/.test(w) ? { of: 'cancelled', sure } : undefined;
@@ -319,7 +320,7 @@ export function otherDay(heading: string): string | undefined {
     const other = OTHER_DAY.find(([re]) => re.test(w))?.[1];
     if (!other) return { arrival: ARRIVED.test(w) || PLAIN.test(w) || /\bdelivery\b/.test(w), other };
     const planned = other === OTHER_DAY[0][1];
-    const arrived = /\bactual (?:delivery|arrival)\b/.test(w) || (/\b(?:delivered|arrived|ata|pod|reached|unloaded|handed over)\b/.test(w) && !/\b(?:not|un) ?delivered\b|\bto be delivered\b/.test(w) && !planned);
+    const arrived = /\bactual (?:delivery|arrival)\b/.test(w) || (/\b(?:delivered|arrived|ata|pod|reached|unloaded|handed over|shipped goods received)\b/.test(w) && !/\b(?:not|un) ?delivered\b|\bto be delivered\b/.test(w) && !planned);
     return { arrival: arrived || (!planned && namesDelivery(w)), other };
   });
   return said.some((x) => x.arrival) ? undefined : said.find((x) => x.other)?.other;
@@ -335,7 +336,8 @@ export function otherPromise(heading: string): string | undefined {
     if (!promise && /\b(?:actual|delivered|arrived|ata|pod|reached|unloaded|handed over)\b/.test(w)) return { ok: false, other: 'the day a shipment arrived' };
     const other = OTHER_DAY.slice(1).find(([re]) => re.test(w))?.[1];
     if (!other) return { ok: promise || PLAIN.test(w) || /\bdelivery\b/.test(w), other: !promise && /\breceived\b/.test(w) ? 'the day a shipment arrived' : undefined };
-    if (namesDelivery(w)) return { ok: true, other };
+    // made at the booking: the promise is what the day is of
+    if (namesDelivery(w) || /\bpromis\w*(?: date)? at booking\b/.test(w)) return { ok: true, other };
     // an order has a promised day; a bill's due day is for the money, and a promised dispatch is no delivery
     const fine = promise && !/\b(?:invoiced?|bill(?:ed|ing)?|payment|paid|sent|dispatch\w*|despatch\w*|disp|desp|ship(?:ped|ping)?|pick ?up|pick|picked|load(?:ed|ing)?|depart\w*|collected|collection|return\w*|rto|etd)\b/.test(w) && !/\b(?:book(?:ed|ing)?|created?|creation) (?:date |on )?$/.test(w);
     return { ok: fine, other };
