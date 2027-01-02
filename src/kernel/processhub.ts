@@ -45,6 +45,7 @@ export const CARD_TAB: Record<string, string | undefined> = {
   'street-turn-matching': 'orders',
   'oversize-readiness': 'orders',
   'client-credit-exposure': 'billing',
+  'returnable-packaging': 'stock',
 };
 
 /** Master data governance (#727). Health is filled in by the caller from
@@ -294,6 +295,24 @@ export function connectionWatchCard(health: string, attention: boolean): Process
     route: 'shipments',
     click: ['Connection watch'],
     academyTrack: 'tower',
+    health,
+    attention,
+  };
+}
+
+/** Returnable packaging balance (#2347). Health is filled in by the caller from
+ *  `packagingBalances` (kernel/packaging.ts): units still out and holders now. */
+export function packagingCard(health: string, attention: boolean): ProcessCard {
+  return {
+    id: 'returnable-packaging',
+    issue: 2347,
+    title: 'Returnable packaging',
+    framework: 'Packaging pooling beside stock by site: pallets, crates and totes a person records as sent out and returned are balanced by holder and kind, oldest outstanding first, so who is holding returnable packaging — and for how long — is seen before it is lost. Advice only for a person: nothing is charged, invoiced or contacted, and whether to chase a holder or charge for lost packaging is a person’s decision. A balance rests on recorded movements alone, never inferred from pieces counted, package sizes or shipment weights.',
+    what: 'Below the Stock by site list, a collapsed panel records each movement — kind, went out or came back, how many, who holds it, optional shipment reference — and shows balances still out with the age of the oldest lot not yet returned. Returns beyond what went out are counted apart as unmatched, never netted into a negative balance; unreadable movements are counted apart; a holder with no movement recorded is not checked, not zero held.',
+    stages: ['Record packaging out', 'Read balances oldest first', 'Record what comes back', 'Decide whether to chase or charge'],
+    route: 'orders',
+    click: ['Stock by site'],
+    academyTrack: 'road',
     health,
     attention,
   };
