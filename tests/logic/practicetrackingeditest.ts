@@ -616,6 +616,38 @@ ok('IFTSAI requires exactly one message', refusedIftsai(sampleIftsai.text.replac
 ok('IFTSAI damaged envelope is refused, not partly read', refusedIftsai(sampleIftsai.text.replace('UNT+10', 'UNT+11'))
   && refusedIftsai(sampleIftsai.text.replace('UNZ+1+15908', 'UNZ+1+99999')));
 
+// ---------- edi/practice: EDIFACT COPARN container announcement ----------
+const sampleCoparn = practiceEdiSample('sandbox', 'coparn');
+ok('COPARN sample is a simulated container announcement', sampleCoparn.name === 'simulated-container-announcement-coparn.edi' && sampleCoparn.simulated === true && sampleCoparn.text.includes('COPARN:D:95B:UN'));
+ok('live workspace cannot get or read the COPARN sample', throws(() => practiceEdiSample('live', 'coparn')) && throws(() => readPracticeEdi('live', sampleCoparn.name, sampleCoparn.text, noShips, now)));
+const readCoparn = (text: string): PracticeEdiResult => readEdi(sampleCoparn.name, text);
+const coparn = readCoparn(sampleCoparn.text);
+ok('COPARN returns a reviewable announcement candidate only', coparn.status === 'ok' && coparn.format === 'COPARN' && coparn.events.length === 0 && coparn.staging === null && !coparn.scheduleCandidate && !coparn.tenderCandidate
+  && JSON.stringify(coparn.counts) === JSON.stringify({ milestones: 0, staged: 0, ignored: 0, known: 0, invoices: 0 }));
+ok('COPARN candidate carries booking, carrier, depots, dates and containers', JSON.stringify(coparn.announcementCandidate) === JSON.stringify({
+  documentId: 'SIM-COPARN-001', documentDate: '2026-12-16', booking: 'SIM-BOOKING-COPARN', carrier: 'SIMULATED CARRIER',
+  releasePlace: { code: 'INNSA', name: 'SIMULATED RELEASE DEPOT' }, returnPlace: { code: 'INMUN', name: 'SIMULATED RETURN DEPOT' },
+  releaseDate: '2026-12-18', returnDate: '2026-12-25',
+  containers: [{ id: 'SIMU1234567', type: '45G1' }, { id: 'SIMU7654321', type: '22G1' }], simulated: true,
+}));
+const refusedCoparn = (text: string) => { const r = readCoparn(text); return r.status === 'rejected' && r.events.length === 0 && r.staging === null && !r.announcementCandidate && !!r.reason; };
+ok('COPARN extra or unknown segment is refused', refusedCoparn(sampleCoparn.text.replace('UNT+13', "ZZZ+XX'\nUNT+14"))
+  && refusedCoparn(sampleCoparn.text.replace('EQD+CN+SIMU1234567', 'ZZZ+CN+SIMU1234567')));
+ok('COPARN unsupported header, booking or dates are refused', refusedCoparn(sampleCoparn.text.replace('BGM+610', 'BGM+611'))
+  && refusedCoparn(sampleCoparn.text.replace('COPARN:D:95B', 'COPARN:D:99B'))
+  && refusedCoparn(sampleCoparn.text.replace('RFF+BN:SIM-BOOKING-COPARN', 'RFF+ON:SIM-BOOKING-COPARN'))
+  && refusedCoparn(sampleCoparn.text.replace('DTM+2:20261225', 'DTM+2:20261217')));
+ok('COPARN duplicated, untyped or miscounted containers are refused', refusedCoparn(sampleCoparn.text.replace('SIMU7654321', 'SIMU1234567'))
+  && refusedCoparn(sampleCoparn.text.replace('+22G1', '+99Z9'))
+  && refusedCoparn(sampleCoparn.text.replace('CNT+2:2', 'CNT+2:3')));
+ok('COPARN incomplete carrier or depots are refused', refusedCoparn(sampleCoparn.text.replace('NAD+CA', 'NAD+CZ'))
+  && refusedCoparn(sampleCoparn.text.replace('LOC+11+INMUN', 'LOC+11+INNSA'))
+  && refusedCoparn(sampleCoparn.text.replace('SIMULATED RETURN DEPOT', '')));
+const secondCoparn = sampleCoparn.text.slice(sampleCoparn.text.indexOf('UNH+COP1000'), sampleCoparn.text.indexOf('UNZ+1'));
+ok('COPARN requires exactly one message', refusedCoparn(sampleCoparn.text.replace('UNZ+1+15908', `${secondCoparn}UNZ+2+15908`)));
+ok('COPARN damaged envelope is refused, not partly read', refusedCoparn(sampleCoparn.text.replace('UNT+13', 'UNT+14'))
+  && refusedCoparn(sampleCoparn.text.replace('UNZ+1+15908', 'UNZ+1+99999')));
+
 // ---------- edi/practice: rejection projection ----------
 const rejection = (id: string, recordedAt: number, extra: Partial<KernelEvent> = {}): KernelEvent =>
   ({ id, aggregateId: ship.id, shipmentId: ship.id, type: 'PRACTICE_EDI_REJECTED', name: 'bad.edi', format: 'X12', reason: `why ${id}`, occurredAt: recordedAt, recordedAt, source: 'sim', actor: 'sim', ...extra } as KernelEvent);
