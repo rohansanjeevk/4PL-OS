@@ -14,6 +14,9 @@ test('cargo sensors: sample readings, client limits, a shipment charted and its 
   const row = desk.getByTestId('sensor-limits-row').filter({ hasText: 'Aurum Pharma' });
   await expect(row).toContainText('2 to 8 °C');
   await expect(row).toContainText('door closed in transit');
+  await expect(desk.getByTestId('sensor-summary')).toContainText(/shipments? with readings from \d+ trackers?/);
+  await expect(desk.getByTestId('sensor-summary')).toContainText('judged against limits');
+  await expect(desk.getByTestId('sensor-summary')).toContainText('practice readings are simulated');
 
   await page.evaluate(() => (location.hash = 'shipments'));
   const main = page.locator('main');
