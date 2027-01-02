@@ -21,6 +21,7 @@ import { entityForClient, projectTaxMarkets } from '@/kernel/taxmarkets';
 import { Btn, cx, Intro, PageHead } from './bits';
 import { abs, day } from './format';
 import { CancelSlot, CountForm, DispatchForm, FixPick, LocationLabels, NoticeForm, PickForm, Requests, SetupForms, SlotForm } from './WarehouseForms';
+import { PracticePickContention } from './PracticePickContention';
 import { WarehouseBill as Bill } from './WarehouseBill';
 import { WarehouseScan } from './WarehouseScan';
 
@@ -365,6 +366,7 @@ export function WarehouseCustomers() {
                   <p className="mt-1 text-muted">Nothing waiting at the dock.</p>
                 )}
                 <h2 className="mt-5 text-section font-semibold">Outbound: pick lists and dispatch</h2>
+                {!live && !as && <PracticePickContention state={st} />}
                 <p className="mt-1 text-[12.5px] text-muted">
                   {live ? 'An' : 'A practice'} order becomes a pick list in whole pallets. Picks take the oldest putaway first; storage stops on dispatch, and handling is charged per pallet out.
                 </p>

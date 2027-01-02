@@ -1631,3 +1631,7 @@ export function practiceOndcBatchCounts(preview: { candidates: readonly unknown[
 /** Possible reversals compare finite actuals for strictly ordered planned steps within one simulated leg. */
 export { practiceMilestoneOrder } from './practicemilestoneorder';
 export const PRACTICE_MILESTONE_ORDER_DEFINITION = 'Possible timing mismatches compare reported actual times for strictly ordered planned steps within the same simulated leg. Missing or invalid times are not assessed, and equally planned steps are not ordered against one another.';
+
+/** Simulated open pick-list demand against shared, unreserved stored practice stock. */
+export { practicePickContention } from './practicepickcontention';
+export const PRACTICE_PICK_CONTENTION_DEFINITION = 'For each simulated customer and item, sum remaining pallet demand across open practice pick lists after subtracting each list’s own picks; compare it once with currently stored simulated pallets. This is not a reservation or a pick priority.';
