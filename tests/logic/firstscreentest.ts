@@ -144,3 +144,8 @@ ok('the practice seeding arrives on demand', ['src/kernel/samplecards.ts', 'src/
 // the kernel loads samplephotos.ts on demand, so it and the podlink and privacy modules only it
 // pulled in must not be reached by a static import from the entry.
 ok('the sample driver photos arrive on demand', ['src/kernel/samplephotos.ts', 'src/kernel/podlink.ts', 'src/kernel/privacy.ts'].every((f) => reaches(f) === ''), ['src/kernel/samplephotos.ts', 'src/kernel/podlink.ts', 'src/kernel/privacy.ts'].map(reaches).join('; '));
+
+// Intake (#2123) is only shown on the intake screens and read when a staged item is posted: the kernel
+// loads intake.ts on demand inside postStaging, audit matching reads buildIndex from kernel/intakeindex.ts
+// and the e-way reader reads zonedToUtc from kernel/zonedtime.ts, so no static import may reach intake.ts.
+ok('intake arrives on demand', reaches('src/kernel/intake.ts') === '', reaches('src/kernel/intake.ts'));

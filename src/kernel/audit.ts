@@ -7,7 +7,7 @@ import { D, H, hash, rng } from './ids';
 import { fxRate, quote, type Ccy, type Equipment, type LoadState } from './orders';
 import { PROFILES, distanceKm, eligibleParties } from './sim';
 import { sizeOnCard } from './cardsize';
-import { buildIndex } from './intake';
+import { buildIndex } from './intakeindex';
 import { allowedText, extrasFor, fuelLine, projectDiesel, type DieselPrice, type ExtraCharge, type FuelClause, type Gate } from './surcharges';
 import type { FamilyId } from './eventfamily';
 import { NO_MERGES, mergedIds, type MergedIds } from './mergedids';

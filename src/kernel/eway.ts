@@ -6,7 +6,7 @@
 // or assumed: it is typed by a person, or read from a message by the rules below and then confirmed by a person.
 import type { FamilyId } from './eventfamily';
 import type { LegState, ShipmentState } from './types';
-import { zonedToUtc } from './intake';
+import { zonedToUtc } from './zonedtime';
 import { LOC } from './ref';
 
 export type EwayEvent = {

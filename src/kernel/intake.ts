@@ -4,6 +4,11 @@ import type { KernelEvent, MilestoneCode, ShipmentState, Source, StoredDoc } fro
 import { hash } from './ids';
 import { LOC, LOCATIONS } from './ref';
 import { active } from './config';
+import { norm } from './intakeindex';
+import { zonedToUtc } from './zonedtime';
+
+export { buildIndex } from './intakeindex';
+export { zonedToUtc } from './zonedtime';
 
 // ---------------------------------------------------------------------------
 // Intake: every source (CSV/Excel, documents, email, paste) produces candidate
@@ -110,26 +115,6 @@ export function parseCsv(text: string, preserveRows = false): string[][] {
 }
 
 // ---------- dates (timezone-aware) ----------
-function tzOffsetMs(tz: string, utc: number): number {
-  try {
-    const f = dateFormat('en-US', { timeZone: tz, hourCycle: 'h23', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit' });
-    const p = Object.fromEntries(f.formatToParts(utc).map((x) => [x.type, x.value]));
-    const asUtc = Date.UTC(+p.year, +p.month - 1, +p.day, +p.hour, +p.minute, +p.second);
-    return asUtc - Math.floor(utc / 1000) * 1000;
-  } catch {
-    return 0;
-  }
-}
-/** Wall-clock time in a zone -> epoch ms */
-export function zonedToUtc(y: number, mo: number, d: number, h: number, mi: number, tz: string): number {
-  const probe = new Date(Date.UTC(y, mo - 1, d));
-  if (mo < 1 || mo > 12 || probe.getUTCDate() !== d || h > 23 || mi > 59 || y < 2000 || y > 2100) return NaN;
-  const guess = Date.UTC(y, mo - 1, d, h, mi);
-  const off = tzOffsetMs(tz, guess);
-  const t = guess - off;
-  const off2 = tzOffsetMs(tz, t);
-  return guess - off2;
-}
 
 const MON: Record<string, number> = { jan: 1, feb: 2, mar: 3, apr: 4, may: 5, jun: 6, jul: 7, aug: 8, sep: 9, oct: 10, nov: 11, dec: 12 };
 
@@ -396,15 +381,6 @@ export function mappedCandidate(o: unknown, i: number): Candidate {
 }
 
 // ---------- matching ----------
-// A reference already upper-case with nothing to strip is its own normal form (#1472); anything
-// else (lower-case, spaces, hyphens, other punctuation) takes the general path
-const norm = (s: string) => {
-  for (let i = 0; i < s.length; i++) {
-    const c = s.charCodeAt(i);
-    if (!((c >= 65 && c <= 90) || (c >= 48 && c <= 57) || c === 35 || c === 46 || c === 47 || c === 58 || c === 95)) return s.toUpperCase().replace(/[\s-]/g, '');
-  }
-  return s;
-};
 export const REF_KEYS: Record<RefType, string[]> = {
   container: ['Container'],
   mbl: ['MBL'],
@@ -417,33 +393,6 @@ export const REF_KEYS: Record<RefType, string[]> = {
   shipment: ['Shipment no'], // the client's own number, kept by the shipments import (#1204)
 };
 
-export function buildIndex(list: ShipmentState[]) {
-  const idx = new Map<string, string>(); // `${type}:${norm}` -> shipmentId
-  for (const s of list) {
-    idx.set(`shipment:${norm(s.plan.ref)}`, s.id);
-    // the REF_KEYS fields read directly, in REF_KEYS order (#1472): nine key lookups per
-    // shipment through the entries list dominated matching at 10,000. A new reference key
-    // in REF_KEYS needs its line here
-    const r = s.plan.refs;
-    if (r['Container']) idx.set(`container:${norm(r['Container'])}`, s.id);
-    if (r['MBL']) idx.set(`mbl:${norm(r['MBL'])}`, s.id);
-    if (r['HBL']) idx.set(`hbl:${norm(r['HBL'])}`, s.id);
-    if (r['MAWB']) idx.set(`mawb:${norm(r['MAWB'])}`, s.id);
-    if (r['HAWB']) idx.set(`hawb:${norm(r['HAWB'])}`, s.id);
-    if (r['LR']) idx.set(`lr:${norm(r['LR'])}`, s.id);
-    if (r['E-way bill']) idx.set(`eway:${norm(r['E-way bill'])}`, s.id);
-    if (r['PO']) idx.set(`po:${norm(r['PO'])}`, s.id);
-    if (r['Shipment no']) idx.set(`shipment:${norm(r['Shipment no'])}`, s.id);
-    // a message may still quote the e-way bill the shipment came with, after a renewal under a new number (#1220)
-    for (const l of s.plan.legs ?? []) if (l.details?.ewayBill) idx.set(`eway:${norm(String(l.details.ewayBill))}`, s.id);
-    for (const l of s.legs) {
-      if (l.details.container) idx.set(`container:${norm(String(l.details.container))}`, s.id);
-      if (l.details.lr) idx.set(`lr:${norm(String(l.details.lr))}`, s.id);
-      if (l.details.ewayBill) idx.set(`eway:${norm(String(l.details.ewayBill))}`, s.id);
-    }
-  }
-  return idx;
-}
 
 const ORDER: RefType[] = ['container', 'mbl', 'mawb', 'hbl', 'hawb', 'lr', 'eway', 'po', 'shipment'];
 
