@@ -1,0 +1,3 @@
+## Recall trace: where a recorded SKU lot went (#2339)
+
+Order and shipment lines may carry a recorded lot id. A pure kernel trace for one SKU and lot lists the lines recorded with exactly that lot — waiting, in transit, delivered and cancelled, with quantities, clients and destinations — and lists same-SKU lines whose lot was not recorded as cannot rule out. A lot is never inferred, a shipment counted through its orders is never counted twice, and the trace is read-only advice: it records no recall, holds nothing and contacts nobody. Practice figures in the sandbox are simulated. Slice 1 of 3; the screen/flow and the Academy lesson with processes-hub card follow.

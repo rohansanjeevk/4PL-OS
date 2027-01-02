@@ -25,6 +25,15 @@ export interface PlanLine {
   needBy: number; // epoch ms: when the receiving site needs it
   site?: string; // receiving location id; the shipment's destination when not given
   po?: string; // purchase order reference
+  lotId?: string; // the lot or batch recorded for this line (#2339); absent means not recorded
+}
+
+/** A lot id as recorded, trimmed; undefined when none was given or it cannot be read as one (#2339).
+ *  A missing lot is unknown — it is never filled in from the SKU, dates or neighbouring lines. */
+export function recordedLotId(value: unknown): string | undefined {
+  if (typeof value !== 'string') return undefined;
+  const lot = value.trim();
+  return lot && lot.length <= 64 && !/[|\n\r]/.test(lot) ? lot : undefined;
 }
 /** Quantities received against a shipment's lines, as counted at the site. A later record replaces an earlier one. */
 export type StockEvent = { type: 'LINES_RECEIVED'; lines: { sku: string; po?: string; qty: number }[]; note?: string };
@@ -41,7 +50,7 @@ export const lineKey = (l: { sku: string; po?: string }) => `${l.po ?? ''}|${l.s
 export function linesOf(s: ShipmentState, ordersByShipment?: Map<string, OrderState[]>): PlanLine[] {
   if (s.plan.lines?.length) return s.plan.lines;
   const os = ordersByShipment?.get(s.id) ?? [];
-  return os.flatMap((o) => o.lines.map((l) => ({ sku: l.sku, description: l.description, qty: l.qty, needBy: o.requiredAt, site: o.destination, po: o.ref })));
+  return os.flatMap((o) => o.lines.map((l) => ({ sku: l.sku, description: l.description, qty: l.qty, needBy: o.requiredAt, site: o.destination, po: o.ref, ...(recordedLotId(l.lotId) ? { lotId: recordedLotId(l.lotId) } : {}) })));
 }
 export function ordersByShipment(orders: Map<string, OrderState>): Map<string, OrderState[]> {
   const m = new Map<string, OrderState[]>();
