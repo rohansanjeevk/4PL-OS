@@ -12,6 +12,7 @@ import { Btn, cx, Intro, SectionHead } from './bits';
 import { QueueFilter, queueShown, type QueueOption } from './QueueFilter';
 import { day, rel } from './format';
 import { useFeedHealth } from './useFeedHealth';
+import { PracticeFeedScenarios } from './PracticeFeedScenarios';
 
 const KIND: Record<Health['source']['kind'], string> = { sheet: 'File', mail: 'Mail', edi: 'EDI', connection: 'Connection', tracking: 'Carrier tracking', sensor: 'Sensors' };
 const TONE: Partial<Record<FeedState, string>> = { fine: 'text-ok', quiet: 'text-amber', format: 'text-amber', refused: 'text-amber', failing: 'text-red' };
@@ -63,6 +64,7 @@ export function FeedHealth() {
           Show feeds marked simulated only
         </label>}
         {canFilter && practiceOnly && <p className="mt-1 text-small text-muted">Showing {visible.length} of {feeds.length} feeds. The summary above includes all feeds. The source label does not establish that every recorded run is simulated.</p>}
+        {canFilter && <PracticeFeedScenarios />}
         {msg && <p role="status" className="mt-2 text-body">{msg}</p>}
         {!!feeds.length && (
           <QueueFilter options={queueOptions} value={queue} onChange={setQueue} total={visible.length} shown={shown.length} groupLabel="Feed health queue" countTestId="feed-health-queue-count" />
