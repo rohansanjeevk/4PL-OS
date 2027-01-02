@@ -1,0 +1,3 @@
+## Goods returns stay off the first screen (#2123)
+
+`kernel/kernel.tsx` statically imported `invoiceLines` and `projectGoodsReturns` from `kernel/returns.ts`, although the kernel only reads them when a client invoice is drafted. It now loads the module on demand inside `draftClientInvoice`, before the invoice event is built or written, so returns arrive with the Returns screen instead of downloading with `/?try`. No figure, event or timing rule changes: the same return lines are read from the same projection and billed on the invoice as before, and the write still goes through every `put` guard with nothing awaited between the checks and `held`.
