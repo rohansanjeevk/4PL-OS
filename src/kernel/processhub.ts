@@ -41,6 +41,7 @@ export const CARD_TAB: Record<string, string | undefined> = {
   'warehouse-for-customers': 'storage',
   'duty-financing': 'pay',
   'backhaul-matching': 'orders',
+  'when-to-leave': 'orders',
 };
 
 /** Master data governance (#727). Health is filled in by the caller from
@@ -179,6 +180,24 @@ export function backhaulCard(health: string, attention: boolean): ProcessCard {
     framework: 'Return-load matching: a road truck arriving at a place is paired with a waiting order leaving that place, so the truck need not return empty. A match is a suggestion for a person, never a booking or a tender: whether the truck is free after delivery, fits the goods and is willing is not in the log and the carrier has to confirm it. Empty km avoided is an estimate from place distance, never added to measured figures.',
     what: 'On the Orders screen, arriving trucks beside the waiting orders they could take home: carrier, arrival place and time, wait, time in hand at departure (not a delivery promise), loaded km and empty km avoided as estimates. Return-home matches first, one suggestion per order and per arriving leg, pooled orders left out. Nothing is recorded, tendered, booked or contacted.',
     stages: ['See the suggestions', 'Check the wait and time in hand', 'Ask the carrier to confirm', 'Plan the order the usual way'],
+    route: 'orders',
+    click: ['Orders'],
+    academyTrack: 'road',
+    health,
+    attention,
+  };
+}
+
+/** When to leave (#2310). Health is filled in by the caller from `departureAdvice`
+ *  (kernel/departure.ts): waiting orders advised on the Orders screen now. */
+export function departureCard(health: string, attention: boolean): ProcessCard {
+  return {
+    id: 'when-to-leave',
+    issue: 2310,
+    title: 'When to leave',
+    framework: 'Departure-time advice: departure times for a waiting road order are tried against the road-time estimate — driving, rest stops, an optional night rest, and waiting at a city edge for its no-entry hours — so nobody leaves early only to sit and wait. Advice for a person, never a plan or a dispatch: whether a carrier has a truck free, fits the goods and is willing is not in the log and the carrier has to confirm it. Every time is an estimate with its assumptions, never added to measured figures.',
+    what: 'On the Orders screen, the latest departure that still arrives by the required date, where leaving later arrives at the same time, and plainly where no departure arrives in time. The six with the least time in hand, of the 50 soonest-required waiting orders advised. Nothing is planned, dispatched, booked, tendered or contacted.',
+    stages: ['See the leave-by times', 'Check the assumptions', 'Ask the carrier to confirm', 'Plan the order the usual way'],
     route: 'orders',
     click: ['Orders'],
     academyTrack: 'road',
