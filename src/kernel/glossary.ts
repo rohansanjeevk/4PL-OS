@@ -69,6 +69,7 @@ const ALL: Term[] = [
   { term: 'Shipper', plain: 'Whoever sends the goods. Often the client who pays the 4PL.' },
   { term: 'Should-cost', aka: ['should cost'], plain: 'An estimate of what a truck trip ought to cost, built from fuel, tolls, the driver, wear and a margin, to judge whether a price is fair.' },
   { term: 'SLA', aka: ['service level agreement'], plain: 'Service level agreement: the times agreed for doing something, such as acknowledging an exception within two hours.' },
+  { term: 'Street turn', plain: 'Reusing an import container for an export load where it was unloaded, instead of returning the empty to a depot and releasing another. The shipping line must approve the reuse, and a suggested match is not a booking.' },
   { term: 'TDS', aka: ['tax deducted at source'], plain: 'Tax deducted at source: in India, part of a payment to a carrier that the payer keeps back and pays to the tax office for the carrier.' },
   { term: 'Tender', plain: 'Offering a load, or a lane for a period, to carriers so they can accept it or bid a price.' },
   { term: 'Time bar', plain: 'The last day a claim can be made. After it, the claim is lost, however good the evidence.' },
