@@ -1,0 +1,3 @@
+## Feed health opens with an operator summary (#2293)
+
+Feed health now opens with a summary line over every recorded feed: how many are arriving as usual, how many are to check split by the problem raised (gone quiet, format changed, refusing more than usual, failing) with how long the longest-standing problem has been open, how many a person set aside, how many are not known because their arrivals are not logged, and how many are in another state. The figure is `feedHealthSummary` in `kernel/metrics.ts` beside the other operator summaries, with its catalogue definition. Practice feeds in the sandbox are simulated and the line is labelled so. Nothing is inferred about a feed that is not known, and the summary changes no feed, confirms no mapping and sets nothing aside.

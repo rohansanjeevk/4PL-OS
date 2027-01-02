@@ -571,6 +571,52 @@ export function sensorSummary(
   };
 }
 
+/** Feed-health operator summary (#2293): recorded feeds only, complete counts. A feed whose
+ *  arrivals are not logged stays not known — nothing is inferred about it — and a problem a
+ *  person set aside is counted apart from one still waiting for a person. */
+export interface FeedHealthSummary {
+  total: number;
+  /** arriving as usual, with no problem raised */
+  usual: number;
+  /** a problem is raised and nobody has set it aside */
+  toCheck: number;
+  /** a problem is raised and a person set it aside */
+  setAside: number;
+  /** of those to check, by the problem raised */
+  quiet: number;
+  format: number;
+  refused: number;
+  failing: number;
+  /** arrivals not logged, so nothing can be said */
+  notKnown: number;
+  /** too little history, waiting, paused or stopped for good, with no problem raised */
+  other: number;
+  /** hours the longest-standing problem to check has been open; null when none or times are unusable */
+  oldestProblemH: number | null;
+}
+export function feedHealthSummary(
+  feeds: Iterable<{ state: string; issue?: { state: string; since: number }; aside?: unknown }>,
+  now: number,
+): FeedHealthSummary {
+  const all = [...feeds];
+  const toCheck = all.filter((f) => f.issue && !f.aside);
+  const ages = Number.isFinite(now) ? toCheck.filter((f) => Number.isFinite(f.issue!.since) && f.issue!.since <= now).map((f) => (now - f.issue!.since) / H) : [];
+  const byIssue = (state: string) => toCheck.filter((f) => f.issue!.state === state).length;
+  return {
+    total: all.length,
+    usual: all.filter((f) => !f.issue && f.state === 'fine').length,
+    toCheck: toCheck.length,
+    setAside: all.filter((f) => f.issue && f.aside).length,
+    quiet: byIssue('quiet'),
+    format: byIssue('format'),
+    refused: byIssue('refused'),
+    failing: byIssue('failing'),
+    notKnown: all.filter((f) => !f.issue && f.state === 'unknown').length,
+    other: all.filter((f) => !f.issue && f.state !== 'fine' && f.state !== 'unknown').length,
+    oldestProblemH: ages.length ? Math.max(...ages) : null,
+  };
+}
+
 // ---------- measures ----------
 export interface Cell {
   value: number | null;
@@ -1007,6 +1053,7 @@ export const OTHER_DEFINITIONS: Record<string, { name: string; definition: strin
   capaSummary: { name: 'Quality and CAPA summary', definition: 'Over every recorded quality case: how many still await an effectiveness check; how many open actions are overdue and how many fall due within 7 days; and, over cases a person has reviewed with before-and-after counts, how many improved, showed no clear change (including too few shipments to say) or got worse by the same effectiveness verdict each case shows, with the median days from opening to the last closed action. Complete recorded counts, so no sampling range; simulated practice cases are counted as recorded and their counts are not measured.' },
   outreachSummary: { name: 'Carrier outreach summary', definition: 'Over every recorded carrier chase: how many are drafted and waiting for a person and how long the longest has waited; how many are approved but not sent; how many were sent, how many of those went alone under an admin allowance, and the median hours from draft to send shown with its range and the count it is over, only when enough are sent for a range; and how many were dismissed. The counts are complete recorded counts; practice chases in the sandbox are simulated and counted as recorded. The summary sends and approves nothing, and clients are never contacted from Chase carriers.' },
   sensorSummary: { name: 'Cargo sensor summary', definition: 'Over every shipment with recorded tracker readings: how many shipments and distinct trackers they cover and how many readings there are; how many of those shipments limits apply to, and how many have readings but no limits, so nothing on them is judged and a limit is never guessed; and how many excursions the limits raise, on how many shipments. Complete recorded counts, so no sampling range; practice readings in the sandbox are simulated and counted as recorded, and no outage, expected reporting frequency or device health is inferred from gaps between readings.' },
+  feedHealthSummary: { name: 'Feed health summary', definition: 'Over every recorded feed: how many are arriving as usual; how many have a problem raised and still wait for a person, split by gone quiet, format changed, refusing more than usual and failing, and how long the longest-standing of those problems has been open; how many have a problem a person set aside; how many are not known because their arrivals are not logged, so nothing is inferred about them; and how many are in another state with no problem raised. Complete recorded counts, so no sampling range; practice feeds in the sandbox are simulated and counted as recorded. The summary changes no feed, confirms no mapping and sets nothing aside.' },
   tenderSummary: { name: 'Lane tender summary', definition: 'Over every recorded lane tender: how many are open; how many lanes on open tenders have no bid recorded for that lane yet; how many open tenders are due within 7 days and still have such a lane; and, over finished tenders (awarded or cancelled), the share awarded, the median number of distinct carriers with a latest bid, and the median days from opening to award. Complete recorded counts, so no sampling range; practice bids in the sandbox are simulated and counted as recorded.' },
   pageDeclinedTenders: { name: 'Tender refusals', definition: 'Recorded rejected tender responses by carrier in the last 90 days. Unanswered and expired tenders are not refusals. Complete recorded counts, so no sampling range applies.' },
   pageShipmentChanges: { name: 'Shipment changes since yesterday', definition: 'Compare the shipment projection now with the event log as recorded 24 hours earlier: shipments added, removed and newly recorded as delivered. This is not every kind of change. Complete recorded counts, so no sampling range applies.' },
