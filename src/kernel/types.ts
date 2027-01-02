@@ -210,6 +210,7 @@ export type KernelEvent =
   | (Base & import('./orders').OrderEvent)
   | (Base & import('./outreach').OutreachEvent) // carrier chases drafted, approved and sent, and which may go alone (#561)
   | (Base & import('./overrides').OverrideEvent)
+  | (Base & import('./packaging').PackagingEvent) // returnable packaging sent out and returned, by holder (#2347)
   | (Base & import('./parcel').ParcelEvent) // parcel services, bookings, tracking numbers entered, deliveries and invoices (#698)
   | (Base & import('./paths').PathEvent) // paths: a person's chosen paths and an admin's defaults (#729)
   | (Base & import('./payables').PayEvent)
