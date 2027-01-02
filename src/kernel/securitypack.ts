@@ -86,7 +86,7 @@ import { LABOUR_EVENT_FAMILY } from './labour';
 import { LANE_COST_EVENT_FAMILY } from './lanecost';
 import { LATENESS_EVENT_FAMILY } from './lateness';
 import { DISRUPTION_DELAY_EVENT_FAMILY } from './learndisruption';
-import { LEARNED_ETA_EVENT_FAMILY } from './learneta';
+import { LEARNED_ETA_EVENT_FAMILY } from './learnedseam';
 import { LONG_PLAN_EVENT_FAMILY } from './longplan';
 import { MARKETPLACE_EVENT_FAMILY } from './marketplace';
 import { PRACTICE_MARKET_EVENT_FAMILY } from './marketpractice';

@@ -192,7 +192,7 @@ export type KernelEvent =
   | (Base & import('./lanecost').LaneCostEvent)
   | (Base & import('./lateness').LatenessEvent)
   | (Base & import('./learndisruption').DisruptionDelayEvent) // a learned disruption delay adopted by an admin (#464)
-  | (Base & import('./learneta').LearnedEtaEvent)
+  | (Base & import('./learnedseam').LearnedEtaEvent)
   | (Base & import('./longplan').LongPlanEvent)
   | (Base & import('./marketplace').MarketplaceEvent)
   | (Base & import('./marketpractice').PracticeMarketEvent)

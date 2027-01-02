@@ -220,3 +220,8 @@ ok('the client notices arrive with their screens', reaches('src/kernel/client.ts
 // contract in force and its target/penalty feed from kernel/contractseam.ts, so no
 // static import may reach clientcontract.ts from the entry.
 ok('client contracts arrive with their screens', reaches('src/kernel/clientcontract.ts') === '', reaches('src/kernel/clientcontract.ts'));
+
+// The learned arrival-time training (#2123) is only run on its screen: the kernel reads the live
+// prediction and the check projection from kernel/learnedseam.ts, so no static import may reach
+// learneta.ts (the replay, training and final-set check) from the entry.
+ok('the learned ETA training arrives with its screen', reaches('src/kernel/learneta.ts') === '', reaches('src/kernel/learneta.ts'));
