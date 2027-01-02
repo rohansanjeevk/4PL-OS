@@ -371,3 +371,22 @@ test('a synthetic COPARN preview records no release or return', async ({ app }) 
   expect(await storedEvents()).toBe(before);
   expect(app.errors).toEqual([]);
 });
+
+test('a synthetic X12 300 preview records no booking', async ({ app }) => {
+  const { page } = app;
+  await page.addInitScript(() => localStorage.setItem('fourpl.autoSim', '0'));
+  await app.open('intake');
+  await page.getByRole('button', { name: 'Import a file' }).click();
+  const panel = page.getByRole('region', { name: 'Practice EDI examples' });
+  const booking = panel.getByRole('region', { name: 'Practice ocean booking request EDI preview' });
+  const storedEvents = () => page.evaluate(() => Object.values(JSON.parse(localStorage.getItem('fourpl-os-local-v1') ?? '{}') as Record<string, { event?: unknown; events?: unknown[] }>).reduce((n, d) => n + (d.event ? 1 : (d.events?.length ?? 0)), 0));
+  const before = await storedEvents();
+  await booking.getByRole('button', { name: 'Preview 300 sample' }).click();
+  await expect(booking.getByRole('status')).toContainText('Simulated X12 300 ocean booking request');
+  await expect(booking.getByRole('status')).toContainText('booking SIM-BOOKING-300, purchase order SIM-PO-300, carrier SIMC, prepaid');
+  await expect(booking.getByRole('status')).toContainText('SIMULATED LOAD PORT (INNSA) to SIMULATED DISCHARGE PORT (INMUN), requested ship 2026-12-18, requested delivery 2026-12-25');
+  await expect(booking.getByRole('status')).toContainText('Equipment: 2 × SIMU1234567 (45G1), 1 × SIMU7654321 (22G1). Total 3');
+  await expect(booking.getByRole('status')).toContainText('nothing was recorded, and no booking was recorded');
+  expect(await storedEvents()).toBe(before);
+  expect(app.errors).toEqual([]);
+});
