@@ -111,7 +111,8 @@ export function pageByRules(q: string, now: number, ctx: AskContext = {}): Readi
   const t = q.toLowerCase().replace(/[’]/g, "'").trim();
   const f = readFilterWords(q, now);
   const is = (re: RegExp) => re.test(t);
-  const no = CANNOT.find(([re]) => re.test(t));
+  const tellClient = !!f.client && /^(tell|warn|update)\b/.test(t);
+  const no = (tellClient ? CANNOT.slice(1) : CANNOT).find(([re]) => re.test(t));
   if (no) return { kind: 'cannot', why: no[1], sure: true, ...(no[2] ? { open: no[2] } : {}) };
   // These three blocks have no filters; never drop a requested scope silently. The words vary, the scope does not:
   // a named client, carrier, place, mode or period falls through to a page that can carry it, or says what was left out.
@@ -168,7 +169,7 @@ export function pageByRules(q: string, now: number, ctx: AskContext = {}): Readi
   }
   // These are triage views of recorded open exceptions; a person decides
   // whom to contact and nothing on the page makes the call.
-  if (is(/\b(?:anything|something|what(?: is|’s|'s)?) on fire\b/) || is(/\bwho should i call first\b/) || is(/\b(?:anything|something|what(?: is|'s)?) critical\b/)) {
+  if (is(/\b(?:anything|something|what(?: is|’s|'s)?) on fire\b/) || is(/\bwho should i call first\b/) || is(/\b(?:anything|something|what(?: is|'s)?) critical\b/) || is(/\bneeds? (?:my )?attention\b|\bwhat should i worry about\b|\banything to worry about\b/)) {
     return page([head('decisions', who), table('exceptions', who), { kind: 'decisions', filter: who }, act('exceptions', who)], who);
   }
 
