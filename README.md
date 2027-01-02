@@ -280,7 +280,7 @@ The sandbox duty-financing example also shows the full quoted fee as a simple an
 
 In sandbox spot practice, internal 4PL operators can compare simulated sample bids with the recorded ceiling. This does not establish award eligibility or a market rate.
 
-The practice readers include a read-only ONDC status batch preview with invented callbacks, repeated candidates, conflicting milestone alternatives and refusals; it posts no events.
+The practice readers include a read-only ONDC status batch preview with invented callbacks, repeated candidates, conflicting milestone alternatives and refusals; it posts no events. They also demonstrate how duplicate consignment references are refused in an invented ULIP-style sample; no milestone is selected or posted.
 
 ## Run it
 
