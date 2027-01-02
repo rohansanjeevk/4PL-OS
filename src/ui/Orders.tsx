@@ -54,6 +54,8 @@ import { hash } from '@/kernel/ids';
 import { REFERENCE_FILL, WINDOW_D, findConsolidations, type Candidate } from '@/kernel/consolidate';
 import { combineFit } from '@/kernel/loading';
 import { backhaulMatches } from '@/kernel/backhaul';
+import { departureAdvice } from '@/kernel/departure';
+import { roadTimeSettings } from '@/kernel/roadtime';
 
 // Parcels (#698) load when the tab is opened
 const ParcelsView = lazy(async () => ({ default: (await import('./Parcels')).ParcelsView }));
@@ -223,6 +225,7 @@ function OrderList({ onPlanned }: { onPlanned: (loadId: string) => void }) {
       </div>
       <div className="scroll-y scroll-x min-h-0 flex-1">
         {show === 'open' && <BackhaulMatches orders={orderStates} now={orderNow} onOpenOrder={(id) => setSel(new Set([id]))} />}
+        {show === 'open' && <WhenToLeave orders={orderStates} now={orderNow} onOpenOrder={(id) => setSel(new Set([id]))} />}
         {show === 'open' && <Consolidations onPlan={(os) => setPlanning(os)} />}
         <table className="w-full min-w-[960px] border-collapse">
           <thead>
@@ -360,6 +363,104 @@ function BackhaulMatches({ orders, now, onOpenOrder }: { orders: Map<string, Ord
             );
           })}
           {matches.length > 6 && <p className="text-[12px] text-muted">The 6 best suggestions of {matches.length}, return-home first.</p>}
+        </div>
+      )}
+    </section>
+  );
+}
+
+// ---------------- when to leave (#2310) ----------------
+// Advice only: nothing here plans, dispatches, books, tenders or contacts anyone. Every time is
+// an estimate (place-distance km at the timing's off-network speed, rest stops, an optional
+// night rest, and waiting at a city edge for its no-entry hours); the trip planner's routed
+// times may differ, and the carrier has to confirm a truck is free and fits.
+function WhenToLeave({ orders, now, onOpenOrder }: { orders: Map<string, OrderState>; now: number; onOpenOrder: (id: string) => void }) {
+  const k = useKernel();
+  const [open, setOpen] = useState(true);
+  const road = roadTimeSettings(k.events, k.workspace === 'live');
+  const waiting = useMemo(() => [...orders.values()].filter((o) => o.status === 'Open').sort((a, b) => a.requiredAt - b.requiredAt), [orders]);
+  // the soonest-required orders are the ones a departure decision is urgent for; advising every
+  // waiting order on a large book would slow the screen for rows nobody can act on today
+  const considered = waiting.slice(0, 50);
+  const advised = useMemo(
+    () =>
+      considered
+        .map((order) => ({ order, advice: departureAdvice(order, now, road.timing, road.windows) }))
+        .filter((x): x is { order: OrderState; advice: NonNullable<ReturnType<typeof departureAdvice>> } => x.advice != null)
+        .sort((a, b) => {
+          const late = Number(b.advice.latestOnTime == null) - Number(a.advice.latestOnTime == null);
+          if (late) return late;
+          return (a.advice.latestOnTime?.departAt ?? a.advice.earliest.departAt) - (b.advice.latestOnTime?.departAt ?? b.advice.earliest.departAt);
+        }),
+    [considered, now, road],
+  );
+  if (!advised.length) return null;
+  const noOnTime = advised.filter((x) => x.advice.latestOnTime == null).length;
+  const leaveLater = advised.filter((x) => x.advice.leaveLaterSameArrival != null).length;
+  const mins = (m: number) => dur(m * 6e4);
+  return (
+    <section className="border-b border-line bg-panel" aria-label="When to leave">
+      <button className="flex w-full flex-wrap items-baseline gap-x-3 gap-y-1 px-5 py-2.5 text-left hover:bg-hover" onClick={() => setOpen((v) => !v)} aria-expanded={open}>
+        <Chevron open={open} className="self-center" />
+        <span className="text-section font-semibold">When to leave</span>
+        {k.workspace === 'sandbox' && <span className="rounded-[3px] bg-sel px-1.5 text-[11px] text-muted">simulated</span>}
+        <span className="text-[12.5px] text-muted">
+          Departure times for {advised.length} waiting order{advised.length === 1 ? '' : 's'} moved by road, estimated against driving, rest stops and city no-entry hours
+          {leaveLater ? `; for ${leaveLater} leaving later arrives at the same time` : ''}
+          {noOnTime ? `; ${noOnTime} cannot arrive by the required date` : ''}. Advice for a person, never a plan or a dispatch.
+        </span>
+      </button>
+      {open && (
+        <div className="space-y-2 px-5 pb-4">
+          <p className="max-w-[120ch] text-[12.5px] text-muted">
+            Every time is an estimate: place-distance km driven at the road timing’s off-network speed, with rest stops, an optional night rest, and waiting at the destination’s city edge for its no-entry hours. The trip planner’s routed times may differ.
+            {road.assumed ? ' Road speeds and rests are the assumed defaults until an admin sets them in Orders → Trips.' : ''} Nothing here is planned, dispatched, booked, tendered or contacted, and the carrier has to confirm a truck is free, fits the goods and is willing before anything is planned.
+            {k.workspace === 'sandbox' ? ' Practice figures here are simulated.' : ''}
+          </p>
+          {advised.slice(0, 6).map(({ order, advice }) => {
+            const chosen = advice.latestOnTime ?? advice.earliest;
+            const later = advice.leaveLaterSameArrival;
+            return (
+              <div key={order.id} className="rounded-[5px] border border-line bg-raise p-3">
+                <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
+                  <span className="mono font-semibold">{order.ref}</span>
+                  <span className="text-muted">
+                    for {CLIENT[order.clientId]?.short ?? order.clientId}, {LOC[order.origin]?.name ?? order.origin} → {LOC[order.destination]?.name ?? order.destination} · required {day(order.requiredAt)} · about {Math.round(advice.km).toLocaleString('en-IN')} km (estimate)
+                  </span>
+                  <span className="ml-auto">
+                    <Btn kind="line" onClick={() => onOpenOrder(order.id)}>Tick order {order.ref}</Btn>
+                  </span>
+                </div>
+                <p className="tnum mt-1 text-[12.5px] text-muted">
+                  {advice.latestOnTime ? (
+                    <>
+                      Leave by <span className="font-semibold text-ink">{abs(advice.latestOnTime.departAt)}</span> to arrive {abs(advice.latestOnTime.arriveAt)}, {mins(advice.latestOnTime.slackMin)} in hand (estimate)
+                    </>
+                  ) : (
+                    <>
+                      <span className="font-semibold text-red">No departure arrives by the required date</span>: leaving at once ({abs(advice.earliest.departAt)}) arrives {abs(advice.earliest.arriveAt)}, {mins(advice.earliest.lateMin)} late (estimate)
+                    </>
+                  )}
+                  {' · '}leaving at once arrives {abs(advice.earliest.arriveAt)}
+                  {later
+                    ? ` · leaving ${abs(later.departAt)} arrives at the same time, so leaving earlier only ${advice.earliest.waitMin > 0 ? `waits ${mins(advice.earliest.waitMin)} at the ${advice.earliest.waitForCity ?? 'destination'} city edge` : 'rests on the way'}`
+                    : ''}
+                </p>
+                <p className="tnum mt-0.5 text-[12px] text-faint">
+                  On the {advice.latestOnTime ? 'leave-by' : 'earliest'} departure: driving {mins(chosen.driveMin)}
+                  {chosen.stopMin ? ` · rest stops ${mins(chosen.stopMin)}` : ''}
+                  {chosen.restMin ? ` · night rest ${mins(chosen.restMin)}` : ''}
+                  {chosen.waitMin ? ` · waiting for ${chosen.waitForCity ?? 'the destination'} no-entry hours to end ${mins(chosen.waitMin)}` : ' · no city-edge wait'} (estimates)
+                </p>
+              </div>
+            );
+          })}
+          {(advised.length > 6 || waiting.length > considered.length) && (
+            <p className="text-[12px] text-muted">
+              {advised.length > 6 ? `The 6 with the least time in hand of ${advised.length} advised. ` : ''}
+              {waiting.length > considered.length ? `Only the ${considered.length} soonest-required of ${waiting.length} waiting orders are advised here.` : ''}
+            </p>
+          )}
         </div>
       )}
     </section>
