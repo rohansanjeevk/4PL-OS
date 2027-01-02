@@ -20,6 +20,10 @@ export interface ClientTerms extends ClockTerms {
   renewalAt?: number; // the day the contract ends unless renewed
   noticeDays?: number; // notice needed before that day
   paymentDays?: number;
+  /** credit limit in rupees, set by a person only (#2332): never read from a contract by
+   *  the reader and never derived; absent means no limit is on record and exposure is
+   *  not checked against one. Internal only, never shown to the client */
+  creditLimitInr?: number;
   onTimeTarget?: number; // 0.5 to 1
   late?: Partial<Record<Mode, number>>; // hours past plan before a delivery counts as late
   podH?: number;
@@ -64,6 +68,7 @@ export function cleanTerms(t: ClientTerms): ClientTerms {
   if (num(t.renewalAt, 0, 4e12)) out.renewalAt = t.renewalAt;
   if (num(t.noticeDays, 0, 730)) out.noticeDays = Math.round(t.noticeDays!);
   if (num(t.paymentDays, 0, 365)) out.paymentDays = Math.round(t.paymentDays!);
+  if (num(t.creditLimitInr, 0.01, 1e12)) out.creditLimitInr = Math.round(t.creditLimitInr! * 100) / 100;
   if (num(t.onTimeTarget, 0.5, 1)) out.onTimeTarget = t.onTimeTarget;
   const late: Partial<Record<Mode, number>> = {};
   for (const m of MODES) if (num(t.late?.[m], 0.01, 24 * 90)) late[m] = t.late![m];
