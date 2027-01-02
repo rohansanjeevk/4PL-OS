@@ -27,6 +27,7 @@ export function PracticeEdi() {
   const [ifcsumMessage, setIfcsumMessage] = useState('');
   const [bolMessage, setBolMessage] = useState('');
   const [scheduleMessage, setScheduleMessage] = useState('');
+  const [announcementMessage, setAnnouncementMessage] = useState('');
   const rejections = useMemo(() => projectPracticeEdiRejections(k.events), [k.events]);
   if (!k.canSimulate) return null;
   const options = [...k.shipments.values()].filter(s => !!s.plan.sim && s.events.every(e => e.ws !== 'live'));
@@ -321,6 +322,29 @@ export function PracticeEdi() {
       setScheduleMessage(`Simulated EDIFACT IFTSAI forwarding schedule: document ${c.documentId} dated ${c.documentDate}, voyage ${c.voyage} by ${c.mode}, carrier ${c.carrier}, ${c.loadPort.name} (${c.loadPort.code}) to ${c.dischargePort.name} (${c.dischargePort.code}), departing ${c.departureDate}, arriving ${c.arrivalDate}. Review only: nothing was recorded, and no schedule or booking was recorded.`);
     } catch (e) { setScheduleMessage(`Sample refused: ${(e as Error).message}`); }
   };
+  const previewCoparn = async () => {
+    setAnnouncementMessage('');
+    try {
+      const edi = await sources.practiceEdi.load();
+      const file = edi.practiceEdiSample(k.workspace, 'coparn');
+      const result = edi.readPracticeEdi(k.workspace, file.name, file.text, k.shipments, tm.viewNow(), [...k.loads.values()]);
+      const c = result.announcementCandidate;
+      const isoDate = (value: string) => /^\d{4}-\d{2}-\d{2}$/.test(value) && new Date(`${value}T00:00:00Z`).toISOString().slice(0, 10) === value;
+      if (result.status !== 'ok' || result.format !== 'COPARN' || !c?.simulated || result.events.length || result.staging
+        || result.tenderCandidate || result.dispatchCandidate || result.shipNoticeCandidate || result.shippingOrderCandidate || result.loadTenderCandidate || result.despatchAdviceCandidate || result.transportInstructionCandidate || result.functionalAckCandidate || result.oceanStatusCandidate || result.applicationErrorCandidate || result.consolidationSummaryCandidate || result.billOfLadingCandidate || result.scheduleCandidate
+        || result.counts.milestones || result.counts.staged || result.counts.ignored || result.counts.known || result.counts.invoices
+        || !c.documentId || !isoDate(c.documentDate) || !c.booking || c.booking === c.documentId || !c.carrier
+        || !/^[A-Z]{5}$/.test(c.releasePlace.code) || !c.releasePlace.name || !/^[A-Z]{5}$/.test(c.returnPlace.code) || !c.returnPlace.name
+        || c.releasePlace.code === c.returnPlace.code || !isoDate(c.releaseDate) || !isoDate(c.returnDate)
+        || c.releaseDate < c.documentDate || c.returnDate < c.releaseDate
+        || !c.containers.length || c.containers.length > 8
+        || c.containers.some(x => !/^[A-Z]{4}\d{7}$/.test(x.id) || !['22G1', '45G1'].includes(x.type))
+        || new Set(c.containers.map(x => x.id)).size !== c.containers.length)
+        throw new Error(result.reason ?? 'The sample does not read as one review candidate.');
+      const containers = c.containers.map(x => `${x.id} (${x.type})`).join(', ');
+      setAnnouncementMessage(`Simulated EDIFACT COPARN container announcement: document ${c.documentId} dated ${c.documentDate}, booking ${c.booking}, carrier ${c.carrier}. Release empty containers at ${c.releasePlace.name} (${c.releasePlace.code}) on ${c.releaseDate}, return to ${c.returnPlace.name} (${c.returnPlace.code}) by ${c.returnDate}. Containers: ${containers}. Review only: nothing was recorded, and no container release, return or booking was recorded.`);
+    } catch (e) { setAnnouncementMessage(`Sample refused: ${(e as Error).message}`); }
+  };
   const run = async (kind: 'x12-210' | 'invoic', broken = false) => {
     setBusy(true); setMessage('');
     try {
@@ -444,6 +468,14 @@ export function PracticeEdi() {
         <Btn kind="line" onClick={() => previewIftsai()}>Preview IFTSAI sample</Btn>
       </div>
       {scheduleMessage && <p role="status">{scheduleMessage}</p>}
+    </section>
+    <section aria-label="Practice container announcement EDI preview" className="space-y-2">
+      <h3 className="font-medium">Practice container announcement message (EDIFACT COPARN)</h3>
+      <p>Preview a simulated container announcement (invented sample, not a COPARN specification). Review only: nothing is recorded, and no container release, return or booking is recorded.</p>
+      <div className="flex flex-wrap gap-2">
+        <Btn kind="line" onClick={() => previewCoparn()}>Preview COPARN sample</Btn>
+      </div>
+      {announcementMessage && <p role="status">{announcementMessage}</p>}
     </section>
     <h3 className="font-medium">Refused practice messages</h3>
     {rejections.length ? <ul>{rejections.map(e => <li key={e.id}>{e.name}: {e.reason}</li>)}</ul> : <p>No practice messages refused.</p>}
