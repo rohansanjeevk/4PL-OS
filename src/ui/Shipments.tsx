@@ -11,6 +11,8 @@ import { isLate } from '@/kernel/sla';
 
 // Loaded on demand so the watch and the figures catalogue stay off the first screen (#2123).
 const ConnectionWatchPanel = lazy(() => import('./ConnectionWatch').then((m) => ({ default: m.ConnectionWatchPanel })));
+// Likewise the cut-off watch below the list (#2354).
+const CutOffWatchPanel = lazy(() => import('./CutOffWatch').then((m) => ({ default: m.CutOffWatchPanel })));
 
 type SortKey = 'ref' | 'client' | 'status' | 'planned' | 'predicted' | 'drift' | 'updated';
 const STATUSES: ShipmentStatus[] = ['Planned', 'At origin', 'In transit', 'At port', 'In customs', 'In warehouse', 'Out for delivery', 'Delivered'];
@@ -248,6 +250,9 @@ export function Shipments() {
         </table>
         {!rows.length && <div className="px-5 py-10 text-center text-muted">No shipments match these filters.</div>}
       </div>
+      <Suspense fallback={null}>
+        <CutOffWatchPanel />
+      </Suspense>
     </div>
   );
 }

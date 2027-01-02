@@ -29,6 +29,7 @@ const ALL: Term[] = [
   { term: 'Consignee', plain: 'Whoever receives the goods at the end of the journey.' },
   { term: 'Credit exposure', aka: ['credit limit'], plain: 'What a client owes and is about to owe, set against a credit limit an admin set. No limit on record means not checked, never a guessed limit. Internal only: it is never shown to the client.' },
   { term: 'Customs clearance', aka: ['customs'], plain: 'Getting permission from the government to bring goods into, or send them out of, a country, after checking papers and paying any duty.' },
+  { term: 'Cut-off watch', aka: ['cut-off', 'VGM cut-off', 'gate cut-off'], plain: 'Ocean and air legs leaving soon, against the document, VGM and gate cut-offs a person recorded for them, soonest first. A cut-off is never assumed: a leg with none recorded is not checked, not safe. Advice only: nothing is filed by itself.' },
   { term: 'Delay notice', plain: 'A message telling a client that a delivery will be late and when it is now expected. A person approves every one before it goes.' },
   { term: 'Demurrage', plain: 'A daily charge from the shipping line when a full container stays at the port beyond its free days.' },
   { term: 'Detention', plain: 'A daily charge when a container is kept outside the port, at a warehouse or factory, beyond its free days.' },
