@@ -123,7 +123,7 @@ import { PRACTICE_RAIL_EVENT_FAMILY } from './railpractice';
 import { RATE_REQUEST_EVENT_FAMILY } from './raterequest';
 import { DOC_READER_EVENT_FAMILY } from './readersetting';
 import { RECOVERY_EVENT_FAMILY } from './recovery';
-import { REPLAN_EVENT_FAMILY } from './replan';
+import { REPLAN_EVENT_FAMILY } from './replanseam';
 import { RETURN_EVENT_FAMILY } from './returns';
 import { REVIEW_EVENT_FAMILY } from './review';
 import { RFQ_EVENT_FAMILY } from './rfqseam';

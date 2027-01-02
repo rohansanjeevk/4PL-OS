@@ -15,7 +15,7 @@ import { projectPay } from './payables';
 import { projectDemand } from './demand';
 import { projectSupplyPlan } from './supplyplan';
 import { horizonFigures, projectLongPlan } from './longplan';
-import { projectReplan } from './replan';
+import { projectReplan } from './replanseam';
 import { projectTdabc } from './costserve';
 import { adoptedPolicies, projectStockPolicy } from './stockpolicy';
 import { projectBudget } from './budget';
