@@ -191,3 +191,7 @@ ok('the e-way bill check arrives on demand', reaches('src/kernel/eway.ts') === '
 // kept-forecast projection from kernel/forecastseam.ts and the SLA budget reads monthOf there,
 // so no static import may reach monthend.ts from the entry.
 ok('the month-end forecast arrives with its screen', reaches('src/kernel/monthend.ts') === '', reaches('src/kernel/monthend.ts'));
+
+// Prediction keeping (#2123) only writes what was predicted once the page is ready: the kernel
+// loads predkeep.ts on demand inside that effect, so no static import may reach it from the entry.
+ok('prediction keeping arrives on demand', reaches('src/kernel/predkeep.ts') === '', reaches('src/kernel/predkeep.ts'));
