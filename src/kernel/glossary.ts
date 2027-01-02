@@ -19,6 +19,7 @@ const ALL: Term[] = [
   { term: 'Acknowledge', plain: 'Saying "I have seen this and I am on it". It stops the first clock on an exception and tells the team who has it.' },
   { term: 'Abatement cost curve', plain: 'The ways to cut emissions lined up cheapest first: each lever\u2019s tonnes saved a year against what a tonne costs, so the cheap tonnes are taken before the dear ones.' },
   { term: 'AWB', aka: ['air waybill', 'MAWB', 'HAWB'], plain: 'The air waybill: the document and number that identify a shipment flying with an airline.' },
+  { term: 'Backhaul', aka: ['return load'], plain: 'A load for a truck on its way back after a delivery, so it does not return empty. A suggested match is not a booking: the carrier must confirm the truck is free and fits.' },
   { term: 'Bill of lading', aka: ['BL', 'MBL', 'HBL'], plain: 'The document a shipping line issues for goods on a ship. It is a receipt, the contract of carriage and, often, proof of who owns the goods.' },
   { term: 'Carrier', plain: 'The company that actually moves the goods: a trucking company, an airline or a shipping line.' },
   { term: 'Claim', aka: ['claims'], plain: 'Asking a carrier to pay for goods it damaged, lost or delivered very late. The carrier must be told within a set time, and the claim made before the time bar.' },
