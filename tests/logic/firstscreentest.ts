@@ -149,3 +149,7 @@ ok('the sample driver photos arrive on demand', ['src/kernel/samplephotos.ts', '
 // loads intake.ts on demand inside postStaging, audit matching reads buildIndex from kernel/intakeindex.ts
 // and the e-way reader reads zonedToUtc from kernel/zonedtime.ts, so no static import may reach intake.ts.
 ok('intake arrives on demand', reaches('src/kernel/intake.ts') === '', reaches('src/kernel/intake.ts'));
+
+// Practice recoveries (#2123) are only seeded in the sandbox: the kernel loads recovery.ts on
+// demand inside addPracticeRecoveries, so no static import may reach it from the entry.
+ok('the practice recoveries arrive on demand', reaches('src/kernel/recovery.ts') === '', reaches('src/kernel/recovery.ts'));
