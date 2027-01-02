@@ -65,6 +65,7 @@ const ALL: Term[] = [
   { term: 'Quote', plain: 'A price offered to a client for a shipment or a lane, approved by a person before the client sees it.' },
   { term: 'Rate card', plain: 'The prices agreed with a carrier for a lane, by weight, container or truck.' },
   { term: 'Recall trace', aka: ['lot trace'], plain: 'Where one recorded SKU lot went: confirmed lines beside same-SKU lines whose lot was not recorded, which cannot be ruled out. A lot is never guessed, and the trace holds, recalls and contacts nothing by itself.' },
+  { term: 'Returnable packaging', aka: ['packaging balance'], plain: 'Pallets, crates and totes sent out with goods and expected back. The balance by holder rests on movements a person records, oldest outstanding first; a holder with no movement recorded is not checked, not zero held, and nothing is charged by itself.' },
   { term: 'Resolve', plain: 'Closing an exception once it is handled, with the reason, so the team and later reports know what happened.' },
   { term: 'Role', aka: ['roles'], plain: 'What a person may do in the OS: a viewer reads, a contributor runs the day, an admin also changes what the business has agreed.' },
   { term: 'Sandbox', plain: 'The practice workspace. Everything in it is simulated and kept apart from live work, so nothing you do there reaches a real client or carrier.' },

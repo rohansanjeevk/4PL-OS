@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { lazy, Suspense, useMemo, useState } from 'react';
 import { useKernel } from '@/kernel/kernel';
 import { LOC, LOCATIONS } from '@/kernel/ref';
 import { OTHER_DEFINITIONS } from '@/kernel/metrics';
@@ -11,6 +11,9 @@ import { day } from './format';
 import { Def } from './Explore';
 import { useUi } from './Shell';
 import { StockComparison, StockMoveSettings, useStockMoves } from './StockMoves';
+
+// Loaded on demand so the packaging balance stays off the first screen (#2123).
+const PackagingPanel = lazy(() => import('./Packaging').then((m) => ({ default: m.PackagingPanel })));
 
 const place = (id?: string) => (id ? (LOC[id]?.name ?? id) : '');
 const n0 = (v: number) => Math.round(v).toLocaleString('en-IN');
@@ -367,6 +370,10 @@ export function InventoryView() {
           </table>
         </>
       )}
+
+      <Suspense fallback={null}>
+        <PackagingPanel />
+      </Suspense>
 
       <h2 className="mt-6 text-section font-semibold">Record a count or a movement</h2>
       <div className="mt-1 flex flex-wrap items-center gap-2">

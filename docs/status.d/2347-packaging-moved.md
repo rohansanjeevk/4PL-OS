@@ -1,0 +1,4 @@
+---
+section: must-know
+---
+- `PACKAGING_MOVED` is a new event type (#2347): a returnable-packaging movement a person records — `kind`, `qty`, `holder` (with `holderName` where the screen knew it), `direction` (`out` or `returned`), and an optional `shipmentRef` or `note`. Its family is `warehouse` in `PACKAGING_EVENT_FAMILY` (`kernel/packaging.ts`, spread into the security pack), and its union line is in `kernel/types.ts`. No migration. Balances (`packagingBalances`) rest on recorded movements alone: never infer packaging out from pieces counted, package sizes or shipment weights, never net returns beyond what went out into a negative balance (they are counted apart as unmatched), count unreadable movements apart rather than guessing them, and treat a holder with no movement recorded as not checked, not zero held. Anything that writes one checks it with `packagingErrors` first.
