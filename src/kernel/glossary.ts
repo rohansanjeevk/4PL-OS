@@ -25,6 +25,7 @@ const ALL: Term[] = [
   { term: 'Claim', aka: ['claims'], plain: 'Asking a carrier to pay for goods it damaged, lost or delivered very late. The carrier must be told within a set time, and the claim made before the time bar.' },
   { term: 'Client portal', aka: ['portal'], plain: 'The client’s own pages: their shipments, documents and quotes, with prices only and never the team’s costs.' },
   { term: 'CO2e', plain: 'Carbon dioxide equivalent: the greenhouse gas a journey releases, worked out from weight, distance and the type of transport. Always an estimate.' },
+  { term: 'Connection watch', aka: ['missed connection'], plain: 'Hand-overs between two legs of a shipment still to come, tightest first, so a connection that will be missed is seen before it happens. Under 12 hours is called tight, an assumption and not a carrier’s minimum connect time. Advice only: nothing is rebooked by itself.' },
   { term: 'Consignee', plain: 'Whoever receives the goods at the end of the journey.' },
   { term: 'Credit exposure', aka: ['credit limit'], plain: 'What a client owes and is about to owe, set against a credit limit an admin set. No limit on record means not checked, never a guessed limit. Internal only: it is never shown to the client.' },
   { term: 'Customs clearance', aka: ['customs'], plain: 'Getting permission from the government to bring goods into, or send them out of, a country, after checking papers and paying any duty.' },
