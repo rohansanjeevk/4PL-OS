@@ -429,6 +429,19 @@ test('with the connection gone, the Excel reader is named and not the file, and 
   await expect(page.getByText(NO_READER)).toHaveCount(0);
 });
 
+test('with the connection gone, a blank sheet says it was not made, and is made once it is back', async ({ page, context }) => {
+  await open(page);
+  const blank = page.getByRole('button', { name: 'No list of your own? Fill in our blank invoice sheet' });
+  const said = page.getByText('The Excel file could not be made. Check your connection and press it again.');
+  await context.setOffline(true);
+  await blank.click();
+  await expect(said).toBeVisible();
+  await context.setOffline(false);
+  const [d] = await Promise.all([page.waitForEvent('download'), blank.click()]);
+  expect(d.suggestedFilename()).toMatch(/\.xlsx$/);
+  await expect(said).toHaveCount(0);
+});
+
 test('our own entry number, weight times rate, a list of bills, and money chosen as the bill number are each said', async ({ page }) => {
   const seen = await open(page);
   const rows = (n: number, f: (i: number) => string) => Array.from({ length: n }, (_, i) => f(i)).join('\n');

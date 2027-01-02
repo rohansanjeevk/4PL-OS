@@ -15,7 +15,7 @@ import { CLIENT, LOC } from '@/kernel/ref';
 import type { KernelEvent } from '@/kernel/types';
 import { Btn, cx, Empty, Intro, PageHead } from './bits';
 import { Def } from './Explore';
-import { readFileRows } from './xlsx';
+import { readError, readFileRows } from './xlsx';
 
 const field = 'h-7 rounded-[4px] border border-line bg-raise px-1.5 text-[16px] sm:text-[12.5px]';
 const num = (v: number) => (v >= 100 ? Math.round(v).toLocaleString('en-IN') : v >= 10 ? v.toFixed(0) : v.toFixed(1));
@@ -224,12 +224,15 @@ function History({
   const read = useMemo(() => (file ? readSales(file.records, file.mapping) : null), [file]);
   const missing = file ? missingFields(file.mapping, SALES_FIELDS) : [];
   const fromOrders = h.series.filter((s) => s.source === 'orders').length;
+  const [err, setErr] = useState('');
   const onFile = async (f: File) => {
+    setErr('');
     try {
       const { headers, records } = toRecords(await readFileRows(f, true));
       setFile({ name: f.name, headers, records, mapping: guessMapping(headers, SALES_FIELDS) });
-    } catch {
+    } catch (e) {
       setFile(null);
+      setErr(readError(e));
     }
   };
   return (
@@ -242,7 +245,7 @@ function History({
       <div className="mt-2 flex flex-wrap items-center gap-2">
         <label className={cx('inline-flex h-7 cursor-pointer items-center rounded-[4px] border border-line bg-raise px-2.5 font-medium hover:bg-hover', !canWrite && 'pointer-events-none opacity-40')}>
           Import sales history
-          <input type="file" accept=".xlsx,.xls,.csv" className="sr-only" aria-label="Sales history file" onChange={(e) => e.target.files?.[0] && void onFile(e.target.files[0])} />
+          <input type="file" accept=".xlsx,.xls,.csv" className="sr-only" aria-label="Sales history file" onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) void onFile(f); }} />
         </label>
         {canSimulate && (
           <>
@@ -258,6 +261,11 @@ function History({
           <input type="checkbox" checked={withOrders} onChange={(e) => setOrdersOn(e.target.checked)} /> Count order lines in the OS where a series has no imported history
         </label>
       </div>
+      {err && (
+        <p role="alert" className="mt-2 text-red">
+          {err}
+        </p>
+      )}
       {file && read && (
         <div className="mt-2 border-t border-line2 pt-2" data-testid="demand-import">
           <div className="font-medium">{file.name}</div>

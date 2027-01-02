@@ -8,8 +8,22 @@ import { WelcomeSoon } from './WelcomeHead';
 import { Btn, Waiting } from './bits';
 import { Skeleton, type Shape } from './Skeleton';
 
-const on = <T extends Record<string, unknown>, K extends keyof T>(load: () => Promise<T>, name: K) =>
-  lazy(async () => ({ default: (await load())[name] as ComponentType<any> }));
+/** For a screen whose file did not arrive, what makes its next showing ask for it again (#2205): React's `lazy` keeps a failure. */
+const askAgain = new WeakMap<object, () => void>();
+const on = <T extends Record<string, unknown>, K extends keyof T>(load: () => Promise<T>, name: K) => {
+  const fresh = (): ComponentType<any> =>
+    lazy(async () => {
+      try {
+        return { default: (await load())[name] as ComponentType<any> };
+      } catch (e) {
+        // only when the person asks: a new one made here would be shown, and fail, without end
+        if (e instanceof Object) askAgain.set(e, () => void (Screen = fresh()));
+        throw e;
+      }
+    });
+  let Screen = fresh();
+  return (p: any) => <Screen {...p} />;
+};
 
 export const Exceptions = on(() => import('./Exceptions'), 'Exceptions');
 export const Globe = on(() => import('./Globe'), 'Globe');
@@ -144,7 +158,12 @@ export class ScreenBoundary extends Component<{ children: ReactNode; compact?: b
     reportError('render', error); // counted for the uptime record (#488); nothing is sent in the artifact
   }
   // moving to another screen tries again
-  private reset = () => this.state.error && this.setState({ error: null });
+  private reset = () => {
+    const { error } = this.state;
+    if (!error) return;
+    if (error instanceof Object) askAgain.get(error)?.();
+    this.setState({ error: null });
+  };
   componentDidMount() {
     window.addEventListener('hashchange', this.reset);
   }
@@ -155,13 +174,20 @@ export class ScreenBoundary extends Component<{ children: ReactNode; compact?: b
     const { error } = this.state;
     if (!error) return this.props.children;
     const load = isLoadFailure(error);
+    // a part loaded inside a screen keeps its failure, so only a reload helps it
+    const again = load && error instanceof Object && askAgain.has(error);
     return (
       <div role="alert" data-testid="screen-failed" className={this.props.compact ? 'm-3 rounded-[4px] border border-line bg-raise p-3 text-[12.5px]' : 'p-6 text-[13px]'}>
         <div className="font-semibold">{load ? 'This screen could not load.' : 'This screen stopped with an error.'}</div>
         <div className="mt-1 text-muted">
-          {load ? 'The app has probably been updated since this page was opened. Reload to get the current version.' : String((error as { message?: unknown })?.message ?? error).slice(0, 300)}
+          {load ? `The connection may have dropped, or the app was updated since this page was opened. ${again ? 'Try again first. If that does not help, reload' : 'Reload'} to get the current version.` : String((error as { message?: unknown })?.message ?? error).slice(0, 300)}
         </div>
-        <div className="mt-2">
+        <div className="mt-2 flex flex-wrap gap-2">
+          {again && (
+            <Btn kind="solid" onClick={this.reset}>
+              Try again
+            </Btn>
+          )}
           <Btn kind="line" onClick={() => location.reload()}>
             Reload
           </Btn>

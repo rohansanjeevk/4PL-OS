@@ -13,7 +13,7 @@ import { Btn, cx } from './bits';
 import { QueueFilter, queueShown, type QueueOption } from './QueueFilter';
 import { useCostInputs } from './costinputs';
 import { useMarket } from './MarketBeside';
-import { loadXlsx, saveFile } from './xlsx';
+import { ExportXlsx, loadXlsx, saveFile } from './xlsx';
 
 const place = (id: string) => LOC[id]?.name ?? id;
 const slug = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
@@ -35,7 +35,6 @@ export function CarrierReviewPanel({ ships, carriers, initial }: { ships: Shipme
   const [due, setDue] = useState('');
   const [msg, setMsg] = useState('');
   const [printing, setPrinting] = useState(false);
-  const [busy, setBusy] = useState(false);
   const [queue, setQueue] = useState<ActionQueue>('all');
   useEffect(() => setPartyId(initial), [initial]);
   const qr = quarters[qi];
@@ -68,21 +67,16 @@ export function CarrierReviewPanel({ ships, carriers, initial }: { ships: Shipme
   }, [printing]);
 
   const download = async () => {
-    setBusy(true);
-    try {
-      const X = await loadXlsx();
-      const specs = reviewSheets(r, simulated);
-      const now = Date.now();
-      const wb = toWorkbook(X, specs[0], now);
-      for (const s of specs.slice(1)) {
-        const one = toWorkbook(X, s, now);
-        X.utils.book_append_sheet(wb, one.Sheets[one.SheetNames[0]], one.SheetNames[0]);
-      }
-      const buf = X.write(wb, { type: 'array', bookType: 'xlsx' }) as ArrayBuffer;
-      saveFile(new Blob([buf], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }), `carrier-review-${slug(r.name)}-${slug(qr.key)}.xlsx`);
-    } finally {
-      setBusy(false);
+    const X = await loadXlsx();
+    const specs = reviewSheets(r, simulated);
+    const now = Date.now();
+    const wb = toWorkbook(X, specs[0], now);
+    for (const s of specs.slice(1)) {
+      const one = toWorkbook(X, s, now);
+      X.utils.book_append_sheet(wb, one.Sheets[one.SheetNames[0]], one.SheetNames[0]);
     }
+    const buf = X.write(wb, { type: 'array', bookType: 'xlsx' }) as ArrayBuffer;
+    saveFile(new Blob([buf], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }), `carrier-review-${slug(r.name)}-${slug(qr.key)}.xlsx`);
   };
 
   const agree = async () => {
@@ -125,9 +119,7 @@ export function CarrierReviewPanel({ ships, carriers, initial }: { ships: Shipme
             </option>
           ))}
         </select>
-        <Btn kind="line" disabled={busy} onClick={download}>
-          {busy ? 'Preparing…' : 'Download (Excel)'}
-        </Btn>
+        <ExportXlsx label="Download (Excel)" save={download} />
         <Btn kind="line" onClick={() => setPrinting(true)} title="Opens the print dialog: choose Save as PDF to keep a file">
           Print or save as PDF
         </Btn>

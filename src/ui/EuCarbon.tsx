@@ -330,7 +330,7 @@ function Prices({ prices }: { prices: ReturnType<typeof projectEua> }) {
           </Btn>
           <label className="text-muted">
             Or import a sheet
-            <input type="file" aria-label="Allowance price file" accept=".xlsx,.xls,.csv,.ods" className="mt-0.5 block max-w-[220px] text-[12px]" onChange={(e) => e.target.files?.[0] && void read(e.target.files[0])} />
+            <input type="file" aria-label="Allowance price file" accept=".xlsx,.xls,.csv,.ods" className="mt-0.5 block max-w-[220px] text-[12px]" onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) void read(f); }} />
           </label>
         </form>
       ) : (

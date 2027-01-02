@@ -17,7 +17,7 @@ import { fmtMoney, sampleOrders } from '@/kernel/orders';
 import { hash } from '@/kernel/ids';
 import { Btn, cx } from './bits';
 import { day } from './format';
-import { downloadWorkbook, readFileRows, readFileSheets, rowsToFile } from './xlsx';
+import { ExportXlsx, readError, readFileRows, readFileSheets, rowsToFile } from './xlsx';
 import { readDiesel, readMarket, readTariff, readTolls, scheduleDate } from '@/kernel/sheetreads';
 import { sampleDieselRows, weekLabel } from '@/kernel/surcharges';
 import { sampleMarketRows } from '@/kernel/market';
@@ -87,8 +87,8 @@ export function SheetImport({ kinds = KINDS, initial, workbook, head }: { kinds?
       setRememberPlace(false);
       setFile(next);
       setMap(guessMapping((kind === 'orders' ? orderTable(orderRows) : toRecords(rows)).headers, kind));
-    } catch {
-      setErr('That file couldn’t be read. Use Excel (.xlsx) or CSV.');
+    } catch (e) {
+      setErr(readError(e));
     }
   };
   const sample = async () => {
@@ -282,17 +282,13 @@ export function SheetImport({ kinds = KINDS, initial, workbook, head }: { kinds?
         <div className="flex flex-wrap items-center gap-2">
           <label className="inline-flex h-7 cursor-pointer items-center rounded-[4px] border border-line bg-raise px-2.5 text-[12.5px] font-medium hover:bg-hover">
             Choose a spreadsheet
-            <input type="file" accept=".xlsx,.xls,.csv" className="sr-only" aria-label="Spreadsheet file" onChange={(e) => e.target.files?.[0] && open(e.target.files[0])} />
+            <input type="file" accept=".xlsx,.xls,.csv" className="sr-only" aria-label="Spreadsheet file" onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) void open(f); }} />
           </label>
-          {k.canSimulate && <Btn onClick={sample}>Try a sample file</Btn>}
+          {k.canSimulate && <ExportXlsx kind="ghost" label="Try a sample file" save={sample} />}
           {isRef(kind) && (
             <>
-              <Btn kind="line" onClick={() => downloadWorkbook(kind === 'lanes' ? laneTemplate() : refTemplate(kind))}>
-                Download a blank template
-              </Btn>
-              <Btn kind="line" onClick={() => downloadWorkbook(kind === 'lanes' ? laneSheet(allLanes(), k.canSimulate) : refSheet(kind, kind === 'clients' ? CLIENTS : kind === 'parties' ? PARTIES : LOCATIONS, k.canSimulate))}>
-                Export what is here
-              </Btn>
+              <ExportXlsx label="Download a blank template" spec={() => (kind === 'lanes' ? laneTemplate() : refTemplate(kind))} />
+              <ExportXlsx label="Export what is here" spec={() => (kind === 'lanes' ? laneSheet(allLanes(), k.canSimulate) : refSheet(kind, kind === 'clients' ? CLIENTS : kind === 'parties' ? PARTIES : LOCATIONS, k.canSimulate))} />
             </>
           )}
           {file && <span className="text-[12.5px] text-muted">{file.name} · {(kind === 'orders' ? orderTable(file.orderRows) : toRecords(file.rows)).records.length} rows</span>}
@@ -566,8 +562,8 @@ function WorkbookImport({ picker, known }: { picker: React.ReactNode; known: Kno
     setMsg(null);
     try {
       setFile({ name: f.name, sheets: await readFileSheets(f) });
-    } catch {
-      setErr('That file couldn’t be read. Use Excel (.xlsx) or CSV.');
+    } catch (e) {
+      setErr(readError(e));
     }
   };
   const write = async () => {
@@ -594,7 +590,7 @@ function WorkbookImport({ picker, known }: { picker: React.ReactNode; known: Kno
         <div className="flex flex-wrap items-center gap-2">
           <label className="inline-flex h-7 cursor-pointer items-center rounded-[4px] border border-line bg-raise px-2.5 text-[12.5px] font-medium hover:bg-hover">
             Choose a workbook
-            <input type="file" accept=".xlsx,.xls,.csv" className="sr-only" aria-label="Workbook file" onChange={(e) => e.target.files?.[0] && open(e.target.files[0])} />
+            <input type="file" accept=".xlsx,.xls,.csv" className="sr-only" aria-label="Workbook file" onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) void open(f); }} />
           </label>
           {file && <span className="text-[12.5px] text-muted">{file.name}</span>}
         </div>

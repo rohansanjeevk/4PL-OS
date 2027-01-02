@@ -31,7 +31,7 @@ import { hash } from '@/kernel/ids';
 import { Btn, cx, Empty, Intro } from './bits';
 import { day } from './format';
 import { useProductMaster } from './usePacks';
-import { readFileRows } from './xlsx';
+import { readError, readFileRows } from './xlsx';
 import { carbonFindings, carbonLines, projectEua } from '@/kernel/eucarbon';
 import { parcelFindings, projectParcels } from '@/kernel/parcel';
 
@@ -239,7 +239,7 @@ function GstPanel({ gst }: { gst: ReturnType<typeof projectGstStatements> }) {
       }
       setFile({ name: f.name, rows, skipped });
     } catch (e) {
-      setErr([`The file could not be read: ${(e as Error).message}`]);
+      setErr([readError(e, `The file could not be read: ${(e as Error).message}`)]);
     }
   };
   const save = async () => {
@@ -280,7 +280,11 @@ function GstPanel({ gst }: { gst: ReturnType<typeof projectGstStatements> }) {
           accept=".xlsx,.xls,.csv,.ods"
           className="text-[12px]"
           disabled={!k.can('GST_STATEMENT_IMPORTED')}
-          onChange={(e) => e.target.files?.[0] && read(e.target.files[0])}
+          onChange={(e) => {
+            const f = e.target.files?.[0];
+            e.target.value = '';
+            if (f) void read(f);
+          }}
         />
         {file && (
           <>

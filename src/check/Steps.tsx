@@ -5,7 +5,7 @@ import { Btn, cx } from '@/ui/bits';
 import type { CheckParts } from '@/ui/InvoiceCheck';
 import { GaveWayNote, ReadAsLine } from '@/ui/checkreads';
 import type { ProspectFile } from '@/kernel/prospect';
-import { rowsToFile, saveFile } from '@/ui/xlsx';
+import { ExportXlsx, rowsToFile, saveFile } from '@/ui/xlsx';
 import { blankName, blankRows } from './blank';
 import { invoicesRead, leftOut, ratesRead } from './understood';
 
@@ -287,24 +287,9 @@ function Mismatch() {
 }
 
 function Blank({ f, text }: { f: Extract<ProspectFile, 'invoices' | 'rates'>; text: string }) {
-  const [busy, setBusy] = useState(false);
   return (
     <p>
-      <Btn
-        kind="line"
-        className="!min-h-11"
-        disabled={busy}
-        onClick={async () => {
-          setBusy(true);
-          try {
-            saveFile(await rowsToFile(blankRows(f), blankName(f)), blankName(f));
-          } finally {
-            setBusy(false);
-          }
-        }}
-      >
-        {text}
-      </Btn>
+      <ExportXlsx className="!min-h-11" label={text} save={async () => saveFile(await rowsToFile(blankRows(f), blankName(f)), blankName(f))} />
       <span className="mt-1 block text-small text-muted">An Excel file. Its two example rows are left out of the check, so you may leave them in.</span>
     </p>
   );

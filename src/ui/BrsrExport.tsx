@@ -9,7 +9,7 @@ import { MODE_LABEL } from '@/kernel/ref';
 import { toWorkbook } from '@/kernel/sheets';
 import type { ShipmentState } from '@/kernel/types';
 import { Btn } from './bits';
-import { loadXlsx, saveFile } from './xlsx';
+import { ExportXlsx, loadXlsx, saveFile } from './xlsx';
 
 const slug = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
 const t = (kg: number) => (kg / 1000).toLocaleString('en-IN', { maximumFractionDigits: 2 });
@@ -19,7 +19,6 @@ export function BrsrExport({ clientId, ships }: { clientId: string; ships: Shipm
   const current = fyOf(k.now);
   const [fy, setFy] = useState(current - 1);
   const [printing, setPrinting] = useState(false);
-  const [busy, setBusy] = useState(false);
   const pack = useMemo(() => brsrPack(ships, clientId, fy), [ships, clientId, fy]);
   const simulated = k.workspace === 'sandbox';
 
@@ -43,21 +42,16 @@ export function BrsrExport({ clientId, ships }: { clientId: string; ships: Shipm
   }, [printing]);
 
   const download = async () => {
-    setBusy(true);
-    try {
-      const X = await loadXlsx();
-      const specs = brsrSheets(pack, simulated);
-      const now = Date.now();
-      const wb = toWorkbook(X, specs[0], now);
-      for (const s of specs.slice(1)) {
-        const one = toWorkbook(X, s, now);
-        X.utils.book_append_sheet(wb, one.Sheets[one.SheetNames[0]], one.SheetNames[0]);
-      }
-      const buf = X.write(wb, { type: 'array', bookType: 'xlsx' }) as ArrayBuffer;
-      saveFile(new Blob([buf], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }), `transport-emissions-${slug(pack.scopeName)}-${slug(pack.label)}.xlsx`);
-    } finally {
-      setBusy(false);
+    const X = await loadXlsx();
+    const specs = brsrSheets(pack, simulated);
+    const now = Date.now();
+    const wb = toWorkbook(X, specs[0], now);
+    for (const s of specs.slice(1)) {
+      const one = toWorkbook(X, s, now);
+      X.utils.book_append_sheet(wb, one.Sheets[one.SheetNames[0]], one.SheetNames[0]);
     }
+    const buf = X.write(wb, { type: 'array', bookType: 'xlsx' }) as ArrayBuffer;
+    saveFile(new Blob([buf], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }), `transport-emissions-${slug(pack.scopeName)}-${slug(pack.label)}.xlsx`);
   };
 
   const years = [current, current - 1, current - 2, current - 3];
@@ -80,9 +74,7 @@ export function BrsrExport({ clientId, ships }: { clientId: string; ships: Shipm
             ))}
           </select>
         </label>
-        <Btn kind="line" disabled={busy} onClick={download}>
-          {busy ? 'Preparing…' : 'Download for the questionnaire (Excel)'}
-        </Btn>
+        <ExportXlsx label="Download for the questionnaire (Excel)" save={download} />
         <Btn kind="line" onClick={() => setPrinting(true)} title="Opens the print dialog: choose Save as PDF to keep a file">
           Print or save as PDF
         </Btn>

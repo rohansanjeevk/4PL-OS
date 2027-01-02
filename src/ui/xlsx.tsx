@@ -13,6 +13,8 @@ export class NoReader extends Error {
     super('The page could not load its Excel reader. Check your connection and choose the file again.');
   }
 }
+/** What to say of a file that could not be opened: the reader's own words when it was the reader, and not the file. */
+export const readError = (e: unknown, otherwise = 'That file couldn’t be read. Use Excel (.xlsx) or CSV.') => (e instanceof NoReader ? e.message : otherwise);
 const reader = <T,>(load: Promise<T>): Promise<T> => load.catch(() => Promise.reject(new NoReader()));
 
 /** A file's first sheet as rows of text cells (CSV is read without SheetJS). */
@@ -69,8 +71,9 @@ export async function downloadWorkbook(spec: SheetSpec, now = Date.now()) {
   saveFile(new Blob([buf], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }), fileName(spec.title, now));
 }
 
-/** "Export to Excel" for a table: the spec is built when clicked, so a big table costs nothing until then. `save` makes the file another way. */
-export function ExportXlsx({ label = 'Export to Excel', onDone, ...make }: ({ spec: () => SheetSpec } | { save: () => Promise<void> }) & { label?: string; /** once the file has been handed to the browser */ onDone?: () => void }) {
+/** "Export to Excel" for a table: the spec is built when clicked, so a big table costs nothing until then. `save` makes the file another way,
+ *  or opens a sample made with the same library. */
+export function ExportXlsx({ label = 'Export to Excel', kind = 'line', className, onDone, ...make }: ({ spec: () => SheetSpec } | { save: () => Promise<void> }) & { label?: string; kind?: 'line' | 'ghost'; className?: string; /** once the file has been handed to the browser */ onDone?: () => void }) {
   const [busy, setBusy] = useState(false);
   const [gone, setGone] = useState(false); // the writer itself did not load
   const press = async () => {
@@ -90,7 +93,7 @@ export function ExportXlsx({ label = 'Export to Excel', onDone, ...make }: ({ sp
   };
   return (
     <>
-      <Btn busy={busy} kind="line" disabled={busy} onClick={press}>
+      <Btn busy={busy} kind={kind} className={className} disabled={busy} onClick={press}>
         {busy ? 'Preparing…' : label}
       </Btn>
       {gone && (

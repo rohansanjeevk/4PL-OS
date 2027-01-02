@@ -126,7 +126,7 @@ export function Inbound() {
         </Btn>
         <label className={cx('cursor-pointer rounded-[4px] border border-line px-2 py-1', !k.canWrite && 'pointer-events-none opacity-50')}>
           Import a sheet
-          <input type="file" accept=".csv,.xlsx,.xls" className="hidden" aria-label="Purchase order sheet" onChange={(e) => onFile(e.target.files?.[0])} />
+          <input type="file" accept=".csv,.xlsx,.xls" className="hidden" aria-label="Purchase order sheet" onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) void onFile(f); }} />
         </label>
         {k.canSimulate && !sampleShown && (
           <Btn kind="line" disabled={!k.canWrite} onClick={() => importRows(samplePoRows(k.now), true)}>
