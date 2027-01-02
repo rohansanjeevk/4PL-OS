@@ -62,7 +62,7 @@ import { COMPLIANCE_EVENT_FAMILY } from './deniedlist';
 import { DND_EVENT_FAMILY } from './dnd';
 import { DOCK_EVENT_FAMILY } from './docks';
 import { DOC_MAKE_EVENT_FAMILY } from './docmake';
-import { DOC_EVENT_FAMILY } from './docs';
+import { DOC_EVENT_FAMILY } from './docseam';
 import { DUTYFIN_EVENT_FAMILY } from './dutyfin';
 import { EARLYPAY_EVENT_FAMILY } from './earlypay';
 import { PRACTICE_EDI_EVENT_FAMILY } from './edi/practice';
