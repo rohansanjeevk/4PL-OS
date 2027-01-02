@@ -257,3 +257,9 @@ ok('the weather matching arrives with its screens', reaches('src/kernel/weather.
 // tender projection, the award checks and the rate cards from kernel/rfqseam.ts, and spot
 // and tender analysis read the counter limits there, so no static import may reach rfq.ts.
 ok('lane-tender ranking arrives with its screen', reaches('src/kernel/rfq.ts') === '', reaches('src/kernel/rfq.ts'));
+
+// Continuous re-planning (#2123) judging, proposal building and approval are only shown on the
+// Re-planning screen and read when a check runs: the kernel reads the thresholds, the projection
+// and the open-plan groups from kernel/replanseam.ts and loads replan.ts on demand inside its
+// check, so no static import may reach it from the entry.
+ok('re-planning judging arrives on demand', reaches('src/kernel/replan.ts') === '', reaches('src/kernel/replan.ts'));
