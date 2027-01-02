@@ -132,7 +132,7 @@ import { ROAD_TIME_EVENT_FAMILY } from './roadtime';
 import { SCENARIO_EVENT_FAMILY } from './scenario';
 import { SENSOR_EVENT_FAMILY } from './sensors';
 import { SHARED_LIMIT_EVENT_FAMILY } from './sharedlimit';
-import { SHARED_LOAD_EVENT_FAMILY } from './sharedloads';
+import { SHARED_LOAD_EVENT_FAMILY } from './sharedloadseam';
 import { SCORECARD_EVENT_FAMILY } from './sheets';
 import { SHIP_SHEET_EVENT_FAMILY } from './shipsheet';
 import { SLA_EVENT_FAMILY } from './sla';

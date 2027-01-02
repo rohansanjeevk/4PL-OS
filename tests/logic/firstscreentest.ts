@@ -241,3 +241,8 @@ ok('the supplier concentration arrives with its screens', reaches('src/kernel/su
 // screens: the kernel reads the projection from kernel/inventoryseam.ts, so no static
 // import may reach inventory.ts from the entry.
 ok('the stock suggestions arrive with their screens', reaches('src/kernel/inventory.ts') === '', reaches('src/kernel/inventory.ts'));
+
+// Shared-load pooling (#2123) is only shown on the shared-loads screen: the kernel reads the
+// approved-pool projection, step check, booking split and client share from
+// kernel/sharedloadseam.ts, so no static import may reach sharedloads.ts from the entry.
+ok('the shared-load finder arrives with its screen', reaches('src/kernel/sharedloads.ts') === '', reaches('src/kernel/sharedloads.ts'));
