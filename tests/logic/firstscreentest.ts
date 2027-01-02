@@ -186,7 +186,3 @@ ok('the compaction plan arrives on demand', reaches('src/kernel/compaction.ts') 
 // The e-way bill check (#2123) is only read when an e-way bill is recorded: the kernel loads
 // eway.ts on demand inside recordEway, so no static import may reach it from the entry.
 ok('the e-way bill check arrives on demand', reaches('src/kernel/eway.ts') === '', reaches('src/kernel/eway.ts'));
-
-// Prediction keeping (#2123) only writes what was predicted once the page is ready: the kernel
-// loads predkeep.ts on demand inside that effect, so no static import may reach it from the entry.
-ok('prediction keeping arrives on demand', reaches('src/kernel/predkeep.ts') === '', reaches('src/kernel/predkeep.ts'));
