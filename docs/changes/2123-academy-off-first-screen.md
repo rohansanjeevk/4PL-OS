@@ -1,0 +1,3 @@
+## The Academy lesson engine stays off the first screen (#2123)
+
+`kernel/kernel.tsx` statically imported `planLessonStart` from `kernel/academy.ts`, although the kernel only reads it when a lesson starts. Lesson progress (`projectLessons`, `nextAttempt` and their types) moved unchanged to `kernel/lessonprogress.ts`, which the kernel reads on every screen; `academy.ts` re-exports them so its screens and tests are unchanged, and `startLesson` now loads the engine on demand. No figure, event or timing rule changes: the attempt number and the start time are still taken when the action starts, before anything loads.
