@@ -36,7 +36,7 @@ import { docHits, projectDocs, type Doc, type Mismatch, type ReplacedDoc } from 
 import { hsReviewProblem, type HsReviewReason } from './docEvidence';
 import { cartonHits, projectCounts } from './cartons';
 import { DAMAGE_PROMPT_VERSION, damageError, damageHits, projectDamage, ruleSuggestion, suggestionText, type DamageSuggestion } from './damage';
-import { projectNotices, type NoticeRecord } from './client';
+import { projectNotices, type NoticeRecord } from './noticeseam';
 import { applySla, type SlaChange, shipSla } from './sla';
 import { gatesFrom, passThroughLines, termsErrors, type DieselEntry, type DieselPrice, type Gate } from './surcharges';
 import type { DisputeRecord } from './dispute';

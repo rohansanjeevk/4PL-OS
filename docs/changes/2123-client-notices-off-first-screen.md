@@ -1,0 +1,3 @@
+## The client notices stay off the first screen (#2123)
+
+`kernel/kernel.tsx` statically imported `projectNotices` from `kernel/client.ts`, dragging the client tracking view, delay notices and weekly summary into the `/?try` first download although only the client screens show them. The notice event type, its security-pack family, `NoticeRecord` and the `projectNotices` projection moved unchanged to the light seam `kernel/noticeseam.ts`; the kernel reads them there, `securitypack.ts` and `types.ts` name the seam in their alphabetical places, and `client.ts` re-exports them so its screens and tests are unchanged. No figure, event or timing rule changes.
