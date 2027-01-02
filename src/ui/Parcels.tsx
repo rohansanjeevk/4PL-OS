@@ -51,7 +51,7 @@ import { QueueFilter, queueShown, type QueueOption } from "./QueueFilter";
 import { abs } from "./format";
 import { Qr, printEl } from "./Pieces";
 import { useProductMaster } from "./usePacks";
-import { readFileRows, rowsToFile } from "./xlsx";
+import { ExportXlsx, readError, readFileRows, rowsToFile } from "./xlsx";
 
 const inr = (v: number) =>
   `₹${(Math.round(v * 100) / 100).toLocaleString("en-IN", { maximumFractionDigits: 2 })}`;
@@ -157,8 +157,8 @@ function useSheet(fields: Field[]) {
       const rows = await readFileRows(f, true);
       setFile({ name: f.name, rows, sample });
       setMap(guessMapping(toRecords(rows).headers, fields));
-    } catch {
-      setErr("That file couldn’t be read. Use Excel (.xlsx) or CSV.");
+    } catch (e) {
+      setErr(readError(e));
     }
   };
   const headers = file ? toRecords(file.rows).headers.filter(Boolean) : [];
@@ -373,13 +373,17 @@ function Services() {
             type="file"
             accept=".xlsx,.xls,.csv,.ods"
             aria-label="Rate sheet file"
-            onChange={(e) => e.target.files?.[0] && s.load(e.target.files[0])}
+            onChange={(e) => {
+              const f = e.target.files?.[0];
+              e.target.value = "";
+              if (f) void s.load(f);
+            }}
             className="text-[12px]"
           />
           {k.canSimulate && (
-            <Btn
-              kind="line"
-              onClick={async () =>
+            <ExportXlsx
+              label="Try the sample sheet"
+              save={async () =>
                 s.load(
                   await rowsToFile(
                     sampleParcelRows(),
@@ -388,9 +392,7 @@ function Services() {
                   true,
                 )
               }
-            >
-              Try the sample sheet
-            </Btn>
+            />
           )}
           {k.canSimulate && (
             <Btn
@@ -1197,15 +1199,19 @@ function Invoices() {
             type="file"
             accept=".xlsx,.xls,.csv,.ods"
             aria-label="Invoice file"
-            onChange={(e) => e.target.files?.[0] && s.load(e.target.files[0])}
+            onChange={(e) => {
+              const f = e.target.files?.[0];
+              e.target.value = "";
+              if (f) void s.load(f);
+            }}
             className="text-[12px]"
           />
           {k.canSimulate &&
             sampleCarriers.map((c) => (
-              <Btn
+              <ExportXlsx
                 key={c}
-                kind="line"
-                onClick={async () =>
+                label={`Try a sample invoice from ${c}`}
+                save={async () =>
                   s.load(
                     await rowsToFile(
                       sampleInvoiceRows(book, c, {
@@ -1217,9 +1223,7 @@ function Invoices() {
                     true,
                   )
                 }
-              >
-                Try a sample invoice from {c}
-              </Btn>
+              />
             ))}
         </div>
         {s.err && <div className="mt-1 text-red-700">{s.err}</div>}

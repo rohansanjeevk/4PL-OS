@@ -7,7 +7,7 @@ import { useUi } from './Shell';
 import { Btn, cx, Empty, Intro, PageHead, Waiting } from './bits';
 import { TabRow, usePathTabs } from './paths';
 import { FeedHealth, Loading } from './screens';
-import { readFileRows } from './xlsx';
+import { readError, readFileRows } from './xlsx';
 import { SheetImport } from './SheetImport';
 import { useEvolution } from '@/kernel/evolutioncontext';
 import { runModule } from '@/kernel/sandbox';
@@ -417,8 +417,8 @@ function FileImport({ onStaged }: { onStaged: (id: string) => void }) {
       } else {
         load(f.name, parseCsv(await f.text()));
       }
-    } catch {
-      setErr('That file couldn’t be read. Use CSV or Excel (.xlsx).');
+    } catch (e) {
+      setErr(readError(e, 'That file couldn’t be read. Use CSV or Excel (.xlsx).'));
     }
   };
 
@@ -456,7 +456,7 @@ function FileImport({ onStaged }: { onStaged: (id: string) => void }) {
           >
             <span className="text-[14px] font-semibold">Drop a carrier status file, or click to choose</span>
             <span className="text-muted">CSV or Excel. DCSA, IATA FSU and transporter sheets are recognised automatically; anything else you map once.</span>
-            <input type="file" accept=".csv,.txt,.xlsx,.xls" className="sr-only" onChange={(e) => e.target.files?.[0] && onFile(e.target.files[0])} />
+            <input type="file" accept=".csv,.txt,.xlsx,.xls" className="sr-only" onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) void onFile(f); }} />
           </label>
           {k.canSimulate ? (
             <div className="flex flex-wrap items-center gap-2 text-[12.5px]">

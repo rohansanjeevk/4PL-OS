@@ -17,7 +17,7 @@ import { SAMPLE_CLIENT, sampleSetup } from '@/kernel/setupsample';
 import { cellsOf } from '@/kernel/setuptables';
 import { Btn, cx, Intro, PageHead, SectionHead, Stat } from './bits';
 import { ReadingNote, readingLine, Readings } from './SetupReader';
-import { readTables } from './xlsx';
+import { NoReader, readTables } from './xlsx';
 
 const TEXTS: (FileKind | string)[] = ['agreement', 'annex', 'mail'];
 const MODE = { ocean: 'by sea', air: 'by air', road: 'by road' } as const;
@@ -32,7 +32,8 @@ async function open(f: File): Promise<DropFile> {
     if (/\.pdf$/i.test(f.name)) return { name, text: (await readPdf(f)).text };
     if (/\.(txt|md|eml)$/i.test(f.name) || f.type.startsWith('text/')) return { name, text: await f.text() };
     return { name, failed: 'this kind of file cannot be read here. Save it as Excel, CSV, PDF or plain text.' };
-  } catch {
+  } catch (e) {
+    if (e instanceof NoReader) return { name, failed: 'the page could not load its Excel reader. Check your connection and choose the file again.' };
     return { name, failed: 'it could not be opened. A password on the file stops it too.' };
   }
 }

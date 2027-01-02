@@ -18,7 +18,7 @@ import { openStageWith } from './openStage';
 import { useFeedHealth } from './useFeedHealth';
 import { Btn, Chevron, cx, PageHead, SectionHead } from './bits';
 import { abs } from './format';
-import { readTables } from './xlsx';
+import { readError, readTables } from './xlsx';
 import { ConnectFile, Link, Unlocks, type OpenFile } from './ConnectFile';
 import type { AppId } from '@/kernel/paths';
 import { onConnectChoice, takeConnectChoice } from './connectChoice';
@@ -59,7 +59,7 @@ export function ConnectData() {
       const orderSheets = /\.(xlsx|xlsm|xls|ods)$/i.test(f.name) ? sheets : (await readTables(f, true)).filter((s) => s.rows.some((r) => r.some((c) => c.trim())));
       setFile({ name: f.name, sheets, orderSheets, practice });
     } catch (e) {
-      setErr((e as Error).message === 'empty' ? `${f.name} has no rows in it.` : `${f.name} could not be read. Save it as Excel (.xlsx) or CSV and try again; a password on the file stops it too.`);
+      setErr((e as Error).message === 'empty' ? `${f.name} has no rows in it.` : readError(e, `${f.name} could not be read. Save it as Excel (.xlsx) or CSV and try again; a password on the file stops it too.`));
     }
   };
   const practice = (rows: string[][], name: string) => {

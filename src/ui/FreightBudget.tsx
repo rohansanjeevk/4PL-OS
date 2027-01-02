@@ -8,7 +8,7 @@ import { CLIENT, LOC, MODE_LABEL } from '@/kernel/ref';
 import { OTHER_DEFINITIONS } from '@/kernel/metrics';
 import { hash } from '@/kernel/ids';
 import { SCOPES, budgetErrors, budgetFor, filterBudgetMonths, forecastRest, fyMonths, monthFigures, projectBudget, readBudget, variance, type BudgetLine, type BudgetMonthQueue, type BudgetScope, type ScopeFilter } from '@/kernel/budget';
-import { readFileRows } from './xlsx';
+import { readError, readFileRows } from './xlsx';
 import { Btn, cx, Intro, PageHead, rowOpen } from './bits';
 import { QueueFilter, queueShown, type QueueOption } from './QueueFilter';
 import { Def } from './Explore';
@@ -88,7 +88,9 @@ export function FreightBudgetView() {
     void save([l], 'Typed in');
   };
   const importFile = async (file: File) => {
-    const { lines, errors } = readBudget(await readFileRows(file));
+    const rows = await readFileRows(file).catch((e: unknown) => setMsg({ ok: false, t: readError(e) }));
+    if (!rows) return;
+    const { lines, errors } = readBudget(rows);
     if (errors.length) return setMsg({ ok: false, t: `${errors.length} row${errors.length === 1 ? '' : 's'} not read: ${errors.slice(0, 3).map((e) => `row ${e.row}: ${e.msg}`).join('; ')}` });
     if (!lines.length) return setMsg({ ok: false, t: 'No budget lines in that file. Columns: Month (YYYY-MM), Scope (book, client, lane or mode), Key, Budget INR, Shipments.' });
     await save(lines, `Spreadsheet: ${file.name}`.slice(0, 120));
@@ -135,7 +137,7 @@ export function FreightBudgetView() {
         {canSet && (
           <label className="cursor-pointer text-[12px] text-ai hover:underline">
             Import a budget from Excel or CSV
-            <input type="file" accept=".xlsx,.xls,.csv" className="hidden" onChange={(e) => e.target.files?.[0] && void importFile(e.target.files[0])} />
+            <input type="file" accept=".xlsx,.xls,.csv" className="hidden" aria-label="Budget file" onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) void importFile(f); }} />
           </label>
         )}
       </div>
