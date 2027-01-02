@@ -2,10 +2,14 @@
 // and plain 2D canvas when neither starts. All three draw the same particles from kernel/processflow.ts and move
 // them the same way (`particleAt`, copied into the shaders), so the picture does not depend on the device.
 // No library: the shaders are a few lines, and nothing loads until a flow is opened.
-import { PARTICLE_STRIDE, particleAt } from '@/kernel/processflow';
+import { PARTICLE, PARTICLE_STRIDE, particleAt } from '@/kernel/processflow';
+import { traceMark, type MarkShape } from '../markshape';
 
 export type Drawer = 'webgpu' | 'webgl' | '2d';
 export type Rgba = [number, number, number, number];
+
+/** Overdue work asks for action, so it is a triangle beside its red (#1556); waiting and ordinary items stay circles. */
+export const particleShape = (kind: number): MarkShape => (Math.round(kind) === PARTICLE.overdue ? 'triangle' : 'circle');
 
 export interface ParticleView {
   kind: Drawer;
@@ -37,7 +41,7 @@ export function tokenRgba(el: Element, name: string, alpha = 1): Rgba {
 const WGSL = /* wgsl */ `
 struct U { res: vec2f, time: f32, dpr: f32, col: array<vec4f, 4> };
 @group(0) @binding(0) var<uniform> u: U;
-struct VO { @builtin(position) pos: vec4f, @location(0) uv: vec2f, @location(1) col: vec4f };
+struct VO { @builtin(position) pos: vec4f, @location(0) uv: vec2f, @location(1) col: vec4f, @location(2) kind: f32 };
 const HALO = 2.2;
 @vertex fn vs(@builtin(vertex_index) vi: u32, @location(0) a: vec4f, @location(1) b: vec4f) -> VO {
   var corners = array<vec2f, 6>(vec2f(-1.0, -1.0), vec2f(1.0, -1.0), vec2f(-1.0, 1.0), vec2f(-1.0, 1.0), vec2f(1.0, -1.0), vec2f(1.0, 1.0));
@@ -58,13 +62,30 @@ const HALO = 2.2;
   o.pos = vec4f(px.x / u.res.x * 2.0 - 1.0, 1.0 - px.y / u.res.y * 2.0, 0.0, 1.0);
   o.uv = c * HALO;
   o.col = u.col[min(u32(kind + 0.5), 3u)];
+  o.kind = kind;
   return o;
+}
+fn seg(p: vec2f, a: vec2f, b: vec2f) -> f32 {
+  let pa = p - a; let ba = b - a;
+  return length(pa - ba * clamp(dot(pa, ba) / dot(ba, ba), 0.0, 1.0));
+}
+fn triDist(p: vec2f) -> f32 {
+  // markshape.ts triangle for a circle of radius 1: corners 1.42 from the middle, foot at y = 0.71
+  let a = vec2f(0.0, -1.42); let b = vec2f(1.23, 0.71); let c = vec2f(-1.23, 0.71);
+  let d = min(seg(p, a, b), min(seg(p, b, c), seg(p, c, a)));
+  let inside = p.y <= 0.71 && p.y >= -1.42 + 1.73 * abs(p.x);
+  return select(d, -d, inside);
 }
 @fragment fn fs(i: VO) -> @location(0) vec4f {
   let r = length(i.uv);
-  let core = smoothstep(1.0, 0.75, r);
-  let g = max(0.0, 1.0 - r / HALO);
-  let a = i.col.a * max(core, g * g * 0.6);
+  var core = smoothstep(1.0, 0.75, r);
+  var glow = max(0.0, 1.0 - r / HALO);
+  if (i.kind > 1.5 && i.kind < 2.5) {
+    let d = triDist(i.uv);
+    core = smoothstep(0.12, -0.12, d);
+    glow = max(0.0, 1.0 - max(d, 0.0) / 1.2);
+  }
+  let a = i.col.a * max(core, glow * glow * 0.6);
   return vec4f(i.col.rgb * a, a);
 }`;
 
@@ -86,11 +107,27 @@ const GLSL_FS = `#version 300 es
 precision mediump float;
 in float vKind; uniform vec4 col[4]; out vec4 o;
 const float HALO = 2.2;
+float seg(vec2 p, vec2 a, vec2 b) {
+  vec2 pa = p - a; vec2 ba = b - a;
+  return length(pa - ba * clamp(dot(pa, ba) / dot(ba, ba), 0.0, 1.0));
+}
+float triDist(vec2 p) {
+  vec2 a = vec2(0.0, -1.42); vec2 b = vec2(1.23, 0.71); vec2 c = vec2(-1.23, 0.71);
+  float d = min(seg(p, a, b), min(seg(p, b, c), seg(p, c, a)));
+  bool inside = p.y <= 0.71 && p.y >= -1.42 + 1.73 * abs(p.x);
+  return inside ? -d : d;
+}
 void main() {
   vec4 c = col[int(min(vKind + 0.5, 3.0))];
-  float r = length(gl_PointCoord * 2.0 - 1.0) * HALO;
+  vec2 uv = (gl_PointCoord * 2.0 - 1.0) * HALO;
+  float r = length(uv);
   float core = smoothstep(1.0, 0.75, r);
   float g = max(0.0, 1.0 - r / HALO);
+  if (vKind > 1.5 && vKind < 2.5) {
+    float d = triDist(uv);
+    core = smoothstep(0.12, -0.12, d);
+    g = max(0.0, 1.0 - max(d, 0.0) / 1.2);
+  }
   float al = c.a * max(core, g * g * 0.6);
   o = vec4(c.rgb * al, al);
 }`;
@@ -317,13 +354,12 @@ function plain(host: HTMLElement): ParticleView | null {
         if (!c) continue;
         const [x, y] = particleAt(data, o, t);
         const r = data[o + 4] / 2;
+        const shape = particleShape(data[o + 5]);
         ctx.fillStyle = css(c, c[3] * 0.18);
-        ctx.beginPath();
-        ctx.arc(x, y, r * 2, 0, Math.PI * 2);
+        traceMark(ctx, shape, x, y, r * 2);
         ctx.fill();
         ctx.fillStyle = css(c);
-        ctx.beginPath();
-        ctx.arc(x, y, r, 0, Math.PI * 2);
+        traceMark(ctx, shape, x, y, r);
         ctx.fill();
       }
     },
