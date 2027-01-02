@@ -55,6 +55,7 @@ import { REFERENCE_FILL, WINDOW_D, findConsolidations, type Candidate } from '@/
 import { combineFit } from '@/kernel/loading';
 import { backhaulMatches } from '@/kernel/backhaul';
 import { departureAdvice } from '@/kernel/departure';
+import { streetTurnMatches } from '@/kernel/streetturn';
 import { roadTimeSettings } from '@/kernel/roadtime';
 
 // Parcels (#698) load when the tab is opened
@@ -226,6 +227,7 @@ function OrderList({ onPlanned }: { onPlanned: (loadId: string) => void }) {
       <div className="scroll-y scroll-x min-h-0 flex-1">
         {show === 'open' && <BackhaulMatches orders={orderStates} now={orderNow} onOpenOrder={(id) => setSel(new Set([id]))} />}
         {show === 'open' && <WhenToLeave orders={orderStates} now={orderNow} onOpenOrder={(id) => setSel(new Set([id]))} />}
+        {show === 'open' && <StreetTurns orders={orderStates} now={orderNow} onOpenOrder={(id) => setSel(new Set([id]))} />}
         {show === 'open' && <Consolidations onPlan={(os) => setPlanning(os)} />}
         <table className="w-full min-w-[960px] border-collapse">
           <thead>
@@ -461,6 +463,65 @@ function WhenToLeave({ orders, now, onOpenOrder }: { orders: Map<string, OrderSt
               {waiting.length > considered.length ? `Only the ${considered.length} soonest-required of ${waiting.length} waiting orders are advised here.` : ''}
             </p>
           )}
+        </div>
+      )}
+    </section>
+  );
+}
+
+// ---------------- street turns (#2314) ----------------
+// Suggestions only: a match never books, tenders or contacts anyone. A real street turn
+// happens where the import is unloaded, and the shipping line must approve reusing its
+// container; whether the box is empty, clean, undamaged and cleared is not in the log.
+function StreetTurns({ orders, now, onOpenOrder }: { orders: Map<string, OrderState>; now: number; onOpenOrder: (id: string) => void }) {
+  const k = useKernel();
+  const ui = useUi();
+  const [open, setOpen] = useState(true);
+  const matches = useMemo(() => streetTurnMatches(k.shipments.values(), orders.values(), now), [k.shipments, orders, now]);
+  if (!matches.length) return null;
+  return (
+    <section className="border-b border-line bg-panel" aria-label="Street turns for arriving containers">
+      <button className="flex w-full flex-wrap items-baseline gap-x-3 gap-y-1 px-5 py-2.5 text-left hover:bg-hover" onClick={() => setOpen((v) => !v)} aria-expanded={open}>
+        <Chevron open={open} className="self-center" />
+        <span className="text-section font-semibold">Street turns for arriving containers</span>
+        {k.workspace === 'sandbox' && <span className="rounded-[3px] bg-sel px-1.5 text-[11px] text-muted">simulated</span>}
+        <span className="text-[12.5px] text-muted">
+          {matches.length} suggestion{matches.length === 1 ? '' : 's'}: an import box arriving where an export order waits, so the empty need not return to a depot. A match is a suggestion for a person, never a booking.
+        </span>
+      </button>
+      {open && (
+        <div className="space-y-2 px-5 pb-4">
+          <p className="max-w-[120ch] text-[12.5px] text-muted">
+            A real street turn happens where the import is unloaded, and the shipping line must approve reusing its container before anything is planned. Whether the box is empty, clean, undamaged and cleared is not in the log, so a person has to check. Nothing here is recorded, tendered, booked or contacted.
+            {k.workspace === 'sandbox' ? ' Practice figures here are simulated.' : ''}
+          </p>
+          {matches.slice(0, 6).map((m) => {
+            const order = orders.get(m.orderId);
+            const shipment = k.shipments.get(m.shipmentId);
+            if (!order) return null;
+            return (
+              <div key={`${m.shipmentId}-${m.legSeq}-${m.orderId}`} className="rounded-[5px] border border-line bg-raise p-3">
+                <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
+                  <span className="font-semibold">{PARTY[m.partyId]?.name ?? m.partyId}</span>
+                  <span className="text-muted">
+                    {m.equipment} box arriving at {LOC[m.place]?.name ?? m.place} {abs(m.arriveAt)} · order <span className="mono">{order.ref}</span> for {CLIENT[order.clientId]?.short ?? order.clientId}, {LOC[order.origin]?.name ?? order.origin} → {LOC[order.destination]?.name ?? order.destination}
+                  </span>
+                  <span className="ml-auto flex flex-wrap items-center gap-x-2 gap-y-1">
+                    <Btn kind="line" onClick={() => onOpenOrder(order.id)}>Open order {order.ref}</Btn>
+                    {shipment && (
+                      <Btn kind="line" onClick={() => ui.select(shipment.id)}>
+                        Open shipment {shipment.plan.ref}
+                      </Btn>
+                    )}
+                  </span>
+                </div>
+                <p className="tnum mt-1 text-[12.5px] text-muted">
+                  Goods ready {abs(m.readyAt)} · box waits {m.waitH < 0.5 ? 'not at all' : dur(m.waitH * 3600_000)} · {dur(m.slackH * 3600_000)} in hand against the required date (not a promise) · {m.emptyMovesAvoided} empty moves avoided (counted: the depot return and the empty release a reuse skips)
+                </p>
+              </div>
+            );
+          })}
+          {matches.length > 6 && <p className="text-[12px] text-muted">The 6 with the shortest wait for the goods, of {matches.length}.</p>}
         </div>
       )}
     </section>
