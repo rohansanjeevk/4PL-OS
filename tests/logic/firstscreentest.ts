@@ -225,3 +225,8 @@ ok('client contracts arrive with their screens', reaches('src/kernel/clientcontr
 // prediction and the check projection from kernel/learnedseam.ts, so no static import may reach
 // learneta.ts (the replay, training and final-set check) from the entry.
 ok('the learned ETA training arrives with its screen', reaches('src/kernel/learneta.ts') === '', reaches('src/kernel/learneta.ts'));
+
+// The document reader (#2123) is only run when a paper is attached: the kernel reads the
+// projection and the booking comparison from kernel/docseam.ts, so no static import may
+// reach docs.ts from the entry.
+ok('the document reader arrives on demand', reaches('src/kernel/docs.ts') === '', reaches('src/kernel/docs.ts'));
