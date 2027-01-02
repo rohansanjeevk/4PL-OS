@@ -80,7 +80,7 @@ import { IBP_CYCLE_EVENT_FAMILY } from './ibpcycle';
 import { INBOUND_EVENT_FAMILY } from './inbound';
 import { INSTRUCTION_EVENT_FAMILY } from './instructions';
 import { INSURANCE_EVENT_FAMILY } from './insurance';
-import { INVENTORY_EVENT_FAMILY } from './inventory';
+import { INVENTORY_EVENT_FAMILY } from './inventoryseam';
 import { KNOW_HOW_EVENT_FAMILY } from './knowhow';
 import { LABOUR_EVENT_FAMILY } from './labour';
 import { LANE_COST_EVENT_FAMILY } from './lanecost';

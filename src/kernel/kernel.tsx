@@ -45,7 +45,7 @@ import { projectWeather, warningErrors, type WarningEntry, type WeatherWarning }
 import { projectContracts, withContractPenalties, withContractTargets, type ContractState } from './contractseam';
 import { blockedCarriers, blockText, projectOnboarding, type Block, type Onboarding } from './onboarding';
 import { activeDisruptions, projectSupply, supplierHits, supplyRisk, type SupplyMap, type SupplyRisk } from './supplyseam';
-import { projectInventory } from './inventory';
+import { projectInventory } from './inventoryseam';
 import { ordersByShipment } from './stock';
 import { allows, lower, refused, roleForEvent, RoleError, type Role } from './roles';
 import { projectReviews, reviewEventId, reviewPlan, toRecord, type RecordedReview } from './review';
