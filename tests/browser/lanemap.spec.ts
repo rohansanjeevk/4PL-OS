@@ -98,7 +98,7 @@ test('lanes map: a file that does not arrive leaves the app usable, with a reloa
   await page.getByRole('button', { name: 'Lanes map', exact: true }).click();
   const failed = page.getByTestId('screen-failed');
   await expect(failed).toContainText('This screen could not load', { timeout: 30_000 });
-  await expect(failed).toContainText('Reload to get the current version');
+  await expect(failed).toContainText('reload to get the current version');
   await expect(failed.getByRole('button', { name: 'Reload' })).toBeVisible();
   await expect(page.locator('main')).toBeVisible();
   // the rest of the network screen and the other screens still work

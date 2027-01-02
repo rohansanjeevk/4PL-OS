@@ -1,5 +1,6 @@
-// With the connection gone and the spreadsheet library not loaded yet, everything that needs it says so, and works at the next
-// press once the connection is back (#2205): a button that makes a file never does nothing, and a file is never blamed for it.
+// An on-demand file that did not arrive, with the connection gone for a moment, can be asked for again without a reload (#2205), in
+// the artifact as Parcel builds it. Screens offer "Try again". Everything that needs the spreadsheet library says so and works at the
+// next press: a button that makes a file never does nothing, and a person's file is never blamed for it.
 import type { Locator } from '@playwright/test';
 import { test, expect, loadDemo, type App } from './fixtures';
 import { book, NO_READER } from './_checksite';
@@ -129,3 +130,35 @@ for (const [name, at, path, label] of READERS)
     await page.waitForTimeout(1000); // it is not said again a moment later
     await expect(main.getByText(NO_READER)).toHaveCount(0);
   });
+
+test('a screen whose file does not arrive says so, and opens with Try again, without a reload', async ({ app }) => {
+  const { page } = app;
+  const main = page.locator('main');
+  let blocked = true;
+  const asked: string[] = [];
+  page.on('request', (r) => /\/Radar\.[^/]*\.js$/.test(r.url()) && asked.push(r.url()));
+  await page.route(/\/Radar\.[^/]*\.js$/, (r) => (blocked ? r.abort() : r.continue()));
+  await app.open();
+  await page.evaluate(() => void ((window as unknown as { same: boolean }).same = true));
+  await page.evaluate(() => (location.hash = 'radar'));
+  const failed = page.getByTestId('screen-failed');
+  await expect(failed).toContainText('This screen could not load.');
+  await page.waitForTimeout(1000);
+  const before = asked.length;
+  expect(before, 'it does not keep asking by itself').toBeLessThanOrEqual(2);
+  // still gone: the same words again, and not an endless wait
+  await failed.getByRole('button', { name: 'Try again' }).click();
+  await expect.poll(() => asked.length).toBeGreaterThan(before);
+  await expect(failed).toContainText('This screen could not load.');
+  if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/screen-failed.png` });
+  blocked = false;
+  await failed.getByRole('button', { name: 'Try again' }).click();
+  await expect(failed).toHaveCount(0);
+  await expect(main.getByRole('heading').first()).toBeVisible();
+  const after = asked.length;
+  await page.evaluate(() => (location.hash = 'shipments'));
+  await page.evaluate(() => (location.hash = 'radar'));
+  await expect(main.getByRole('heading').first()).toBeVisible();
+  expect(asked.length, 'a file that arrived is not asked for again').toBe(after);
+  expect(await page.evaluate(() => (window as unknown as { same?: boolean }).same), 'the page was not reloaded').toBe(true);
+});

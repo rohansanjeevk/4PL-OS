@@ -10,7 +10,7 @@
     "lint": "oxlint",
     "preview": "vite preview",
     "typecheck": "tsc -p tsconfig.app.json --noEmit",
-    "build:artifact": "node scripts/prepare-duckdb.mjs && rm -rf dist-artifact artifact .parcel-cache && parcel build index.html --dist-dir artifact --public-url ./ --no-source-maps --no-cache && node scripts/retry-excel.mjs artifact && node scripts/vendor.mjs artifact",
+    "build:artifact": "node scripts/prepare-duckdb.mjs && rm -rf dist-artifact artifact .parcel-cache && parcel build index.html --dist-dir artifact --public-url ./ --no-source-maps --no-cache && node scripts/retry-loads.mjs artifact && node scripts/vendor.mjs artifact",
     "check": "node scripts/check.mjs",
     "test": "vitest run",
     "test:browser": "playwright test",
