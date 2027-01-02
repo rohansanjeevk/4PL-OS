@@ -5,7 +5,7 @@ import { useKernel } from '@/kernel/kernel';
 import { projectConnections } from '@/kernel/connectors';
 import { projectSources } from '@/kernel/datafeeds';
 import { feedsToCheck, filterFeedHealth, rhythmText, SCREEN_WORD, STATE_WORD, suggestedMapping, type FeedHealth as Health, type FeedHealthQueue, type FeedState } from '@/kernel/feedhealth';
-import { rateText } from '@/kernel/metrics';
+import { feedHealthSummary, OTHER_DEFINITIONS, rateText } from '@/kernel/metrics';
 import { practiceFeedRows } from '@/kernel/practicefeedfilter';
 import { useUi } from './Shell';
 import { Btn, cx, Intro, SectionHead } from './bits';
@@ -35,6 +35,9 @@ export function FeedHealth() {
   const shown = queueShown(visible, filterFeedHealth(visible, queue), queueOptions.map((o) => o[3]));
   const check = feedsToCheck(feeds).length;
   const unknown = feeds.filter((f) => f.state === 'unknown').length;
+  const summary = feedHealthSummary(feeds, k.now);
+  const problems = [[summary.quiet, 'gone quiet'], [summary.format, 'format changed'], [summary.refused, 'refusing more than usual'], [summary.failing, 'failing']].filter(([n]) => Number(n) > 0).map(([n, w]) => `${n} ${w}`).join(', ');
+  const age = summary.oldestProblemH == null ? '' : summary.oldestProblemH >= 48 ? `, oldest open ${Math.round(summary.oldestProblemH / 24)} days` : `, oldest open ${Math.max(1, Math.round(summary.oldestProblemH))} h`;
   return (
     <section aria-label="Feed health" data-testid="feed-health" className="bg-bg pb-5">
       <SectionHead title={!feeds.length ? 'Feed health' : check ? `${check} feed${s1(check)} to check` : 'No feed needs checking'} note={feeds.length ? `${feeds.length} feed${s1(feeds.length)}${unknown ? `, ${unknown} not known` : ''}` : undefined} />
@@ -42,6 +45,11 @@ export function FeedHealth() {
         <Intro className="text-body text-muted" more="A feed is quiet when nothing has come for well over its own usual gap, counted only on the days of the week it sends on. Fewer than 6 runs is too little to say what is usual, and raises nothing. Days are India time. Public holidays are not known, so a holiday can look like a quiet day. A source whose arrivals are not logged is shown as not known.">
           Each feed is judged against its own history.
         </Intro>
+        {!!feeds.length && (
+          <p className="mt-2 text-body text-muted" data-testid="feed-health-summary" title={OTHER_DEFINITIONS.feedHealthSummary.definition}>
+            Summary{k.workspace === 'sandbox' ? ' (simulated)' : ''}: {summary.usual} arriving as usual · {summary.toCheck} to check{problems ? ` (${problems}${age})` : ''} · {summary.setAside} set aside · {summary.notKnown} not known · {summary.other} in another state.
+          </p>
+        )}
         {k.canSimulate && (
           <div className="mt-2 flex flex-wrap items-center gap-2">
             <Btn kind="line" disabled={!k.canWrite} onClick={() => k.practiceFeeds().then(() => setMsg('Three practice feeds added: one gone quiet, one with a renamed column, one as usual.'), (e: Error) => setMsg(e.message))}>

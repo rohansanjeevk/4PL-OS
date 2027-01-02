@@ -12,6 +12,8 @@ test('a quiet feed and a renamed column are raised once, explained and settled b
   const box = page.getByTestId('feed-health');
   await box.getByRole('button', { name: 'Add practice feeds' }).click();
   await expect(box.getByRole('heading', { name: '2 feeds to check' })).toBeVisible();
+  await expect(box.getByTestId('feed-health-summary')).toContainText('Summary (simulated):');
+  await expect(box.getByTestId('feed-health-summary')).toContainText('2 to check (1 gone quiet, 1 format changed');
   const quiet = page.getByTestId('feed-practice-daily-orders');
   const renamed = page.getByTestId('feed-practice-warehouse-orders');
   await expect(quiet).toContainText('Gone quiet');
