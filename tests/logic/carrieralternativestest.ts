@@ -1,0 +1,38 @@
+import { ok, done } from './_ok';
+import { carrierRateAlternatives, carrierRateLaneKey, indexCarrierRateCards, type CarrierLaneForAlternatives } from '../../src/kernel/carrieralternatives';
+import { SAMPLE_CARD_SOURCE, type CardState } from '../../src/kernel/audit';
+import { applyReference } from '../../src/kernel/ref';
+const now = Date.UTC(2027, 0, 2);
+const lane: CarrierLaneForAlternatives = { from: 'A', to: 'B', mode: 'road', unknownCarrier: 0, oneKnownCarrier: true, carriers: [{ partyId: 'P1' }] };
+const card = (partyId: string, extra: Partial<CardState> = {}): CardState => ({ id: `rc:${partyId}:A:B`, version: 1, partyId, from: 'A', to: 'B', mode: 'road', ccy: 'INR', basis: 'trip', base: { '*': 100 }, charges: [], validFrom: now - 1000, validTo: now + 1000, publishedAt: now - 1000, publishedBy: 'person', history: [], ...extra });
+const cs = [card('P1'), card('P2'), card('P3', { clientId: 'C1' }), card('P4', { clientId: 'C2' }), card('P5', { validTo: now - 1 }), card('P6', { publishedAt: now + 1 }), card('P7', { source: SAMPLE_CARD_SOURCE }), card('P8', { from: 'B', to: 'A' }), card('P9', { mode: 'ocean' })];
+const before = JSON.stringify(cs);
+const list = (client?: string, workspace: 'live' | 'sandbox' = 'live') => carrierRateAlternatives(cs, lane, now, workspace, client);
+ok('no client filter lists only general current recorded cards, not the active carrier', JSON.stringify(list()) === JSON.stringify([{ partyId: 'P2', kind: 'recorded' }]));
+ok('a selected client also sees its own, never another client’s cards', list('C1').map((x) => x.partyId).join() === 'P2,P3' && !list('C1').some((x) => x.partyId === 'P4'));
+ok('sandbox sample cards are identified rather than called agreed', list(undefined, 'sandbox').some((x) => x.partyId === 'P7' && x.kind === 'sample'));
+ok('a non-single carrier lane or unknown assignment produces no leads', carrierRateAlternatives(cs, { ...lane, unknownCarrier: 1 }, now, 'sandbox').length === 0 && carrierRateAlternatives(cs, { ...lane, oneKnownCarrier: false }, now, 'sandbox').length === 0);
+ok('invalid time cannot produce a lead', carrierRateAlternatives(cs, lane, NaN, 'live').length === 0);
+ok('input cards and lane are not changed', JSON.stringify(cs) === before && lane.carriers[0].partyId === 'P1');
+const specific = card('P10', { clientId: 'C1', validTo: now - 1 });
+const general = card('P10');
+const both = card('P10', { versions: [general, { ...specific, version: 2 }] });
+ok('an expired client-specific version is not silently replaced by a general one', carrierRateAlternatives([both], lane, now, 'live', 'C1').length === 0);
+const old = card('P11', { version: 1 });
+const future = card('P11', { version: 2, publishedAt: now + 1 });
+ok('a future publication does not hide an already published valid version', carrierRateAlternatives([card('P11', { ...future, versions: [old, future] })], lane, now, 'live').some((x) => x.partyId === 'P11'));
+ok('an unattributed publication is not called a recorded rate', carrierRateAlternatives([card('NO-ACTOR', { publishedBy: '' })], lane, now, 'live').length === 0);
+ok('a system-published card is labelled as a sample only in the sandbox', !carrierRateAlternatives([card('SYS', { publishedBy: 'system' })], lane, now, 'live').length && carrierRateAlternatives([card('SYS', { publishedBy: 'system' })], lane, now, 'sandbox')[0]?.kind === 'sample');
+ok('an empty or invalid base is not a recorded rate', carrierRateAlternatives([card('EMPTY', { base: {} }), card('BAD', { base: { '*': NaN } }), card('NEGATIVE', { base: { '*': -1 } })], lane, now, 'live').length === 0);
+const superseded = card('SUPER', { versions: [card('SUPER'), card('SUPER', { version: 2, base: {} })] });
+ok('a newer valid card without a rate does not fall back to an older rate', carrierRateAlternatives([superseded], lane, now, 'live').length === 0);
+ok('validity endpoints are inclusive', carrierRateAlternatives([card('P12', { validFrom: now, validTo: now })], lane, now, 'live').some((x) => x.partyId === 'P12'));
+const index = indexCarrierRateCards([both, card('P8', { from: 'B', to: 'A' })]);
+ok('the index finds only cards with this lane and does not duplicate versions', index.get(carrierRateLaneKey('A', 'B', 'road'))?.length === 1 && index.get(carrierRateLaneKey('B', 'A', 'road'))?.length === 1);
+ok('the result contains no price or client terms', list('C1').every((x) => Object.keys(x).sort().join() === 'kind,partyId'));
+applyReference({ clients: [], parties: [], locations: [], lanes: [], merges: [{ kind: 'party', fromId: 'P1-old', toId: 'P1' }, { kind: 'client', fromId: 'C1-old', toId: 'C1' }, { kind: 'location', fromId: 'A-old', toId: 'A' }] }, true);
+try {
+  const aliases = carrierRateAlternatives([card('P1-old'), card('P13', { from: 'A-old', clientId: 'C1-old' })], lane, now, 'live', 'C1');
+  ok('approved aliases match client and location, and exclude the active carrier', aliases.length === 1 && aliases[0].partyId === 'P13');
+} finally { applyReference({ clients: [], parties: [], locations: [], lanes: [] }, true); }
+done();
