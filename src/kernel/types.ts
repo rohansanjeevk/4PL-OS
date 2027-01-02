@@ -159,6 +159,7 @@ export type KernelEvent =
   | (Base & import('./costserve').CostServeEvent) // TDABC activity times and rates, admin-set (#721)
   | (Base & import('./customsasked').CustomsReadyEvent) // a person asked for a paper customs will want (#1186)
   | (Base & import('./customsfiling').CustomsFilingEvent) // customs declarations through a broker: prepared, approved, sent, statuses (#560)
+  | (Base & import('./cutoffwatch').CutOffEvent) // document, VGM and gate cut-offs a person recorded for a leg (#2354)
   | (Base & import('./damage').DamageEvent)
   | (Base & import('./datafeeds').DataFeedEvent) // sources of data as a person confirmed them, and each file that came in (#1204)
   | (Base & import('./datasharing').SharingEvent) // the data-sharing agreement (#545), admin only

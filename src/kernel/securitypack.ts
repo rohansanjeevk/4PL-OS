@@ -53,6 +53,7 @@ import { CLIENT_CONTRACT_EVENT_FAMILY } from './contractseam';
 import { COST_SERVE_EVENT_FAMILY } from './costserve';
 import { CUSTOMS_READY_EVENT_FAMILY } from './customsasked';
 import { CUSTOMS_FILING_EVENT_FAMILY } from './customsfiling';
+import { CUT_OFF_EVENT_FAMILY } from './cutoffwatch';
 import { DAMAGE_EVENT_FAMILY } from './damage';
 import { DATA_FEED_EVENT_FAMILY } from './datafeeds';
 import { SHARING_EVENT_FAMILY } from './datasharing';
@@ -230,6 +231,7 @@ export const EVENT_FAMILY: Record<EventType, FamilyId> = {
   ...COST_SERVE_EVENT_FAMILY,
   ...CUSTOMS_FILING_EVENT_FAMILY,
   ...CUSTOMS_READY_EVENT_FAMILY,
+  ...CUT_OFF_EVENT_FAMILY,
   ...DAMAGE_EVENT_FAMILY,
   ...DATA_FEED_EVENT_FAMILY,
   ...DECARBON_EVENT_FAMILY,
