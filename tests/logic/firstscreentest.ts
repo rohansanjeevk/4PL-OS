@@ -182,3 +182,7 @@ ok('the payment runs arrive on demand', reaches('src/kernel/payables.ts') === ''
 // Compaction (#2123) is only run by an admin: the kernel reads fitDoc from kernel/docfit.ts on every
 // write and loads compaction.ts on demand inside compact(), so no static import may reach it.
 ok('the compaction plan arrives on demand', reaches('src/kernel/compaction.ts') === '', reaches('src/kernel/compaction.ts'));
+
+// The e-way bill check (#2123) is only read when an e-way bill is recorded: the kernel loads
+// eway.ts on demand inside recordEway, so no static import may reach it from the entry.
+ok('the e-way bill check arrives on demand', reaches('src/kernel/eway.ts') === '', reaches('src/kernel/eway.ts'));
