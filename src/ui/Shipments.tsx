@@ -1,5 +1,5 @@
 import { SavedViews } from './SavedViews';
-import { memo, startTransition, useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
+import { lazy, memo, startTransition, Suspense, useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
 import { useKernel } from '@/kernel/kernel';
 import { clientWord } from '@/kernel/teamkind';
 import { useUi } from './Shell';
@@ -8,6 +8,9 @@ import { CLIENTS, CLIENT, LOC, PARTY } from '@/kernel/ref';
 import type { Mode, Severity, ShipmentState, ShipmentStatus } from '@/kernel/types';
 import { abs, rel, signedH } from './format';
 import { isLate } from '@/kernel/sla';
+
+// Loaded on demand so the watch and the figures catalogue stay off the first screen (#2123).
+const ConnectionWatchPanel = lazy(() => import('./ConnectionWatch').then((m) => ({ default: m.ConnectionWatchPanel })));
 
 type SortKey = 'ref' | 'client' | 'status' | 'planned' | 'predicted' | 'drift' | 'updated';
 const STATUSES: ShipmentStatus[] = ['Planned', 'At origin', 'In transit', 'At port', 'In customs', 'In warehouse', 'Out for delivery', 'Delivered'];
@@ -145,6 +148,9 @@ export function Shipments() {
           New shipment
         </Btn>
       </PageHead>
+      <Suspense fallback={null}>
+        <ConnectionWatchPanel />
+      </Suspense>
       <div className="flex flex-wrap items-center gap-2 border-b border-line bg-panel px-5 py-2">
         <input
           value={f.q ?? ''}
