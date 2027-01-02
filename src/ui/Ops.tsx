@@ -564,6 +564,7 @@ function PlanPanel({ plan, limits, onCapacity, canReconvene }: { plan: PlanState
   const [on, setOn] = useState<Set<string>>(() => new Set(plan.actions.map((a) => a.id)));
   const [busy, setBusy] = useState(false);
   const [note, setNote] = useState<string | null>(null);
+  const [err, setErr] = useState<string | null>(null);
   const [last, setLast] = useState<ReadonlySet<string>>(new Set()); // moves this person usually leaves out, listed last (#1413)
   const f = plan.forecast;
   const done = plan.decided;
@@ -687,9 +688,12 @@ function PlanPanel({ plan, limits, onCapacity, canReconvene }: { plan: PlanState
             disabled={busy || !k.canWrite || limits.level === 0 || (!!done && !chosen.length)}
             onClick={async () => {
               setBusy(true);
+              setErr(null);
               try {
                 const r = await k.decidePlan(plan, chosen.map((a) => a.id), false);
                 setNote(`Ordered ${r.moves} ${r.moves === 1 ? 'move' : 'moves'} and took ownership of ${r.exceptions} exceptions. Carriers’ revised times follow within minutes.`);
+              } catch (e) {
+                setErr((e as Error)?.message ?? 'That did not work. Nothing was ordered. Try again.');
               } finally {
                 setBusy(false);
               }
@@ -699,6 +703,7 @@ function PlanPanel({ plan, limits, onCapacity, canReconvene }: { plan: PlanState
           </Btn>
           {limits.level === 0 && <div className="text-[12px] text-muted">The room is set to “Brief me”, so nothing can be ordered. An admin can change it under Autonomy.</div>}
           {!k.canWrite && <div className="text-[12px] text-muted">Read-only access: only editors can approve.</div>}
+          {err && <div role="alert" className="text-[12.5px] text-red">{err}</div>}
         </div>
       ) : null}
       {done && (

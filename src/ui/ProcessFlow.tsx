@@ -1,6 +1,6 @@
 // Processes in motion (#835): one process's stages as a live flow of dots, loaded only when a card's flow is opened.
 // The dots are the hub's own live counts (kernel/processflow.ts shapes them; nothing is counted here): they pile up
-// where work sits, overdue items glow red, items waiting on a person amber, and dots on the joins show which way work
+// where work sits, overdue items are red triangles, items waiting on a person amber circles, and dots on the joins show which way work
 // goes. Each stage is a button that opens where it is worked. WebGPU, WebGL or 2D (viz/particles.ts); with reduced
 // motion, one still frame; the same facts as a table for a keyboard or a screen reader.
 import { useEffect, useMemo, useRef, useState } from 'react';
@@ -9,6 +9,7 @@ import type { ProcessStatus } from '@/kernel/processstatus';
 import { flowModel, particleField, type StageBox } from '@/kernel/processflow';
 import { createParticleView, DRAWER_TEXT, preferredDrawer, reducedMotion, tokenRgba, type Drawer, type ParticleView } from './viz/particles';
 import { cx } from './bits';
+import { DOT_SHAPE, type MarkShape } from './markshape';
 
 export function ProcessFlow({ def, st, simulated, openStage }: { def: ProcessDef; st: ProcessStatus; simulated: boolean; openStage: (route: string, click?: string[], tab?: string) => void }) {
   const model = useMemo(() => flowModel(st), [st]);
@@ -132,9 +133,9 @@ export function ProcessFlow({ def, st, simulated, openStage }: { def: ProcessDef
       </div>
       </div>
       <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-0.5 text-small text-muted" data-testid="flow-legend">
-        <Key token="--q3" label="item" />
-        <Key token="--amber" label="waiting on a decision" />
-        <Key token="--red" label="overdue" />
+        <Key token="--q3" label="item" shape="circle" />
+        <Key token="--amber" label="waiting on a decision" shape="circle" />
+        <Key token="--red" label="overdue" shape="triangle" />
         <span>{model.legend} Dots on the joins show which way work goes, not how fast.</span>
         {simulated && <span className="text-amber">Simulated data.</span>}
         <span className="ml-auto" data-testid="flow-drawer">
@@ -173,10 +174,10 @@ export function ProcessFlow({ def, st, simulated, openStage }: { def: ProcessDef
   );
 }
 
-function Key({ token, label }: { token: string; label: string }) {
+function Key({ token, label, shape }: { token: string; label: string; shape: MarkShape }) {
   return (
     <span className="inline-flex items-center gap-1">
-      <span className="inline-block h-2 w-2 rounded-full" style={{ background: `var(${token})`, boxShadow: `0 0 6px var(${token})` }} aria-hidden />
+      <span data-shape={shape} className={cx('inline-block h-2 w-2 rounded-full', DOT_SHAPE[shape])} style={{ background: `var(${token})`, boxShadow: `0 0 6px var(${token})` }} aria-hidden />
       {label}
     </span>
   );

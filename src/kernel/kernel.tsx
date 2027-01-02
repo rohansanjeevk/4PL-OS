@@ -1264,23 +1264,31 @@ export function KernelProvider({ children, backend: prepared }: { children: Reac
     const written = pending as KernelEvent[];
     const sharedNo = tm.sharedClockRefusal(written); // Evolution's events reach live too: never on a set clock
     if (sharedNo) throw new clock.ClockRefused(sharedNo);
-    // a taught routine (#1190) is written only as its own code writes it now, test on past cases included
-    if (isTaughtDoc(written)) (await import('./agents/taught')).guardTaught(written, teachCtx.current());
-    // the Carrier desk's counter-offers (#1185) load on demand (#2123) here, beside the other loads and
-    // before the checks below, so nothing is awaited between those checks and `held`
-    const negotiation = pending.some(isNegotiationEvent) ? await import('./negotiation') : null;
-    // the Live made-up-price guard (#1513) loads on demand (#2123) here too, on every write and
-    // before the checks below, so nothing is awaited between those checks and `held` and the
-    // guard below runs on every write exactly as now
-    const liveprice = await import('./liveprice');
-    // the dispute-credit guard (#1590) loads on demand (#2123) here too, on every write and
-    // before the checks below, so nothing is awaited between those checks and `held`
-    const credit = await import('./credit');
+    // The checks that load on demand (#2123) load here, before the checks below, so nothing is awaited
+    // between those checks and `held`. If one cannot load (the connection has gone, or this tab was left
+    // open over a new version), the write stops here with a plain message: no check is skipped, and
+    // nothing is written or held.
+    let negotiation: typeof import('./negotiation') | null;
+    let liveprice: typeof import('./liveprice');
+    let credit: typeof import('./credit');
+    let taught: typeof import('./agents/taught') | null = null;
+    let dutyMods: Awaited<ReturnType<typeof loadDuties>> | null = null;
     const byAgent = isAgentDoc(written);
-    if (byAgent) {
-      const mods = await loadDuties(dutiesIn(written));
-      guardAgents(written, mods, gateCtx.current());
+    try {
+      // a taught routine (#1190) is written only as its own code writes it now, test on past cases included
+      if (isTaughtDoc(written)) taught = await import('./agents/taught');
+      // the Carrier desk's counter-offers (#1185), beside the other loads
+      negotiation = pending.some(isNegotiationEvent) ? await import('./negotiation') : null;
+      // the Live made-up-price guard (#1513), on every write, so the guard below runs exactly as now
+      liveprice = await import('./liveprice');
+      // the dispute-credit guard (#1590), on every write
+      credit = await import('./credit');
+      if (byAgent) dutyMods = await loadDuties(dutiesIn(written));
+    } catch {
+      throw new Error('That could not be saved: part of the app did not load, so nothing was written. Check your connection, reload the page, and try again.');
     }
+    taught?.guardTaught(written, teachCtx.current());
+    if (byAgent) guardAgents(written, dutyMods!, gateCtx.current());
     if (written.length) guardStopped(written, () => bookOf(gateCtx.current().facts));
     const no = refused(roleRef.current, byAgent ? { kind: 'batch', events: personsEvents(written) } : (data as Parameters<typeof refused>[1]));
     if (no) throw new RoleError(no.type, roleRef.current, roleForEvent(no));
