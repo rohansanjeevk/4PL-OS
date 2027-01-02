@@ -280,3 +280,21 @@ export function recallTraceCard(health: string, attention: boolean): ProcessCard
     attention,
   };
 }
+
+/** Connection watch (#2343). Health is filled in by the caller from `connectionWatch`
+ *  (kernel/connectionwatch.ts): hand-overs still to come on the Shipments screen now. */
+export function connectionWatchCard(health: string, attention: boolean): ProcessCard {
+  return {
+    id: 'connection-watch',
+    issue: 2343,
+    title: 'Connection watch',
+    framework: 'Leg-to-leg connection watching beside shipments in flight: every hand-over between two legs still to come, tightest first, so a connection that will be missed is seen before it happens. Advice only for a person: nothing is rebooked, tendered, booked or contacted, and whether to rebook the next leg or expedite the inbound one is a person’s decision. Each time is labelled actual, estimate or plan, planned slack stands beside current slack, and under 12 hours is called tight as a stated assumption, not a carrier’s minimum connect time, which is not in the log.',
+    what: 'Above the Shipments list, read the tightest hand-overs first: inbound arrival, outbound departure, slack and planned slack, each opening its shipment. Different-place hand-overs and unreadable times are counted apart and never judged, because the transfer between places is not recorded. Nothing is rebooked or contacted.',
+    stages: ['Read the tightest hand-overs', 'Check each time by its label', 'Decide whether to rebook or expedite', 'Leave different-place hand-overs unjudged'],
+    route: 'shipments',
+    click: ['Connection watch'],
+    academyTrack: 'tower',
+    health,
+    attention,
+  };
+}
