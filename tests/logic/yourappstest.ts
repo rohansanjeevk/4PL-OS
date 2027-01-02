@@ -168,23 +168,31 @@ const table = (s: Screen) => s.blocks.find((b) => b.kind === 'table') as Extract
 ok('each is a definition that can be used', STARTERS.every((s) => !!readDef(s.def)));
 
 const { dayStart, dayEnd } = days(NOW);
-// Recorded cut-offs only (#2354): the starter is fed CUT_OFF_SET records through the app feed and
-// never invents one from a planned RECEIVED step, however many of those fall due.
-const cutNone = await run(0, { span: '3' });
-ok('cut-off times: with none recorded, none is invented from the plan', figure(cutNone, 'Recorded cut-offs due') === 0 && table(cutNone).rows.length === 0, String(figure(cutNone, 'Recorded cut-offs due')));
+// Both kinds of row (#2354): a recorded cut-off where a person recorded one for the leg, else the
+// planned RECEIVED time, marked 'plan, no cut-off recorded' and never called a cut-off.
+const dueIn = (from: number, to: number, recordedLegs = new Set<string>()) =>
+  [...ships.values()].filter((s) => !s.actualDelivery).flatMap((s) =>
+    s.legs.flatMap((l) => l.milestones.filter((m) => m.code === 'RECEIVED' && m.plannedAt >= from && m.plannedAt < to && !recordedLegs.has(`${s.id}|${l.seq}`))));
+const planRows = (s: Screen) => table(s).rows.filter((r) => r.cells.some((c) => 'text' in c && /plan, no cut-off recorded/.test(c.text)));
+const cutNone3 = await run(0, { span: '3' });
+ok('cut-off times: every step due in over three days is there as a plan row', figure(cutNone3, 'Due in') === dueIn(dayStart, dayStart + 3 * D).length && table(cutNone3).rows.length === figure(cutNone3, 'Due in') && figure(cutNone3, 'Due in') > 0, String(figure(cutNone3, 'Due in')));
+ok('with none recorded, none is invented: every row is marked plan, no cut-off recorded', figure(cutNone3, 'Recorded cut-offs due') === 0 && figure(cutNone3, 'Plan, no cut-off recorded') === figure(cutNone3, 'Due in') && planRows(cutNone3).length === table(cutNone3).rows.length);
+const cutNone1 = await run(0);
+ok('and only today’s to start with', figure(cutNone1, 'Due in') === dueIn(dayStart, dayEnd).length && figure(cutNone1, 'Due in') > 0, `${figure(cutNone1, 'Due in')}`);
 const openShips = [...ships.values()].filter((s) => !s.actualDelivery && s.legs.length);
 const record = (s: (typeof openShips)[number], kind: string, at: number) =>
   s.events.push({ type: 'CUT_OFF_SET', shipmentId: s.id, legSeq: s.legs[0].seq, kind, cutoffAt: at } as unknown as KernelEvent);
 record(openShips[0], 'vgm', dayStart + 2 * 3600e3); // today, already past at NOW (06:00 UTC, day start local)
 record(openShips[0], 'vgm', dayEnd - 3600e3); // the latest record for the leg and kind stands
 record(openShips[1], 'document', dayStart + 2 * D); // within three days, not today
-record(openShips[2], 'gate', dayStart + 9 * D); // beyond the span
+record(openShips[2], 'gate', dayStart + 9 * D); // beyond the span; its leg still gets no plan row
+const recordedLegs = new Set(openShips.slice(0, 3).map((s) => `${s.id}|${s.legs[0].seq}`));
 const cut3 = await run(0, { span: '3' });
-ok('cut-off times: every recorded cut-off due over three days is there, latest record standing', figure(cut3, 'Recorded cut-offs due') === 2 && table(cut3).rows.length === 2, String(figure(cut3, 'Recorded cut-offs due')));
+ok('cut-off times: every recorded cut-off due over three days is there, latest record standing', figure(cut3, 'Recorded cut-offs due') === 2, String(figure(cut3, 'Recorded cut-offs due')));
+ok('beside the plan rows for legs with none recorded', figure(cut3, 'Plan, no cut-off recorded') === dueIn(dayStart, dayStart + 3 * D, recordedLegs).length && planRows(cut3).length === figure(cut3, 'Plan, no cut-off recorded') && table(cut3).rows.length === figure(cut3, 'Due in') && figure(cut3, 'Due in') === figure(cut3, 'Recorded cut-offs due') + figure(cut3, 'Plan, no cut-off recorded'));
 const cut1 = await run(0);
-ok('and only today’s to start with', figure(cut1, 'Recorded cut-offs due') === 1 && table(cut1).rows.length === 1, `${figure(cut1, 'Recorded cut-offs due')}`);
-ok('it says a leg with none recorded is not checked, not safe', cut1.blocks.some((b) => b.kind === 'text' && /not on record/.test(b.text) && /not checked, not safe/.test(b.text) && /never shown as one/.test(b.text)));
-
+ok('and only today’s recorded cut-off to start with, beside today’s plan rows', figure(cut1, 'Recorded cut-offs due') === 1 && figure(cut1, 'Plan, no cut-off recorded') === dueIn(dayStart, dayEnd, recordedLegs).length, `${figure(cut1, 'Recorded cut-offs due')}/${figure(cut1, 'Plan, no cut-off recorded')}`);
+ok('it says the plan stands in only where no cut-off is on record, and is not one', cut1.blocks.some((b) => b.kind === 'text' && /not on record/.test(b.text) && /plan, no cut-off recorded/.test(b.text) && /it is not a cut-off/.test(b.text) && /not checked/.test(b.text)));
 const gaps = await run(1);
 ok('orders waiting for a detail: the five with one, not the two without', figure(gaps, 'Waiting for a detail') === 5 && table(gaps).rows.length === 5, String(figure(gaps, 'Waiting for a detail')));
 ok('the filter keeps one kind', table(await run(1, { gap: 'Incoterm' })).rows.length === 1);

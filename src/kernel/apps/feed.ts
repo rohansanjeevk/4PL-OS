@@ -26,7 +26,7 @@ export interface AppShipment {
   onTime: boolean | null;
   weightKg: number;
   pieces: number;
-  steps: { code: string; name: string; mode: Mode; place: string; carrier: string; planned: number; expected: number; done: number | null }[];
+  steps: { code: string; name: string; legSeq: number; mode: Mode; place: string; carrier: string; planned: number; expected: number; done: number | null }[];
   /** cut-offs a person recorded for a leg (#2354), latest per leg and kind, soonest first; empty where none was recorded — never assumed from a step's planned time */
   cutOffs: { kind: string; label: string; at: number; legSeq: number; mode: Mode; place: string; carrier: string }[];
   /** only for an app that may read cost and margin; null where it is not known */
@@ -137,7 +137,7 @@ export function appData(def: AppDef, f: AppFacts, filters: Record<string, string
         weightKg: s.plan.weightKg,
         pieces: s.plan.pieces,
         steps: s.legs.flatMap((l) =>
-          l.milestones.map((m) => ({ code: m.code, name: MILESTONE_LABEL[m.code], mode: l.mode, place: place(m.locationId), carrier: PARTY[l.partyId]?.name ?? l.partyId, planned: m.plannedAt, expected: m.act ?? m.est ?? m.plannedAt, done: m.act ?? null })),
+          l.milestones.map((m) => ({ code: m.code, name: MILESTONE_LABEL[m.code], legSeq: l.seq, mode: l.mode, place: place(m.locationId), carrier: PARTY[l.partyId]?.name ?? l.partyId, planned: m.plannedAt, expected: m.act ?? m.est ?? m.plannedAt, done: m.act ?? null })),
         ),
         cutOffs: recordedCutOffs(s.events as unknown as ({ type: string } & Record<string, unknown>)[]).cutOffs
           .filter((c) => c.shipmentId === s.id)
