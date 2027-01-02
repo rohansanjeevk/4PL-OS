@@ -1,0 +1,3 @@
+## Street-turn matching: reuse an arriving import container for a waiting export order (#2314)
+
+Slice 1 of the street-turn capability (part of #564): a pure kernel matcher pairs an import container arriving at a place with a waiting open export order starting there — box type known from the leg, the order fitting in one box of that type, goods ready within 72 hours of the arrival and time still in hand — and counts the depot return and empty release a reuse would skip. The figure is defined in `kernel/metrics.ts`. A suggestion for a person only: the shipping line has to approve reusing its container, whether the box is empty, clean and fit is not in the log, and nothing is recorded, booked, tendered or contacted. The Orders screen follows in slice 2.
