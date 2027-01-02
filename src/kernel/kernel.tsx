@@ -42,7 +42,7 @@ import { gatesFrom, passThroughLines, termsErrors, type DieselEntry, type Diesel
 import type { DisputeRecord } from './dispute';
 import { projectDocks } from './docks';
 import { projectWeather, warningErrors, type WarningEntry, type WeatherWarning } from './weather';
-import { projectContracts, withContractPenalties, withContractTargets, type ContractState } from './clientcontract';
+import { projectContracts, withContractPenalties, withContractTargets, type ContractState } from './contractseam';
 import { blockedCarriers, blockText, projectOnboarding, type Block, type Onboarding } from './onboarding';
 import { activeDisruptions, projectSupply, supplierHits, supplyRisk, type SupplyMap, type SupplyRisk } from './suppliers';
 import { projectInventory } from './inventory';

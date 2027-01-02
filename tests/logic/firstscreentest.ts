@@ -215,3 +215,8 @@ ok('the dispute-credit guard arrives on demand', reaches('src/kernel/credit.ts')
 // screens: the kernel reads the approved-or-skipped notice projection from kernel/noticeseam.ts,
 // so no static import may reach client.ts from the entry.
 ok('the client notices arrive with their screens', reaches('src/kernel/client.ts') === '', reaches('src/kernel/client.ts'));
+
+// Client contracts (#2123) are only shown on the contract screens: the kernel reads the
+// contract in force and its target/penalty feed from kernel/contractseam.ts, so no
+// static import may reach clientcontract.ts from the entry.
+ok('client contracts arrive with their screens', reaches('src/kernel/clientcontract.ts') === '', reaches('src/kernel/clientcontract.ts'));
