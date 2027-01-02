@@ -28,7 +28,6 @@ import type { MilestoneCode } from './types';
 import { buildEquipment, oneClient, nextToTender, projectOrders, scorecards, simResponse, tenderEvent, type Equipment, type LoadState, type Order, type OrderState, type Ranked, type Scorecard, type TenderState } from './orders';
 import { bookLegs } from './sim';
 import { legOffers } from './agreed';
-import { guardCredits } from './credit';
 import { setFx, type Ccy } from './orders';
 import { BOX_TYPES, oceanLeg } from './boxchoice';
 import type { PracticeResult } from './findings';
@@ -1273,6 +1272,9 @@ export function KernelProvider({ children, backend: prepared }: { children: Reac
     // before the checks below, so nothing is awaited between those checks and `held` and the
     // guard below runs on every write exactly as now
     const liveprice = await import('./liveprice');
+    // the dispute-credit guard (#1590) loads on demand (#2123) here too, on every write and
+    // before the checks below, so nothing is awaited between those checks and `held`
+    const credit = await import('./credit');
     const byAgent = isAgentDoc(written);
     if (byAgent) {
       const mods = await loadDuties(dutiesIn(written));
@@ -1291,7 +1293,7 @@ export function KernelProvider({ children, backend: prepared }: { children: Reac
     }
     liveprice.guardLivePrices(written, () => bookingCtx.current(), wsRef.current); // Live: no price from a formula (#1513)
     guardAutopilot(written, () => bookingCtx.current()); // the autopilot is held to the same limits and record (#1209)
-    guardCredits(written, () => roomLog.current()); // a credit is never more than its bill (#1590)
+    credit.guardCredits(written, () => roomLog.current()); // a credit is never more than its bill (#1590)
     guardRoom(written, () => roomLog.current(), clock.now(), wsRef.current, () => bookingCtx.current().me); // the ops room's ceiling and Live approval (#1395, #1573)
     const aloneInr = guardShared(written, () => roomLog.current(), clock.now(), wsRef.current, guardedRef.current); // and the one limit every agent shares (#1459)
     // a live event document has its own path, so the sandbox and live copies of one event never share one (#303)
