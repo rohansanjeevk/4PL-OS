@@ -14,7 +14,7 @@ export function projectPracticeEdiRejections(events: readonly KernelEvent[]) {
   return events.filter((e): e is Extract<KernelEvent, { type: 'PRACTICE_EDI_REJECTED' }> => e.type === 'PRACTICE_EDI_REJECTED' && e.ws !== 'live').sort((a, b) => b.recordedAt - a.recordedAt);
 }
 
-export type PracticeEdiKind = 'x12-214' | 'iftsta' | 'x12-210' | 'invoic' | 'x12-990' | 'x12-945' | 'x12-856' | 'x12-940' | 'x12-204' | 'desadv' | 'iftmin' | 'x12-997' | 'x12-315' | 'aperak' | 'ifcsum' | 'x12-211' | 'iftsai' | 'coparn';
+export type PracticeEdiKind = 'x12-214' | 'iftsta' | 'x12-210' | 'invoic' | 'x12-990' | 'x12-945' | 'x12-856' | 'x12-940' | 'x12-204' | 'desadv' | 'iftmin' | 'x12-997' | 'x12-315' | 'aperak' | 'ifcsum' | 'x12-211' | 'iftsai' | 'coparn' | 'x12-300';
 export interface PracticeEdiResult {
   format: string;
   status: 'ok' | 'rejected';
@@ -167,6 +167,22 @@ export interface PracticeEdiResult {
     containers: { id: string; type: string }[];
     simulated: true;
   };
+  /** An ocean booking request for human review, never a booking, staging item or acknowledgement. */
+  bookingRequestCandidate?: {
+    carrierCode: string;
+    paymentMethod: 'PP';
+    booking: string;
+    purchaseOrder: string;
+    shipper: string;
+    consignee: string;
+    loadPort: { code: string; name: string; country: string };
+    dischargePort: { code: string; name: string; country: string };
+    requestedShipDate: string;
+    requestedDeliveryDate: string;
+    equipment: { id: string; type: string; count: number }[];
+    totalEquipment: number;
+    simulated: true;
+  };
   /** A transport instruction for human review, never a booking, award, staging item or event. */
   transportInstructionCandidate?: {
     instructionId: string;
@@ -313,6 +329,16 @@ export function practiceEdiSample(workspace: Workspace, kind: PracticeEdiKind): 
     'EQD+CN+SIMU1234567+45G1', 'EQD+CN+SIMU7654321+22G1',
     'CNT+2:2', 'UNT+13+COP1000', 'UNZ+1+15908',
   ].join("'\n") + "'" };
+  if (kind === 'x12-300') return { name: 'simulated-ocean-booking-request-300.edi', simulated: true, text: [
+    'ISA*00*          *00*          *02*LBD            *ZZ*4PLOS          *261216*0600*U*00401*000000905*0*P*>',
+    'GS*BO*LBD*4PLOS*20261216*0600*905*X*004010', 'ST*300*1001',
+    'B2**SIMC**SIM-BOOKING-300**PP', 'N9*PO*SIM-PO-300',
+    'N1*SH*SIMULATED SHIPPER', 'N1*CN*SIMULATED CONSIGNEE',
+    'R4*L*UN*INNSA*SIMULATED LOAD PORT*IN', 'R4*D*UN*INMUN*SIMULATED DISCHARGE PORT*IN',
+    'DTM*010*20261218', 'DTM*002*20261225',
+    'N7*SIMU1234567*45G1*2', 'N7*SIMU7654321*22G1*1',
+    'SE*12*1001', 'GE*1*905', 'IEA*1*000000905',
+  ].join('~\n') + '~' };
   if (kind === 'x12-210') return { name: 'simulated-invoice-210.edi', simulated: true, text: [
     'ISA*00*          *00*          *02*LBD            *ZZ*4PLOS          *261216*0600*U*00401*000000905*0*P*>',
     'GS*IM*LBD*4PLOS*20261216*0600*905*X*004010', 'ST*210*1001',
@@ -1186,6 +1212,71 @@ function readPracticeCoparn(segments: Seg[]): PracticeEdiResult {
   };
 }
 
+
+/**
+ * A narrow synthetic 300 ocean booking request (invented sample, not an X12 300
+ * specification): ST, B2 made-up carrier/booking/prepaid, N9 purchase order, N1
+ * shipper/consignee, R4 load/discharge ports, DTM requested ship/delivery dates, one or
+ * more N7 made-up equipment lines, SE, and nothing else. Only made-up identifiers are
+ * read (SIM- booking and purchase order, SIMU equipment, SIMULATED parties and ports);
+ * every other segment, element or code is refused. The result is a candidate for a
+ * person: no booking, event, staging item or acknowledgement is recorded.
+ */
+function readPractice300(segments: Seg[]): PracticeEdiResult {
+  const reject = (reason: string): PracticeEdiResult => ({ format: 'X12 300', status: 'rejected', reason, events: [], staging: null, counts: { milestones: 0, staged: 0, ignored: 0, known: 0, invoices: 0 } });
+  const tags = segments.map(tag);
+  if (tags.slice(0, 9).join(',') !== 'ST,B2,N9,N1,N1,R4,R4,DTM,DTM' || tags[tags.length - 1] !== 'SE'
+    || tags.length < 12 || tags.slice(9, -1).some(t => t !== 'N7'))
+    return reject('Practice 300 supports only ST, B2, N9, N1, R4, DTM, N7 and SE; other segments need review.');
+  if (segments.some(s => s.some(e => e.length > 1 && e.slice(1).some(c => c.trim()))))
+    return reject('Practice 300 does not support component elements; they need review.');
+  const extra = (s: Seg, from: number) => s.slice(from).some(e => e.some(c => c.trim()));
+  const simId = (v: string) => /^SIM-[A-Z0-9][A-Z0-9-]{0,29}$/.test(v);
+  const simName = (v: string) => /^SIMULATED [A-Z][A-Z -]{0,49}$/.test(v);
+  const validDay = (date: string) => {
+    const day = /^(\d{4})(\d{2})(\d{2})$/.exec(date);
+    const when = day ? new Date(Date.UTC(Number(day[1]), Number(day[2]) - 1, Number(day[3]))) : null;
+    return !!when && when.getUTCFullYear() === Number(day![1]) && when.getUTCMonth() === Number(day![2]) - 1 && when.getUTCDate() === Number(day![3]);
+  };
+  const iso = (date: string) => `${date.slice(0, 4)}-${date.slice(4, 6)}-${date.slice(6, 8)}`;
+  const b2 = segments[1], carrierCode = el(b2, 2), booking = el(b2, 4);
+  if (el(b2, 1) || !/^SIM[A-Z]$/.test(carrierCode) || el(b2, 3) || !simId(booking) || el(b2, 5) || el(b2, 6) !== 'PP' || extra(b2, 7))
+    return reject('Unsupported or incomplete B2 booking header.');
+  const n9 = segments[2], purchaseOrder = el(n9, 2);
+  if (el(n9, 1) !== 'PO' || !simId(purchaseOrder) || purchaseOrder === booking || extra(n9, 3))
+    return reject('Unsupported or incomplete N9 purchase order.');
+  const party = (s: Seg, role: string) => el(s, 1) === role && simName(el(s, 2)) && !extra(s, 3) ? el(s, 2) : '';
+  const shipper = party(segments[3], 'SH'), consignee = party(segments[4], 'CN');
+  if (!shipper || !consignee || shipper === consignee)
+    return reject('Unsupported or incomplete N1 shipper/consignee.');
+  const port = (s: Seg, role: string) => {
+    const code = el(s, 3), name = el(s, 4), country = el(s, 5);
+    return el(s, 1) === role && el(s, 2) === 'UN' && /^[A-Z]{5}$/.test(code) && simName(name)
+      && /^[A-Z]{2}$/.test(country) && country === code.slice(0, 2) && !extra(s, 6) ? { code, name, country } : null;
+  };
+  const loadPort = port(segments[5], 'L'), dischargePort = port(segments[6], 'D');
+  if (!loadPort || !dischargePort || loadPort.code === dischargePort.code)
+    return reject('Unsupported or incomplete R4 load/discharge ports.');
+  const shipDate = el(segments[7], 2), deliveryDate = el(segments[8], 2);
+  if (el(segments[7], 1) !== '010' || el(segments[8], 1) !== '002' || !validDay(shipDate) || !validDay(deliveryDate)
+    || deliveryDate < shipDate || extra(segments[7], 3) || extra(segments[8], 3))
+    return reject('Unsupported, incomplete or backwards DTM requested dates.');
+  const equipment = segments.slice(9, -1).map(s => ({ id: el(s, 1), type: el(s, 2), count: /^[1-9]\d?$/.test(el(s, 3)) ? Number(el(s, 3)) : 0, ok: !extra(s, 4) }));
+  if (equipment.some(e => !/^SIMU\d{7}$/.test(e.id) || !/^\d{2}[A-Z]\d$/.test(e.type) || !e.count || !e.ok)
+    || new Set(equipment.map(e => e.id)).size !== equipment.length)
+    return reject('Unsupported, duplicated or incomplete N7 equipment.');
+  return {
+    format: 'X12 300', status: 'ok', events: [], staging: null,
+    counts: { milestones: 0, staged: 0, ignored: 0, known: 0, invoices: 0 },
+    bookingRequestCandidate: {
+      carrierCode, paymentMethod: 'PP', booking, purchaseOrder, shipper, consignee,
+      loadPort, dischargePort, requestedShipDate: iso(shipDate), requestedDeliveryDate: iso(deliveryDate),
+      equipment: equipment.map(({ id, type, count }) => ({ id, type, count })),
+      totalEquipment: equipment.reduce((n, e) => n + e.count, 0), simulated: true,
+    },
+  };
+}
+
 /** Reuse the server's validated parser and matching rules; nothing is stored or sent here. */
 export function readPracticeEdi(workspace: Workspace, name: string, text: string, ships: Map<string, ShipmentState>, now: number, loads: readonly LoadState[] = []): PracticeEdiResult {
   requireSandbox(workspace);
@@ -1272,6 +1363,11 @@ export function readPracticeEdi(workspace: Workspace, name: string, text: string
           return { format: 'X12 211', status: 'rejected', reason: 'Practice 211 requires exactly one transaction.', events: [], staging: null, counts: { milestones: 0, staged: 0, ignored: 0, known: 0, invoices: 0 } };
         return readPractice211(interchange.messages[0].segs);
       }
+      if (interchange.messages.some(m => m.type === '300')) {
+        if (interchange.messages.length !== 1)
+          return { format: 'X12 300', status: 'rejected', reason: 'Practice 300 requires exactly one transaction.', events: [], staging: null, counts: { milestones: 0, staged: 0, ignored: 0, known: 0, invoices: 0 } };
+        return readPractice300(interchange.messages[0].segs);
+      }
       if (interchange.messages.some(m => m.type === '204')) {
         if (interchange.messages.length !== 1)
           return { format: 'X12 204', status: 'rejected', reason: 'Practice 204 requires exactly one transaction.', events: [], staging: null, counts: { milestones: 0, staged: 0, ignored: 0, known: 0, invoices: 0 } };
@@ -1303,7 +1399,7 @@ export function readPracticeEdi(workspace: Workspace, name: string, text: string
     return { ...result, events };
   }
   if (result.format !== 'IFTSTA' && result.format !== 'X12 214')
-    return { format: result.format, status: 'rejected', reason: result.reason ?? 'Only IFTSTA, X12 214, INVOIC, X12 210, X12 990, X12 945, X12 856, X12 940, X12 204, DESADV, IFTMIN, X12 997, X12 315, APERAK, IFCSUM, X12 211, IFTSAI and COPARN files are supported in this practice reader.', events: [], staging: null, counts: { milestones: 0, staged: 0, ignored: 0, known: 0, invoices: 0 } };
+    return { format: result.format, status: 'rejected', reason: result.reason ?? 'Only IFTSTA, X12 214, INVOIC, X12 210, X12 990, X12 945, X12 856, X12 940, X12 204, DESADV, IFTMIN, X12 997, X12 315, APERAK, IFCSUM, X12 211, IFTSAI, COPARN and X12 300 files are supported in this practice reader.', events: [], staging: null, counts: { milestones: 0, staged: 0, ignored: 0, known: 0, invoices: 0 } };
   const events = result.events.filter((e) => e.type === 'MILESTONE').map((e) => {
     const { ws: _ws, ...sandboxEvent } = e;
     return { ...sandboxEvent, source: 'sim' as const, note: `Simulated practice EDI: ${e.note ?? name}` } as KernelEvent;

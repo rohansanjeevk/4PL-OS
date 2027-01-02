@@ -648,6 +648,41 @@ ok('COPARN requires exactly one message', refusedCoparn(sampleCoparn.text.replac
 ok('COPARN damaged envelope is refused, not partly read', refusedCoparn(sampleCoparn.text.replace('UNT+13', 'UNT+14'))
   && refusedCoparn(sampleCoparn.text.replace('UNZ+1+15908', 'UNZ+1+99999')));
 
+// ---------- edi/practice: X12 300 ocean booking request ----------
+const sample300 = practiceEdiSample('sandbox', 'x12-300');
+ok('300 sample is a simulated ocean booking request', sample300.name === 'simulated-ocean-booking-request-300.edi' && sample300.simulated === true && sample300.text.includes('ST*300*1001'));
+ok('live workspace cannot get or read the 300 sample', throws(() => practiceEdiSample('live', 'x12-300')) && throws(() => readPracticeEdi('live', sample300.name, sample300.text, noShips, now)));
+const read300 = (text: string): PracticeEdiResult => readEdi(sample300.name, text);
+const booking300 = read300(sample300.text);
+ok('300 returns a reviewable booking-request candidate only', booking300.status === 'ok' && booking300.format === 'X12 300' && booking300.events.length === 0 && booking300.staging === null && !booking300.announcementCandidate && !booking300.tenderCandidate
+  && JSON.stringify(booking300.counts) === JSON.stringify({ milestones: 0, staged: 0, ignored: 0, known: 0, invoices: 0 }));
+ok('300 candidate carries carrier, booking, parties, ports, dates and equipment', JSON.stringify(booking300.bookingRequestCandidate) === JSON.stringify({
+  carrierCode: 'SIMC', paymentMethod: 'PP', booking: 'SIM-BOOKING-300', purchaseOrder: 'SIM-PO-300',
+  shipper: 'SIMULATED SHIPPER', consignee: 'SIMULATED CONSIGNEE',
+  loadPort: { code: 'INNSA', name: 'SIMULATED LOAD PORT', country: 'IN' },
+  dischargePort: { code: 'INMUN', name: 'SIMULATED DISCHARGE PORT', country: 'IN' },
+  requestedShipDate: '2026-12-18', requestedDeliveryDate: '2026-12-25',
+  equipment: [{ id: 'SIMU1234567', type: '45G1', count: 2 }, { id: 'SIMU7654321', type: '22G1', count: 1 }],
+  totalEquipment: 3, simulated: true,
+}));
+const refused300 = (text: string) => { const r = read300(text); return r.status === 'rejected' && r.events.length === 0 && r.staging === null && !r.bookingRequestCandidate && !!r.reason; };
+ok('300 extra or unknown segment is refused', refused300(sample300.text.replace('SE*12', 'ZZZ*XX~\nSE*13'))
+  && refused300(sample300.text.replace('N7*SIMU1234567', 'ZZZ*SIMU1234567')));
+ok('300 real-looking booking, carrier or equipment is refused', refused300(sample300.text.replace('SIM-BOOKING-300', 'REALBOOKING300'))
+  && refused300(sample300.text.replace('SIMC', 'MAEU'))
+  && refused300(sample300.text.replace('SIMU1234567', 'MSKU1234567')));
+ok('300 unsupported header, parties, ports or dates are refused', refused300(sample300.text.replace('**PP', '**CC'))
+  && refused300(sample300.text.replace('N1*CN', 'N1*SH'))
+  && refused300(sample300.text.replace('R4*D*UN*INMUN', 'R4*D*UN*INNSA'))
+  && refused300(sample300.text.replace('DTM*002*20261225', 'DTM*002*20261217')));
+ok('300 duplicated, untyped or uncounted equipment is refused', refused300(sample300.text.replace('SIMU7654321', 'SIMU1234567'))
+  && refused300(sample300.text.replace('*22G1*1', '*ZZZZ*1'))
+  && refused300(sample300.text.replace('*45G1*2', '*45G1*0')));
+const second300 = sample300.text.slice(sample300.text.indexOf('ST*300'), sample300.text.indexOf('GE*1'));
+ok('300 requires exactly one transaction', refused300(sample300.text.replace('GE*1*905', `${second300}GE*2*905`)));
+ok('300 damaged envelope is refused, not partly read', refused300(sample300.text.replace('SE*12', 'SE*13'))
+  && refused300(sample300.text.replace('IEA*1*000000905', 'IEA*1*000000999')));
+
 // ---------- edi/practice: rejection projection ----------
 const rejection = (id: string, recordedAt: number, extra: Partial<KernelEvent> = {}): KernelEvent =>
   ({ id, aggregateId: ship.id, shipmentId: ship.id, type: 'PRACTICE_EDI_REJECTED', name: 'bad.edi', format: 'X12', reason: `why ${id}`, occurredAt: recordedAt, recordedAt, source: 'sim', actor: 'sim', ...extra } as KernelEvent);
