@@ -1796,3 +1796,7 @@ export const PRACTICE_MILESTONE_ORDER_DEFINITION = 'Possible timing mismatches c
 /** Simulated open pick-list demand against shared, unreserved stored practice stock. */
 export { practicePickContention } from './practicepickcontention';
 export const PRACTICE_PICK_CONTENTION_DEFINITION = 'For each simulated customer and item, sum remaining pallet demand across open practice pick lists after subtracting each list’s own picks; compare it once with currently stored simulated pallets. Only practice lists with remaining demand are named. This is not a reservation or a pick priority.';
+
+/** Snapshot of recorded in-flight carrier assignments by the leg's lane, not a forecast or a backup list. */
+export { carrierLaneExposure } from './carrierexposure';
+export const CARRIER_LANE_EXPOSURE_DEFINITION = 'Count each currently active recorded leg once by its own origin, destination and mode, after the client and leg-mode filters. An active leg is the shipment projection’s active status on an undelivered shipment. Count missing carriers separately and omit legs without both endpoints from the grouped lanes. One known carrier means every grouped active leg names that same carrier; it says nothing about future capacity or alternative carriers. This is a current snapshot, independent of the historical scorecard dates.';
