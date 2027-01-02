@@ -44,6 +44,7 @@ export const CARD_TAB: Record<string, string | undefined> = {
   'when-to-leave': 'orders',
   'street-turn-matching': 'orders',
   'oversize-readiness': 'orders',
+  'client-credit-exposure': 'billing',
 };
 
 /** Master data governance (#727). Health is filled in by the caller from
@@ -239,6 +240,24 @@ export function oversizeCard(health: string, attention: boolean): ProcessCard {
     route: 'orders',
     click: ['Orders'],
     academyTrack: 'road',
+    health,
+    attention,
+  };
+}
+
+/** Client credit exposure (#2332). Health is filled in by the caller from `creditExposure`
+ *  (kernel/creditexposure.ts): clients over, near or not checked on Client billing now. */
+export function creditExposureCard(health: string, attention: boolean): ProcessCard {
+  return {
+    id: 'client-credit-exposure',
+    issue: 2332,
+    title: 'Client credit exposure',
+    framework: 'Credit management beside billing: what each client owes on approved invoices, on draft invoices and on delivered work not yet billed, each part named, set against a credit limit an admin set in the client’s contract terms, so a person can see who is over or near their limit before more work is taken on. Internal advice only, never a hold or a block: nothing is held, blocked, billed or contacted, and limits, exposure and headroom never reach a client, the portal or any client export. A limit is never guessed or read from a contract; no limit on record means not checked.',
+    what: 'On Client billing, each client’s owed (overdue named apart), draft and delivered-unbilled amounts against the limit on record, with headroom and over, near (four fifths or more used), within or not checked state, needing attention first. Only an admin may set the limit, on the contract form; a client with no limit on record is listed as not checked, so no flag beside them does not show they are within any limit.',
+    stages: ['See who is over or near', 'Check the named parts', 'Chase, bill or reset the limit', 'Decide on more work'],
+    route: 'audit',
+    click: ['Client billing'],
+    academyTrack: 'money',
     health,
     attention,
   };

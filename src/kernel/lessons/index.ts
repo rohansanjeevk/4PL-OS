@@ -26,6 +26,7 @@ import { BACKHAUL_LESSON } from './backhaul';
 import { DEPARTURE_LESSON } from './departure';
 import { STREET_TURN_LESSON } from './streetturn';
 import { OVERSIZE_LESSON } from './oversize';
+import { CREDIT_EXPOSURE_LESSON } from './creditexposure';
 
 // the lessons on features merged since 20 December (#699) are added to these tracks by `withNewLessons`
 export const TRACKS: Track[] = withNewLessons([
@@ -33,7 +34,7 @@ export const TRACKS: Track[] = withNewLessons([
   { ...TOWER, lessons: [...TOWER.lessons, HABITS_LESSON] }, // what your own decisions show (#1413)
   { ...ROAD, lessons: [...ROAD.lessons, BACKHAUL_LESSON, DEPARTURE_LESSON, OVERSIZE_LESSON] }, // return loads (#2306), when to leave (#2310), oversize (#2321)
   { ...OCEAN_AIR, lessons: [...OCEAN_AIR.lessons, STREET_TURN_LESSON] }, // street turns (#2314)
-  { ...MONEY, lessons: [...MONEY.lessons, BEFORE_PAYING_LESSON] }, // checking invoices as they arrive (#1403)
+  { ...MONEY, lessons: [...MONEY.lessons, BEFORE_PAYING_LESSON, CREDIT_EXPOSURE_LESSON] }, // checking invoices as they arrive (#1403), client credit exposure (#2332)
   CLIENTS_CARRIERS,
   { ...ANALYTICS_PLANNING, lessons: [...ANALYTICS_PLANNING.lessons, PREDICTIONS_LESSON] }, // reading the prediction scorecard (#1404)
   ADMIN,

@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useKernel } from '@/kernel/kernel';
-import { PARTY } from '@/kernel/ref';
+import { PARTY, canonicalRef } from '@/kernel/ref';
 import type { Filter } from '@/kernel/analytics';
 import { DIMENSION, OTHER_DEFINITIONS, buildRows } from '@/kernel/metrics';
 import { layout, nodeTitle, processMap, type PEdge, type PNode, type ProcessMap, type Variant } from '@/kernel/process';
@@ -11,7 +11,7 @@ import { ibpCycleCard, projectIbpCycles } from '@/kernel/ibpcycle';
 import { capaCard, projectCapa } from '@/kernel/capa';
 import { Def, Drill } from './Explore';
 import { Btn, Chevron, cx, Empty, PageHead, rowOpen } from './bits';
-import { backhaulCard, departureCard, oversizeCard, streetTurnCard, categoryCard, clientLifeCard, contractLifeCard, costServeCard, masterDataCard, riskResilienceCard, supplyPlanCard, CARD_TAB, type ProcessCard } from '@/kernel/processhub';
+import { backhaulCard, creditExposureCard, departureCard, oversizeCard, streetTurnCard, categoryCard, clientLifeCard, contractLifeCard, costServeCard, masterDataCard, riskResilienceCard, supplyPlanCard, CARD_TAB, type ProcessCard } from '@/kernel/processhub';
 import { clientLifeViews, projectClientLife } from '@/kernel/clientlife';
 import { bridge as soeBridge, plannedWeeks, projectSoe, soeCard } from '@/kernel/soe';
 import { adoptedPolicies, projectStockPolicy, stockPolicyCard } from '@/kernel/stockpolicy';
@@ -32,6 +32,8 @@ import { backhaulMatches } from '@/kernel/backhaul';
 import { departureAdvice } from '@/kernel/departure';
 import { streetTurnMatches } from '@/kernel/streetturn';
 import { oversizeChecks } from '@/kernel/oversize';
+import { creditExposure } from '@/kernel/creditexposure';
+import { projectPay } from '@/kernel/payables';
 import { useProductMaster } from './usePacks';
 import { roadTimeSettings } from '@/kernel/roadtime';
 
@@ -124,6 +126,19 @@ function ProcessCards() {
   const oversize = useMemo(() => oversizeChecks(k.orders.values(), master), [k.orders, master]);
   const oversizeFlagged = oversize.filter((c) => c.piece != null).length;
   const oversizeUnchecked = oversize.filter((c) => c.piece == null && c.uncheckedSkus.length > 0).length;
+  const exposure = useMemo(() => {
+    const coarseNow = Math.floor(k.now / 300_000) * 300_000;
+    const rows = [...new Map([...k.archived, ...k.shipments]).values()].filter((x) => x.actualDelivery != null).map(k.billRow);
+    const unbilled = new Map<string, number>();
+    for (const r of rows) if (!r.invoiceId && r.revenueInr != null && r.revenueInr > 0) {
+      const id = canonicalRef('client', r.s.plan.clientId);
+      unbilled.set(id, (unbilled.get(id) ?? 0) + r.revenueInr);
+    }
+    return creditExposure(projectPay(k.events, k.invoices, k.clientInvoices, coarseNow).receivables, k.clientInvoices, k.clientContracts, unbilled, coarseNow);
+  }, [k.archived, k.shipments, k.billRow, k.events, k.invoices, k.clientInvoices, k.clientContracts, k.now]);
+  const exposureOver = exposure.filter((x) => x.state === 'over').length;
+  const exposureNear = exposure.filter((x) => x.state === 'near').length;
+  const exposureUnchecked = exposure.filter((x) => x.state === 'not checked').length;
   const cards: ProcessCard[] = [
     ibpCycleCard(`${cycles.size} cycles · ${awaiting} awaiting sign-off${k.workspace === 'sandbox' ? ' (simulated)' : ''}`, awaiting > 0),
     capaCard(`${capa.size} quality cases · ${outstanding} open actions${k.workspace === 'sandbox' ? ' (simulated workspace)' : ''}`, outstanding > 0),
@@ -209,6 +224,12 @@ function ProcessCards() {
         ? `${oversizeFlagged} waiting road order${oversizeFlagged === 1 ? '' : 's'} flagged oversize on the Orders screen${k.workspace === 'sandbox' ? ' (simulated)' : ''} · ${oversizeUnchecked} not checked, because a package size is a guess`
         : 'No waiting road order is flagged oversize right now',
       oversizeFlagged > 0,
+    ),
+    creditExposureCard(
+      exposure.length
+        ? `${exposureOver} client${exposureOver === 1 ? '' : 's'} over the limit on record on Client billing${k.workspace === 'sandbox' ? ' (simulated)' : ''} · ${exposureNear} near it · ${exposureUnchecked} not checked, because no limit is on record`
+        : 'No client owes or is about to owe anything right now',
+      exposureOver > 0,
     ),
   ];
   return (
