@@ -5,7 +5,8 @@ import { podOverdue, scorecard, scorecardLines, shareReportEvent, sharePackEvent
 import { MEASURE, type Row } from '../../src/kernel/metrics';
 import type { ValueLine } from '../../src/kernel/value';
 import { allows } from '../../src/kernel/roles';
-import { PORTAL_EVENT_TYPES, portalEvents } from '../../src/kernel/portal';
+import { PORTAL_EVENT_TYPES, portalCsv, portalEvents, portalSheet, portalView } from '../../src/kernel/portal';
+import { quarterReview } from '../../src/kernel/clientreview';
 import type { KernelEvent } from '../../src/kernel/types';
 
 const row = (id: string, onTime: boolean) => ({ id, onTime, delayH: onTime ? 0 : 30, costInr: 5000, revenueInr: 7000, mode: 'road', deliveredAt: 1 }) as unknown as Row;
@@ -84,4 +85,34 @@ ok('the client-safe copy rebuilds a report from named fields, drops a simulated 
 const pack = safe.slice(safe.indexOf("'REVIEW_PACK_SHARED'"), safe.indexOf('else null'));
 ok('and a pack only as text within the length cap', /length\(e ->> 'md'\) <= 30000/.test(pack));
 ok('both go to the client the event names', /'CLIENT_REPORT_SHARED', 'REVIEW_PACK_SHARED'\) then nullif\(e ->> 'clientId'/.test(lastDef('copy_client_events')));
+
+// ---- the credit limit never reaches a client (#2332) ----
+// A limit an admin set is internal: the scorecard, the shared report, the quarterly
+// review pack and the portal (view and exports) carry no limit, exposure or headroom,
+// and the contract event that holds it is not in the client-safe copy at all.
+const LIMIT = 987_654_321;
+const leak = /creditLimit|credit limit|exposure|headroom|987654321|98,76,54,321/i;
+const scLimit = scorecard({ ...base, terms: { onTimeTarget: 0.85, late: { road: 6 }, podH: 24, paymentDays: 45, creditLimitInr: LIMIT } });
+ok('the scorecard reads the target from the terms and carries no credit limit', scLimit.target.value === 0.85 && !leak.test(JSON.stringify(scLimit)) && !leak.test(JSON.stringify(scorecardLines(scLimit))));
+const sharedLimit = shareReportEvent({ scorecard: scLimit, value: vr }, true);
+ok('the report shared with the portal carries no credit limit', !leak.test(JSON.stringify(sharedLimit)));
+const packMd = quarterReview({
+  clientId: 'KES',
+  q: { label: '2026-Q4', from: Date.UTC(2026, 9, 1), to: Date.UTC(2027, 0, 1) },
+  now,
+  rows,
+  before: [],
+  target: { value: 0.9, source: 'default' },
+  contract: { clientId: 'KES', terms: { paymentDays: 45, creditLimitInr: LIMIT }, evidence: {}, by: 'admin', at: now },
+  pen: [],
+  credited: { draftInr: 0, approvedInr: 0 },
+  exceptions: [],
+  refOf: (id) => id,
+  simulated: false,
+});
+ok('the quarterly review pack shows payment terms and no credit limit', /Payment terms: 45 days/.test(packMd) && !leak.test(packMd));
+ok('the contract event holding the limit is not copied to the portal', !(PORTAL_EVENT_TYPES as readonly string[]).includes('CLIENT_CONTRACT_SET') && portalEvents([live('CLIENT_CONTRACT_SET', 4, { clientId: 'KES', terms: { creditLimitInr: LIMIT } })]).length === 0);
+ok('only an admin may set a contract, and so its credit limit', allows('admin', 'CLIENT_CONTRACT_SET') && !allows('contributor', 'CLIENT_CONTRACT_SET') && !allows('viewer', 'CLIENT_CONTRACT_SET'));
+const portalHanded = [live('CLIENT_CONTRACT_SET', 4, { clientId: 'KES', terms: { creditLimitInr: LIMIT } }), r2, p3];
+ok('the portal view and its exports carry no credit limit, even handed the contract event', !leak.test(JSON.stringify(portalView(portalHanded, 'KES', now))) && !leak.test(portalCsv(portalHanded, 'KES', now)) && !leak.test(JSON.stringify(portalSheet(portalHanded, 'KES', now))));
 done();
