@@ -13,6 +13,7 @@ import { day } from './format';
 import { projectReported, reportedRange, type ReportedScore, type SheetSpec } from '@/kernel/sheets';
 import { ExportXlsx } from './xlsx';
 import { CarrierReviewPanel } from './CarrierReview';
+import { CarrierLaneExposure } from './CarrierLaneExposure';
 
 const n0 = (v: number | null | undefined) => (v == null ? '—' : String(Math.round(v)));
 const pct = (v: number | null) => (v == null ? '—' : `${Math.round(v * 100)}%`);
@@ -46,7 +47,7 @@ export function CarriersView({ f }: { f: Filter }) {
   const shown = queueShown(scores, filterCarrierScores(scores, queue), queueOptions.map((o) => o[3]));
   const modes = [...new Set(shown.map((s) => s.mode))] as Mode[];
   const sim = k.workspace === 'sandbox';
-  if (!scores.some((s) => s.score != null)) return <Empty title="No carrier activity in this range">Scores need delivered legs. <FirstData practice="Widen the date range, or let the simulator run." widen="Widen the date range" /></Empty>;
+  if (!scores.some((s) => s.score != null)) return <div className="scroll-y h-full"><CarrierLaneExposure f={f} /><Empty title="No carrier activity in this range">Scores need delivered legs. <FirstData practice="Widen the date range, or let the simulator run." widen="Widen the date range" /></Empty></div>;
   const wsum = PARTS.reduce((a, p) => a + w[p], 0);
   return (
     <div className="scroll-y h-full">
@@ -61,6 +62,7 @@ export function CarriersView({ f }: { f: Filter }) {
       >
         <ExportXlsx spec={() => scoreSheet(scores, reported, f, sim)} />
       </PageHead>
+      <CarrierLaneExposure f={f} />
       <div className="border-b border-line px-5 py-3">
         <div className="flex flex-wrap items-center gap-x-5 gap-y-1.5 text-[12.5px]" aria-label="Weights">
           <span className="text-muted">Weights</span>
