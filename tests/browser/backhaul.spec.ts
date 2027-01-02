@@ -76,11 +76,24 @@ test('an arriving truck is suggested for a waiting return order, and the carrier
   await expect(panel).toContainText('empty km avoided about');
   await expect(panel).toContainText('(estimate from place distance)');
 
-  const before = await page.evaluate(() => localStorage.getItem('fourpl-os-local-v1')?.length ?? 0);
+  // Opening a shipment writes no tender, booking, order or message. (The page does keep its
+  // arrival prediction on load, PREDICTIONS_KEPT, and that flush can land during the clicks,
+  // so the whole stored length is not the measure.)
+  const actedTypes = () =>
+    page.evaluate(() => {
+      const docs = JSON.parse(localStorage.getItem('fourpl-os-local-v1') ?? '{}') as Record<string, { kind?: string; event?: { type?: string }; events?: { type?: string }[] }>;
+      return Object.values(docs)
+        .flatMap((d) => (d.kind === 'batch' ? (d.events ?? []) : d.event ? [d.event] : []))
+        .map((e) => e.type ?? '')
+        .filter((t) => /TENDER|BOOKING|ORDER|MESSAGE|OUTREACH|CHASE/.test(t))
+        .sort();
+    });
+  const before = await actedTypes();
   await panel.getByRole('button', { name: 'Open order PO-BH-1' }).click();
   await expect(main.getByLabel('Select PO-BH-1')).toBeChecked();
   await panel.getByRole('button', { name: 'Open shipment BH-TRUCK-1' }).click();
   await expect(page.getByText('BH-TRUCK-1').first()).toBeVisible();
-  expect(await page.evaluate(() => localStorage.getItem('fourpl-os-local-v1')?.length ?? 0)).toBe(before);
+  await page.waitForTimeout(600); // let any debounced storage flush land before comparing
+  expect(await actedTypes()).toEqual(before);
   expect(app.errors).toEqual([]);
 });
