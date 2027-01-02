@@ -30,7 +30,7 @@ export const APP_TOURS: AppTour[] = [
     steps: [
       { title: 'Deliveries due', body: 'The river shows open shipments flowing to their due dates, late ones dropping out and running on to their expected arrival. Drag across days, or pick one, and this list shows what is due then. In The Waterline look the same shipments are boxes on the sea, with the chart one press away.', route: 'tower', target: 'Deliveries due' },
       { title: 'The daily briefing', body: 'What changed since you last looked, what waits for your decision and what the OS did on its own. Each line opens its screen.', route: 'tower', target: 'sel:[data-testid="briefing"]' },
-      { title: 'Stock at risk', body: 'Order lines whose stock will run out before their shipment arrives, worst first.', route: 'tower', target: 'Stock at risk' },
+      { title: 'Stock at risk', body: 'Order lines whose stock will run out before their shipment arrives, worst first. Below it, Recall trace searches one recorded SKU lot and shows confirmed lines beside same-SKU lines whose lot was not recorded, which cannot be ruled out.', route: 'tower', target: 'Stock at risk' },
       {
         title: 'Search, commands and questions',
         body: 'Press Ctrl K (⌘K on a Mac) anywhere. Type a reference to open a shipment, a command such as “new shipment”, or a question in plain words, such as “which shipments to Rotterdam are late?”. Answers name the shipments they come from. In the standalone app a bell beside it collects alerts.',

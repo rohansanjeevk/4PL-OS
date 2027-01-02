@@ -151,3 +151,20 @@ export function recallTrace(orders: Iterable<OrderState>, shipments: Iterable<Sh
   out.destinations = new Set(out.confirmed.map((r) => r.destination)).size;
   return out;
 }
+
+/** The internal trace file: confirmed and cannot-rule-out lines, labelled internal. Never a client document. */
+export function recallTraceCsv(trace: RecallTrace, simulated: boolean): string {
+  const cell = (v: string | number) => {
+    const s = String(v);
+    return /[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
+  };
+  const row = (r: RecallRow) =>
+    [r.finding, trace.sku, r.lotId ?? 'not recorded', r.orderRef ?? '', r.shipmentRef ?? '', r.clientId, r.origin, r.destination, r.state, r.qty].map(cell).join(',');
+  return [
+    `# Internal recall trace${simulated ? ' (simulated)' : ''}: ${trace.sku} lot ${trace.lotId}. Read-only advice; nothing held, recalled or contacted. Not for clients.`,
+    'finding,sku,lot,order,shipment,client,origin,destination,state,units',
+    ...trace.confirmed.map(row),
+    ...trace.cannotRuleOut.map(row),
+    '',
+  ].join('\n');
+}
