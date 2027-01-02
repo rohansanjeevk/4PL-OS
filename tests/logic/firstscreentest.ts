@@ -186,3 +186,8 @@ ok('the compaction plan arrives on demand', reaches('src/kernel/compaction.ts') 
 // The e-way bill check (#2123) is only read when an e-way bill is recorded: the kernel loads
 // eway.ts on demand inside recordEway, so no static import may reach it from the entry.
 ok('the e-way bill check arrives on demand', reaches('src/kernel/eway.ts') === '', reaches('src/kernel/eway.ts'));
+
+// The month-end forecast (#2123) is only shown on the month-end screen: the kernel reads the
+// kept-forecast projection from kernel/forecastseam.ts and the SLA budget reads monthOf there,
+// so no static import may reach monthend.ts from the entry.
+ok('the month-end forecast arrives with its screen', reaches('src/kernel/monthend.ts') === '', reaches('src/kernel/monthend.ts'));
