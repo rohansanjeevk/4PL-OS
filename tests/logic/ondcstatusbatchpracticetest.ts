@@ -19,7 +19,7 @@ ok('a distinct delivery remains a separate simulated candidate', result.candidat
 ok('refusals retain their one-based callback number and reason', result.refused.some((r) => r.callback === 4 && !!r.field && !!r.reason));
 ok('preview does not mutate the supplied shipment or post any event', JSON.stringify(ship) === before && ship.events.length === 0);
 const example = await sampleOndcStatusBatch('sandbox');
-ok('the made-up browser example shows a duplicate and a refused callback', example.candidates.length === 1 && example.duplicates === 1 && example.refused.some((r) => r.callback === 3));
+ok('the made-up browser example shows a duplicate, a conflict and a refused callback', example.candidates.length === 2 && example.duplicates === 1 && example.refused.some((r) => r.callback === 4) && example.conflicts.length === 1 && example.conflicts[0].alternatives.length === 2);
 const noLive = await previewOndcStatusBatch('sandbox', [sample], [link], new Map([['S1', { ...ship, plan: { ...ship.plan, sim: undefined } }]]), now);
 ok('a non-simulated shipment is refused', noLive.candidates.length === 0 && noLive.refused.length > 0);
 const invalidClock = await previewOndcStatusBatch('sandbox', [sample], [link], ships, NaN);

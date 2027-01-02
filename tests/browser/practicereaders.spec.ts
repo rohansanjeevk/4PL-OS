@@ -13,8 +13,12 @@ test('practice readers show simulated candidates and refusal reasons', async ({ 
   await expect(box).toContainText('ONDC status');
   const batch = box.getByTestId('ondc-practice-batch');
   await batch.getByRole('button', { name: 'Preview practice batch' }).click();
-  await expect(batch).toContainText('1 unique simulated candidate; 1 repeated candidate omitted');
-  await expect(batch).toContainText('Callback 3:');
+  await expect(batch).toContainText('2 unique simulated candidates; 1 repeated candidate omitted');
+  await expect(batch).toContainText('Callback 4:');
+  await expect(batch).toContainText('1 simulated milestone conflict needs review');
+  await expect(batch).toContainText('No alternative is selected or posted');
+  await expect(batch).toContainText('2026-12-16T06:00:00.000Z');
+  await expect(batch).toContainText('2026-12-16T06:01:00.000Z');
   await expect(batch).toContainText('simulated, not posted');
   await expect(box).toContainText('Container RFID');
   await expect(box).toContainText('Rail rake');

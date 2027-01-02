@@ -17,6 +17,7 @@ export function PracticeOndcBatch() {
     {allowed && error && <p role="alert">{error}</p>}
     {allowed && result && counts && <div className="mt-2">
       <p title={PRACTICE_ONDC_BATCH_DEFINITION}>{counts.unique} unique simulated {counts.unique === 1 ? 'candidate' : 'candidates'}; {counts.duplicates} repeated {counts.duplicates === 1 ? 'candidate' : 'candidates'} omitted.</p>
+      {counts.conflicts > 0 && <div role="status"><p>{counts.conflicts} simulated milestone {counts.conflicts === 1 ? 'conflict needs' : 'conflicts need'} review. No alternative is selected or posted.</p><ul>{result.conflicts.map((c) => <li key={`${c.shipmentId}-${c.legSeq}-${c.code}-${c.classifier}`}>{c.code} for {c.shipmentId}, leg {c.legSeq}: {c.alternatives.map((e) => `${new Date(e.at).toISOString()} at ${e.locationId}`).join(' or ')}</li>)}</ul></div>}
       <ul>{result.candidates.map((e) => <li key={e.id}>{e.code} for {e.shipmentId}, leg {e.legSeq} at {new Date(e.at).toISOString()} (simulated, not posted)</li>)}</ul>
       {result.refused.length ? <ul>{result.refused.map((r, i) => <li key={`${r.callback}-${i}`}>Callback {r.callback}: {r.reason}</li>)}</ul> : <p>No practice callbacks refused.</p>}
     </div>}
