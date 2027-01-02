@@ -20,7 +20,7 @@ import type { KernelEvent } from './types';
 import { dateFormat } from './intl';
 import { quoteCo2 } from './carbon';
 import { toInr, type Ccy, type LoadState, type Ranked, type Scorecard } from './orders';
-import { DEFAULT_COUNTER, validCounter, type CounterLimits } from './rfq';
+import { DEFAULT_COUNTER, validCounter, type CounterLimits } from './rfqseam';
 import { counterRate } from './tenderanalysis';
 import { LOC, PARTY } from './ref';
 import { hash, rng } from './ids';
