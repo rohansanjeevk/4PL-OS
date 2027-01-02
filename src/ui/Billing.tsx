@@ -8,6 +8,8 @@ import type { Ccy } from '@/kernel/orders';
 import { DEFAULT_GST, GST_STATES, SAC_LABEL, gstPartyErrors, gstSplit, partyState, stateName, type GstSplit } from '@/kernel/gst';
 import { invoiceSheet } from '@/kernel/sheets';
 import { unbilledDeliveries } from '@/kernel/orderpath';
+import { creditExposure } from '@/kernel/creditexposure';
+import { projectPay } from '@/kernel/payables';
 import { firstRows } from '@/kernel/work';
 import { marketHeads, marketNote, marketTaxRows, type InvoiceTax } from '@/kernel/taxmarkets';
 import { useUi } from './Shell';
@@ -43,6 +45,48 @@ export function Billing() {
 
   const rows = useMemo(() => [...new Map([...k.archived, ...k.shipments]).values()].filter((s) => s.actualDelivery != null).map(k.billRow), [k.archived, k.shipments, k.billRow]);
   const queue = useMemo(() => unbilledDeliveries(rows, k.clientInvoices, coarseNow), [rows, k.clientInvoices, coarseNow]);
+  // Client credit exposure (#2332): owed + draft + delivered-unbilled against a limit an
+  // admin set in the contract terms. Internal advice only; no limit on record is not checked.
+  const exposure = useMemo(() => {
+    const unbilled = new Map<string, number>();
+    for (const r of rows) if (!r.invoiceId && r.revenueInr != null && r.revenueInr > 0) {
+      const id = canonicalRef('client', r.s.plan.clientId);
+      unbilled.set(id, (unbilled.get(id) ?? 0) + r.revenueInr);
+    }
+    return creditExposure(projectPay(k.events, k.invoices, k.clientInvoices, coarseNow).receivables, k.clientInvoices, k.clientContracts, unbilled, coarseNow);
+  }, [rows, k.events, k.invoices, k.clientInvoices, k.clientContracts, coarseNow]);
+  const exposureView = (
+    <section className="border-b border-line px-5 py-3" aria-label="Client credit exposure">
+      <h2 className="text-section font-semibold">Client credit exposure{k.workspace === 'sandbox' ? ' (simulated)' : ''}</h2>
+      <p className="max-w-[90ch] text-muted">
+        What each client owes on approved invoices, on draft invoices and on delivered work not yet billed, each part named, against the credit limit an admin set in the client’s contract terms. A client with no limit on record is not checked, so no flag beside them does not show they are within any limit. Internal advice only: nothing is held, blocked, billed or contacted from here, and limits and headroom are never shown to a client or in the portal.
+      </p>
+      {exposure.length ? (
+        <div className="max-lg:overflow-x-auto">
+          <table className="phone-cards w-full border-collapse text-[12.5px]">
+            <thead><tr><th className={head}>Client</th><th className={cx(head, 'text-right')}>Owed</th><th className={cx(head, 'text-right')}>Draft invoices</th><th className={cx(head, 'text-right')}>Delivered, not billed</th><th className={cx(head, 'text-right')}>Total</th><th className={cx(head, 'text-right')}>Limit on record</th><th className={cx(head, 'text-right')}>Headroom</th><th className={head}>State</th></tr></thead>
+            <tbody>
+              {exposure.slice(0, 12).map((x) => (
+                <tr key={x.clientId}>
+                  <td data-label="Client" className={cell}>{CLIENT[x.clientId]?.name ?? x.clientId}</td>
+                  <td data-label="Owed" className={cx(cell, 'tnum text-right')}>{inr(x.owedInr)}{x.overdueInr > 0 ? <span className="text-red"> ({inr(x.overdueInr)} overdue)</span> : ''}</td>
+                  <td data-label="Draft invoices" className={cx(cell, 'tnum text-right')}>{inr(x.draftInr)}</td>
+                  <td data-label="Delivered, not billed" className={cx(cell, 'tnum text-right')}>{inr(x.unbilledInr)}</td>
+                  <td data-label="Total" className={cx(cell, 'tnum text-right font-medium')}>{inr(x.totalInr)}</td>
+                  <td data-label="Limit on record" className={cx(cell, 'tnum text-right')}>{x.limitInr == null ? 'none on record' : inr(x.limitInr)}</td>
+                  <td data-label="Headroom" className={cx(cell, 'tnum text-right', x.headroomInr != null && x.headroomInr < 0 && 'text-red')}>{x.headroomInr == null ? '—' : inr(x.headroomInr)}</td>
+                  <td data-label="State" className={cx(cell, x.state === 'over' ? 'text-red' : x.state === 'near' ? 'text-amber' : 'text-muted')}>{x.state === 'over' ? 'Over the limit' : x.state === 'near' ? `Near the limit (${Math.round((x.usedShare ?? 0) * 100)}% used)` : x.state === 'within' ? 'Within the limit' : 'Not checked'}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+          {exposure.length > 12 && <p className="text-muted">Showing the 12 needing attention first, of {exposure.length} clients.</p>}
+        </div>
+      ) : (
+        <p className="text-muted">No client owes anything, has a draft invoice or delivered work not yet billed, and no credit limit is on record.</p>
+      )}
+    </section>
+  );
   const orderRefsByShipment = useMemo(() => {
     const result = new Map<string, string[]>();
     for (const load of k.loads.values()) if (load.shipmentId) result.set(load.shipmentId, load.orderIds.map(id => k.orders.get(id)?.ref).filter((v): v is string => !!v));
@@ -115,6 +159,7 @@ export function Billing() {
           )}
         </div>
         {queueView}
+        {exposureView}
         <div id="client-rates"><Rates /></div>
       </div>
     );
@@ -133,6 +178,7 @@ export function Billing() {
       {k.workspace === 'sandbox' && <p className="border-b border-line bg-amberbg px-5 py-1.5 text-[12px] text-amber">Sandbox: shipments, carrier costs and client rates here are simulated.</p>}
 
       {queueView}
+      {exposureView}
       <section id="client-billing-by-client" className="border-b border-line">
         <div className="flex flex-wrap items-center gap-3 px-5 pb-1.5 pt-3">
           <h2 className="text-section font-semibold">By client</h2>

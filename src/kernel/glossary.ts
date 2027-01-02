@@ -26,6 +26,7 @@ const ALL: Term[] = [
   { term: 'Client portal', aka: ['portal'], plain: 'The client’s own pages: their shipments, documents and quotes, with prices only and never the team’s costs.' },
   { term: 'CO2e', plain: 'Carbon dioxide equivalent: the greenhouse gas a journey releases, worked out from weight, distance and the type of transport. Always an estimate.' },
   { term: 'Consignee', plain: 'Whoever receives the goods at the end of the journey.' },
+  { term: 'Credit exposure', aka: ['credit limit'], plain: 'What a client owes and is about to owe, set against a credit limit an admin set. No limit on record means not checked, never a guessed limit. Internal only: it is never shown to the client.' },
   { term: 'Customs clearance', aka: ['customs'], plain: 'Getting permission from the government to bring goods into, or send them out of, a country, after checking papers and paying any duty.' },
   { term: 'Delay notice', plain: 'A message telling a client that a delivery will be late and when it is now expected. A person approves every one before it goes.' },
   { term: 'Demurrage', plain: 'A daily charge from the shipping line when a full container stays at the port beyond its free days.' },

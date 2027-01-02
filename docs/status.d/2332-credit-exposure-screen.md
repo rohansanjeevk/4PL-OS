@@ -1,0 +1,4 @@
+---
+section: session-log
+---
+- #2332 slice 2: Client credit exposure panel on Client billing (owed with overdue apart + draft invoices + delivered-unbilled, each named, against the admin-set limit on record; no limit means not checked; simulated label in the sandbox; tour sentence folded into the Client billing step, target unchanged; Credit exposure glossary term). The contract form gains the credit limit as an admin-only field — not a TermKey, so the reader cannot return it, disabled for non-admins, and a non-admin save keeps the limit on record. No-leak test in clientreporttest: scorecard, shared report, quarterly review pack, portal view/CSV/sheet carry no limit/exposure/headroom, `CLIENT_CONTRACT_SET` is not in `PORTAL_EVENT_TYPES`, and only an admin may write it. Browser spec `creditexposure.spec.ts`. Slice 3 is the Academy lesson and processes-hub card.

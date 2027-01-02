@@ -27,13 +27,17 @@ const input = 'h-7 w-[120px] rounded-[4px] border border-line bg-raise px-2 text
 const ymd = (t?: number) => (t == null ? '' : new Date(t).toISOString().slice(0, 10));
 const hours = (h: number) => (h >= 48 ? `${(h / 24).toFixed(1).replace(/\.0$/, '')} days` : `${h} hours`);
 
-type Form = Partial<Record<TermKey, string>>;
-const FIELDS: { key: TermKey; label: string; unit: string; kind: 'text' | 'date' | 'num' }[] = [
+// The credit limit (#2332) is not a TermKey: the contract reader can never return it.
+// It is entered by an admin only, on this form, and never shown to the client.
+type FormKey = TermKey | 'creditLimitInr';
+type Form = Partial<Record<FormKey, string>>;
+const FIELDS: { key: FormKey; label: string; unit: string; kind: 'text' | 'date' | 'num' }[] = [
   { key: 'ref', label: 'Contract number', unit: '', kind: 'text' },
   { key: 'startAt', label: 'Starts', unit: '', kind: 'date' },
   { key: 'renewalAt', label: 'Ends unless renewed', unit: '', kind: 'date' },
   { key: 'noticeDays', label: 'Notice before the end', unit: 'days', kind: 'num' },
   { key: 'paymentDays', label: 'Payment terms', unit: 'days from invoice', kind: 'num' },
+  { key: 'creditLimitInr', label: 'Credit limit (internal)', unit: '₹, admin only; never shown to the client', kind: 'num' },
   { key: 'onTimeTarget', label: 'On-time target', unit: '%', kind: 'num' },
   { key: 'late.ocean', label: 'Late by ocean after', unit: 'hours past plan', kind: 'num' },
   { key: 'late.air', label: 'Late by air after', unit: 'hours past plan', kind: 'num' },
@@ -54,10 +58,11 @@ const toForm = (t: ClientTerms): Form => {
     if (v == null) continue;
     f[k] = k === 'startAt' || k === 'renewalAt' ? ymd(Number(v)) : k === 'onTimeTarget' ? String(Math.round(Number(v) * 1000) / 10) : String(v);
   }
+  if (t.creditLimitInr != null) f.creditLimitInr = String(t.creditLimitInr);
   return f;
 };
 const fromForm = (f: Form): ClientTerms => {
-  const n = (k: TermKey) => (f[k]?.trim() ? Number(f[k]) : undefined);
+  const n = (k: FormKey) => (f[k]?.trim() ? Number(f[k]) : undefined);
   const d = (k: TermKey) => (f[k] && /^\d{4}-\d{2}-\d{2}$/.test(f[k]!) ? Date.parse(`${f[k]}T00:00:00Z`) : undefined);
   const late: Partial<Record<Mode, number>> = {};
   for (const m of ['ocean', 'air', 'road'] as Mode[]) if (n(`late.${m}` as TermKey) != null) late[m] = n(`late.${m}` as TermKey);
@@ -68,7 +73,7 @@ const fromForm = (f: Form): ClientTerms => {
     if (hours != null) (clocks[action] ??= {})[severity] = hours;
   }
   const target = n('onTimeTarget');
-  return cleanTerms({ ...clocks, ref: f.ref, startAt: d('startAt'), renewalAt: d('renewalAt'), noticeDays: n('noticeDays'), paymentDays: n('paymentDays'), onTimeTarget: target != null ? target / 100 : undefined, late, podH: n('podH'), penalty: { perLate: n('penalty.perLate'), perDay: n('penalty.perDay'), cap: n('penalty.cap') } });
+  return cleanTerms({ ...clocks, ref: f.ref, startAt: d('startAt'), renewalAt: d('renewalAt'), noticeDays: n('noticeDays'), paymentDays: n('paymentDays'), creditLimitInr: n('creditLimitInr'), onTimeTarget: target != null ? target / 100 : undefined, late, podH: n('podH'), penalty: { perLate: n('penalty.perLate'), perDay: n('penalty.perDay'), cap: n('penalty.cap') } });
 };
 
 /** The contract that holds for a client, read as its own: after a contract merge it can be saved under another client (#744). */
@@ -104,12 +109,13 @@ export function ContractTab({ clientId }: { clientId: string }) {
   const notes = c ? overridden(c, k.targets, k.lateness, payDays) : [];
   const due60 = renewals(k.clientContracts, now).filter((r) => r.state !== 'ok');
   const tier = CLIENT[clientId]?.sla ?? 'standard';
-  const standard = (key: TermKey): string => {
+  const standard = (key: FormKey): string => {
     const clock = clockParts(key);
     if (clock) return `${tier} tier ${hours((CLIENT_PROFILES[tier] ?? CLIENT_PROFILES.standard)[clock[0]][clock[1]])}`;
     if (key.startsWith('late.')) return `standard ${hours(MODE_SLA[key.slice(5) as Mode].etaDriftH)}`;
     if (key === 'podH') return `${tier} tier ${hours((CLIENT_PROFILES[tier] ?? CLIENT_PROFILES.standard).podH)}`;
     if (key === 'paymentDays') return `${DEFAULT_TERMS.client} days unless set`;
+    if (key === 'creditLimitInr') return 'set by an admin only, never read from the contract; blank means no limit on record and exposure is not checked';
     if (key === 'onTimeTarget') return `${Math.round(targetFor(clientId, new Map()).value * 100)}% for the ${tier} tier unless agreed`;
     return '';
   };
@@ -117,7 +123,9 @@ export function ContractTab({ clientId }: { clientId: string }) {
     // the charges passed through (#387) are set below, not in this form: keep them
     const terms1 = terms0 && c?.terms.passThrough && !terms0.passThrough ? { ...terms0, passThrough: c.terms.passThrough } : terms0;
     // so is the opt-out from shared loads (#420), set on Orders → Shared loads
-    const terms = terms1 && c?.terms.sharedLoads != null && terms1.sharedLoads == null ? { ...terms1, sharedLoads: c.terms.sharedLoads } : terms1;
+    const terms2 = terms1 && c?.terms.sharedLoads != null && terms1.sharedLoads == null ? { ...terms1, sharedLoads: c.terms.sharedLoads } : terms1;
+    // only an admin may set the credit limit (#2332): anyone else's save keeps the one on record
+    const terms = terms2 && !admin ? { ...terms2, ...(c?.terms.creditLimitInr != null ? { creditLimitInr: c.terms.creditLimitInr } : { creditLimitInr: undefined }) } : terms2;
     const evidence: Record<string, string> = {};
     if (terms) for (const key of TERM_KEYS) if (ev[key] && termValue(terms, key) != null) evidence[key] = ev[key];
     await k.record({ type: 'CLIENT_CONTRACT_SET', clientId, terms, ...(terms && Object.keys(evidence).length ? { evidence } : {}) }, 'clientcontract', `${clientId}:${Date.now()}`);
@@ -150,7 +158,7 @@ export function ContractTab({ clientId }: { clientId: string }) {
   };
   const editing = form != null;
   const shown = editing ? fromForm(form!) : c?.terms;
-  const invalidClock = (key: TermKey) => !!(form?.[key]?.trim() && clockParts(key) && shown && termValue(shown, key) == null);
+  const invalidClock = (key: FormKey) => key !== 'creditLimitInr' && !!(form?.[key]?.trim() && clockParts(key) && shown && termValue(shown, key) == null);
   return (
     <div className="px-5 py-4 text-body" aria-label="Client contract">
       <Intro className="text-muted" more="A contract’s late allowances and proof-of-delivery hours replace the standard ones for this client’s shipments everywhere. Its target, penalty and payment terms feed the SLA budget, the cost of lateness and receivables.">
@@ -206,17 +214,17 @@ export function ContractTab({ clientId }: { clientId: string }) {
       ) : (
         <table className="mt-1 w-full max-w-[960px]" aria-label="Contract terms">
           <tbody>
-            {FIELDS.filter((f) => editing || termValue(shown!, f.key) != null).map((f) => {
-              const v = shown ? termValue(shown, f.key) : undefined;
+            {FIELDS.filter((f) => editing || (f.key === 'creditLimitInr' ? shown!.creditLimitInr != null : termValue(shown!, f.key as TermKey) != null)).map((f) => {
+              const v = shown ? (f.key === 'creditLimitInr' ? shown.creditLimitInr : termValue(shown, f.key as TermKey)) : undefined;
               return (
                 <tr key={f.key} className="border-b border-line2 align-top">
                   <td className="w-[210px] py-1.5">{f.label}</td>
                   <td className="tnum w-[300px] py-1.5">
                     {editing ? (
                       <span className="flex items-center gap-1.5">
-                        <input className={input} type={f.kind === 'date' ? 'date' : 'text'} inputMode={f.kind === 'num' ? 'decimal' : undefined} value={form![f.key] ?? ''} aria-invalid={invalidClock(f.key)} onChange={(e) => {
+                        <input className={input} type={f.kind === 'date' ? 'date' : 'text'} inputMode={f.kind === 'num' ? 'decimal' : undefined} value={form![f.key] ?? ''} disabled={f.key === 'creditLimitInr' && !admin} aria-invalid={invalidClock(f.key)} onChange={(e) => {
                           setForm({ ...form!, [f.key]: e.target.value });
-                          if (clockParts(f.key)) setEv(previous => ({ ...previous, [f.key]: '' }));
+                          if (f.key !== 'creditLimitInr' && clockParts(f.key as TermKey)) setEv(previous => ({ ...previous, [f.key]: '' }));
                         }} aria-label={f.label} />
                         <span className="text-muted">{f.unit}</span>
                       </span>
@@ -224,6 +232,8 @@ export function ContractTab({ clientId }: { clientId: string }) {
                       date(Number(v))
                     ) : f.key === 'onTimeTarget' ? (
                       `${Math.round(Number(v) * 1000) / 10}%`
+                    ) : f.key === 'creditLimitInr' ? (
+                      inr(Number(v))
                     ) : f.key.startsWith('penalty') ? (
                       `${inr(Number(v))}${f.key === 'penalty.perDay' ? ' per day beyond the allowance' : f.key === 'penalty.cap' ? ' per shipment' : ''}`
                     ) : f.kind === 'num' ? (
@@ -231,6 +241,7 @@ export function ContractTab({ clientId }: { clientId: string }) {
                     ) : (
                       String(v)
                     )}
+                    {f.key === 'creditLimitInr' && editing && !admin && <div className="text-muted">Only an admin may set the credit limit.</div>}
                     {invalidClock(f.key) && <div className="text-red">Enter 0.01 to 2160 hours or leave blank for the tier.</div>}
                     {standard(f.key) && <div className="text-[11.5px] text-muted">{standard(f.key)}</div>}
                   </td>
