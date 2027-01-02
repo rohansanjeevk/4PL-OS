@@ -11,7 +11,7 @@ import { ibpCycleCard, projectIbpCycles } from '@/kernel/ibpcycle';
 import { capaCard, projectCapa } from '@/kernel/capa';
 import { Def, Drill } from './Explore';
 import { Btn, Chevron, cx, Empty, PageHead, rowOpen } from './bits';
-import { backhaulCard, departureCard, categoryCard, clientLifeCard, contractLifeCard, costServeCard, masterDataCard, riskResilienceCard, supplyPlanCard, CARD_TAB, type ProcessCard } from '@/kernel/processhub';
+import { backhaulCard, departureCard, streetTurnCard, categoryCard, clientLifeCard, contractLifeCard, costServeCard, masterDataCard, riskResilienceCard, supplyPlanCard, CARD_TAB, type ProcessCard } from '@/kernel/processhub';
 import { clientLifeViews, projectClientLife } from '@/kernel/clientlife';
 import { bridge as soeBridge, plannedWeeks, projectSoe, soeCard } from '@/kernel/soe';
 import { adoptedPolicies, projectStockPolicy, stockPolicyCard } from '@/kernel/stockpolicy';
@@ -30,6 +30,7 @@ import { projectWms, wmsCard } from '@/kernel/wms';
 import { dutyFinCard, projectDutyFin } from '@/kernel/dutyfin';
 import { backhaulMatches } from '@/kernel/backhaul';
 import { departureAdvice } from '@/kernel/departure';
+import { streetTurnMatches } from '@/kernel/streetturn';
 import { roadTimeSettings } from '@/kernel/roadtime';
 
 const hrs = (h: number) => (Math.abs(h) >= 48 ? `${(h / 24).toFixed(1)} d` : `${h.toFixed(Math.abs(h) < 10 ? 1 : 0)} h`);
@@ -116,6 +117,7 @@ function ProcessCards() {
     const waiting = [...k.orders.values()].filter((o) => o.status === 'Open').sort((a, b) => a.requiredAt - b.requiredAt).slice(0, 50);
     return waiting.map((o) => departureAdvice(o, k.now, road.timing, road.windows)).filter((a) => a != null);
   }, [k.orders, k.events, k.workspace, k.now]);
+  const streetTurn = useMemo(() => streetTurnMatches(k.shipments.values(), k.orders.values(), k.now), [k.shipments, k.orders, k.now]);
   const cards: ProcessCard[] = [
     ibpCycleCard(`${cycles.size} cycles · ${awaiting} awaiting sign-off${k.workspace === 'sandbox' ? ' (simulated)' : ''}`, awaiting > 0),
     capaCard(`${capa.size} quality cases · ${outstanding} open actions${k.workspace === 'sandbox' ? ' (simulated workspace)' : ''}`, outstanding > 0),
@@ -189,6 +191,12 @@ function ProcessCards() {
         ? `${departure.length} waiting order${departure.length === 1 ? '' : 's'} advised on the Orders screen${k.workspace === 'sandbox' ? ' (simulated)' : ''} · ${departure.filter((a) => a.latestOnTime == null).length} cannot arrive by the required date · ${departure.filter((a) => a.leaveLaterSameArrival != null).length} could leave later and arrive at the same time (estimates)`
         : 'No waiting road order to advise on right now',
       departure.some((a) => a.latestOnTime == null),
+    ),
+    streetTurnCard(
+      streetTurn.length
+        ? `${streetTurn.length} street-turn suggestion${streetTurn.length === 1 ? '' : 's'} on the Orders screen${k.workspace === 'sandbox' ? ' (simulated)' : ''} · ${streetTurn.reduce((n, m) => n + m.emptyMovesAvoided, 0)} empty moves avoided if every line approves (counted)`
+        : 'No arriving container matches a waiting export right now',
+      streetTurn.length > 0,
     ),
   ];
   return (

@@ -42,6 +42,7 @@ export const CARD_TAB: Record<string, string | undefined> = {
   'duty-financing': 'pay',
   'backhaul-matching': 'orders',
   'when-to-leave': 'orders',
+  'street-turn-matching': 'orders',
 };
 
 /** Master data governance (#727). Health is filled in by the caller from
@@ -201,6 +202,24 @@ export function departureCard(health: string, attention: boolean): ProcessCard {
     route: 'orders',
     click: ['Orders'],
     academyTrack: 'road',
+    health,
+    attention,
+  };
+}
+
+/** Street-turn matching (#2314). Health is filled in by the caller from `streetTurnMatches`
+ *  (kernel/streetturn.ts): suggestions waiting on the Orders screen now. */
+export function streetTurnCard(health: string, attention: boolean): ProcessCard {
+  return {
+    id: 'street-turn-matching',
+    issue: 2314,
+    title: 'Street-turn matching',
+    framework: 'Container reuse: an import container arriving at a place is paired with a waiting export order starting there, so the empty need not return to a depot and another empty be released. A real street turn happens where the import is unloaded, and the shipping line must approve reusing its container: a match is a suggestion for a person, never a booking, and whether the box is empty, clean, undamaged and cleared is not in the log. Empty moves avoided are counted, not measured.',
+    what: 'On the Orders screen, arriving containers beside the waiting exports they could carry: box type, arriving line, place and time, goods ready, box wait, time in hand against the required date (not a promise), and counted empty moves avoided. Shortest wait first, one suggestion per shipment and per order, pooled orders left out. Nothing is recorded, tendered, booked or contacted.',
+    stages: ['See the suggestions', 'Check the wait and time in hand', 'Ask the line to approve', 'Plan the export the usual way'],
+    route: 'orders',
+    click: ['Orders'],
+    academyTrack: 'ocean-air',
     health,
     attention,
   };
