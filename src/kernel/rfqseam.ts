@@ -10,6 +10,7 @@ import { PARTY } from './ref';
 import type { FamilyId } from './eventfamily';
 
 const D = 864e5;
+/** below this many delivered legs on a lane, a carrier's lateness is taken from all its legs in the mode */
 export const LANE_MIN_LEGS = 8;
 export const DEFAULT_MAX_SHARE = 0.7;
 

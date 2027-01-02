@@ -167,6 +167,7 @@ export function rankLane(r: Pick<Rfq, 'lateCostPerDayInr' | 'maxShare'>, lane: R
 /** The suggested award across every lane, ready for a person to adjust and approve. */
 export const suggestedAward = (rankings: LaneRanking[]): Award[] => rankings.flatMap((lr) => lr.rows.filter((x) => x.suggested > 1e-9).map((x) => ({ laneKey: lr.lane.key, partyId: x.bid.partyId, bidId: x.bid.id, share: +x.suggested.toFixed(4) })));
 
+// ---------- lanes worth tendering ----------
 export interface LaneVolume {
   key: string;
   mode: Mode;
