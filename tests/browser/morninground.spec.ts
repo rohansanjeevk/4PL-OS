@@ -32,6 +32,10 @@ test('morning round controls are thumb-sized on a phone', async ({ app }) => {
     const drawer = page.getByTestId('shipment-drawer');
     await expect(drawer).toBeVisible();
     expect(await smallControls(page, '[data-testid="shipment-drawer"]'), `${scheme} drawer: controls under 44px`).toEqual([]);
+    for (const tab of ['Timeline', 'Documents', 'Pieces', /^Event log/] as const) {
+      const h = await drawer.getByRole('button', { name: tab }).evaluate((e) => e.getBoundingClientRect().height);
+      expect(h, `${scheme} drawer tab ${String(tab)} under 44px`).toBeGreaterThanOrEqual(43.5);
+    }
     const milestone = drawer.locator('table.phone-cards tbody tr').first();
     await expect(milestone).toBeVisible();
     expect(await milestone.evaluate((e) => getComputedStyle(e).display)).toBe('block');
@@ -50,6 +54,12 @@ test('morning round controls are thumb-sized on a phone', async ({ app }) => {
     const card = queue.locator('table.phone-cards tbody tr').first();
     await expect(card).toBeVisible();
     expect(await card.evaluate((e) => getComputedStyle(e).display)).toBe('block');
+    const tabH = await main.getByLabel('Tab', { exact: true }).evaluate((e) => e.getBoundingClientRect().height);
+    expect(tabH, `${scheme} audit tab select under 44px`).toBeGreaterThanOrEqual(43.5);
+    // figures keep their column name on the card, and an empty figure takes no row
+    const amount = card.locator('td[data-label="Amount (INR)"]');
+    expect(await amount.evaluate((e) => getComputedStyle(e, '::before').content)).toContain('Amount (INR)');
+    expect(await card.evaluate((e) => [...e.querySelectorAll('td:empty')].every((td) => getComputedStyle(td).display === 'none'))).toBe(true);
     expect(await queue.evaluate((e) => e.scrollWidth <= e.clientWidth + 1)).toBe(true);
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
   }

@@ -140,10 +140,12 @@ button { font: inherit; color: inherit; }
      column name travels with each cell (data-label); desk widths keep the table. */
   table.phone-cards { display: block; width: 100%; overflow: visible; }
   table.phone-cards thead { display: none; }
-  table.phone-cards tbody { display: grid; gap: 8px; padding: 0 12px 12px; }
+  table.phone-cards tbody { display: grid; gap: 8px; padding: 0 0 12px; }
+  table.phone-cards-inset tbody { padding: 0 20px 12px; }
   table.phone-cards tr { display: block; border: 1px solid var(--line); border-radius: var(--r-card); padding: 6px 10px; background: var(--panel); }
   table.phone-cards td { display: flex; min-width: 0 !important; align-items: center; justify-content: space-between; gap: 16px; border: 0; padding: 3px 0; text-align: right; }
-  table.phone-cards td::before { content: attr(data-label); color: var(--muted); font-weight: 500; text-align: left; }
+  table.phone-cards td::before { content: attr(data-label); flex: 0 1 45%; color: var(--muted); font-weight: 500; text-align: left; }
+  table.phone-cards td:empty { display: none; }
   table.phone-cards td[colspan] { display: block; text-align: left; }
   table.phone-cards td[colspan]::before { content: none; }
   table.phone-cards td > * { min-width: 0; }

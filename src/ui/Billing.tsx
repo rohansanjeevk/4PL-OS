@@ -152,7 +152,7 @@ export function Billing() {
           {msg && <span className="text-[12px] text-muted">{msg}</span>}
         </div>
         <div className="max-lg:overflow-x-auto">
-        <table className="phone-cards w-full border-collapse text-[13px]">
+        <table className="phone-cards phone-cards-inset w-full border-collapse text-[13px]">
           <thead>
             <tr>
               <th className={head}>Client</th>
@@ -234,7 +234,7 @@ export function Billing() {
             <Btn onClick={() => setClientId('')}>Close</Btn>
           </div>
           <div className="max-h-[360px] overflow-auto">
-            <table className="phone-cards w-full border-collapse text-[12.5px]">
+            <table className="phone-cards phone-cards-inset w-full border-collapse text-[12.5px]">
               <thead className="sticky top-0 bg-panel">
                 <tr>
                   <th className={head}>Shipment</th>
@@ -323,7 +323,7 @@ function Invoices({ open, setOpen }: { open: string | null; setOpen: (id: string
       <h2 className="px-5 pb-1.5 pt-3 text-section font-semibold">Client invoices</h2>
       <QueueFilter options={queueOptions} value={queue} onChange={setQueue} total={k.clientInvoices.length} shown={shown.length} groupLabel="Filter client invoices by queue" className="px-5 pb-2" />
       <div className="max-lg:overflow-x-auto">
-      <table className="phone-cards w-full border-collapse text-[13px]">
+      <table className="phone-cards phone-cards-inset w-full border-collapse text-[13px]">
         <thead>
           <tr>
             <th className={head}>Invoice</th>
