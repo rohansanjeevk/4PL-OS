@@ -1,5 +1,6 @@
 // A bounded, read-only batch preview of synthetic ONDC status callbacks.
 import { sources } from './sources';
+import { findOndcStatusConflicts, type OndcStatusConflict } from './ondcstatusconflicts';
 import type { OndcStatusLink } from './ondcstatuspractice';
 import type { KernelEvent, ShipmentState } from './types';
 import type { Workspace } from './work';
@@ -10,6 +11,7 @@ export interface OndcBatchPreview {
   simulated: true;
   candidates: Milestone[];
   duplicates: number;
+  conflicts: OndcStatusConflict[];
   refused: { callback: number; field: string; reason: string }[];
 }
 
@@ -35,7 +37,8 @@ export async function previewOndcStatusBatch(ws: Workspace, raws: readonly strin
       else { unique.delete(event.id); collisions.add(event.id); refused.push({ callback: i + 1, field: 'candidate', reason: 'Candidate ID is ambiguous.' }); }
     }
   });
-  return { simulated: true, candidates: [...unique.values()].map((x) => x.event), duplicates, refused };
+  const candidates = [...unique.values()].map((x) => x.event);
+  return { simulated: true, candidates, duplicates, conflicts: findOndcStatusConflicts(ws, candidates, ships), refused };
 }
 
 /** Made-up local context and callbacks for the browser demonstration. */
@@ -45,5 +48,5 @@ export async function sampleOndcStatusBatch(ws: Workspace) {
   const sample = reader.ondcStatusPracticeSample(ws).text;
   const ship = { id: 'practice-shipment', plan: { ref: 'SAMPLE-REF', refs: {}, sim: { seed: 1, profile: 'practice' } }, events: [], legs: [{ seq: 1, mode: 'road', partyId: 'DLV', details: {}, milestones: [{ code: 'PICKED_UP', locationId: 'INNSA', act: null }, { code: 'DEPARTED', locationId: 'INNSA', act: null }, { code: 'DELIVERED', locationId: 'INNSA', act: null }] }] } as unknown as ShipmentState;
   const links: OndcStatusLink[] = [{ transactionId: 'sim-transaction', bppId: 'sim-bpp.example', orderId: 'sim-order', fulfillmentId: 'sim-fulfillment', shipmentId: ship.id, partyId: 'DLV', places: [{ gps: '19.07,72.88', locationId: 'INNSA' }] }];
-  return previewOndcStatusBatch(ws, [sample, sample, sample.replace('sim-order', 'other-order')], links, new Map([[ship.id, ship]]), Date.UTC(2026, 11, 16, 15));
+  return previewOndcStatusBatch(ws, [sample, sample, sample.replace('2026-12-16T06:00:00Z', '2026-12-16T06:01:00Z'), sample.replace('sim-order', 'other-order')], links, new Map([[ship.id, ship]]), Date.UTC(2026, 11, 16, 15));
 }

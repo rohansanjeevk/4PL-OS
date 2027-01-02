@@ -1623,7 +1623,7 @@ export function practiceSpotCeiling(offer: SpotOfferState, load: Pick<LoadState,
 }
 
 /** Counts for the bounded, read-only ONDC practice preview. */
-export const PRACTICE_ONDC_BATCH_DEFINITION = 'Unique simulated milestone candidates and exact repeated candidates omitted from one bounded sample batch; no events are posted.';
-export function practiceOndcBatchCounts(preview: { candidates: readonly unknown[]; duplicates: number }) {
-  return { unique: preview.candidates.length, duplicates: preview.duplicates };
+export const PRACTICE_ONDC_BATCH_DEFINITION = 'Unique simulated milestone candidates, exact repeated candidates omitted and milestone groups with conflicting reported times or locations in one bounded sample batch; no events are posted.';
+export function practiceOndcBatchCounts(preview: { candidates: readonly unknown[]; duplicates: number; conflicts: readonly unknown[] }) {
+  return { unique: preview.candidates.length, duplicates: preview.duplicates, conflicts: preview.conflicts.length };
 }
